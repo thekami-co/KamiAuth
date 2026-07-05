@@ -6,6 +6,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.auth.thekami.ui.login.LoginScreen
+import com.auth.thekami.ui.login.OtpListPlaceholder
+import com.auth.thekami.ui.signup.SignUpScreen
 
 @Composable
 fun KamiAuthNavGraph(
@@ -21,13 +23,28 @@ fun KamiAuthNavGraph(
                     navController.navigate(Screen.OtpList.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
+                },
+                onNavigateToSignUp = {
+                    navController.navigate(Screen.SignUp.route)
+                }
+            )
+        }
+
+        composable(Screen.SignUp.route) {
+            SignUpScreen(
+                onSignUpSuccess = {
+                    navController.navigate(Screen.OtpList.route) {
+                        popUpTo(Screen.Login.route) { inclusive = true }
+                    }
+                },
+                onNavigateToLogin = {
+                    navController.popBackStack()
                 }
             )
         }
 
         composable(Screen.OtpList.route) {
-            // OTP list screen will replace this in the next step.
-            com.auth.thekami.ui.login.OtpListPlaceholder()
+            OtpListPlaceholder()
         }
     }
 }
