@@ -1,5 +1,6 @@
 package tech.thekami.kamiauth.auth.data
 
+import android.app.Activity
 import android.content.Context
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -10,6 +11,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -17,7 +19,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.OAuthProvider
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -30,6 +32,8 @@ import tech.thekami.kamiauth.auth.domain.model.AuthUser
 import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val GITHUB_PROVIDER_ID = "github.com"
 
 @Singleton
 class FirebaseAuthRepository @Inject constructor(
@@ -119,8 +123,38 @@ class FirebaseAuthRepository @Inject constructor(
             AuthResult.Failure(AuthError.NoCredentialAvailable)
         } catch (e: GetCredentialException) {
             AuthResult.Failure(AuthError.GoogleSignInFailed)
+        } catch (e: FirebaseAuthUserCollisionException) {
+            AuthResult.Failure(AuthError.AccountExistsWithDifferentCredential)
         } catch (e: Exception) {
             AuthResult.Failure(AuthError.Unknown(e))
+        }
+    }
+
+    override suspend fun signInWithGithub(activity: Activity): AuthResult<AuthUser> {
+        return try {
+            val pending = firebaseAuth.pendingAuthResult
+            val result = if (pending != null) {
+                pending.await()
+            } else {
+                val provider = OAuthProvider.newBuilder(GITHUB_PROVIDER_ID).apply {
+                    scopes = listOf("read:user", "user:email")
+                }.build()
+                firebaseAuth.startActivityForSignInWithProvider(activity, provider).await()
+            }
+
+            val user = result.user?.toAuthUser()
+                ?: return AuthResult.Failure(AuthError.Unknown(IllegalStateException("No user returned after GitHub sign-in")))
+            AuthResult.Success(user)
+        } catch (e: FirebaseAuthUserCollisionException) {
+            AuthResult.Failure(AuthError.AccountExistsWithDifferentCredential)
+        } catch (e: FirebaseNetworkException) {
+            AuthResult.Failure(AuthError.NetworkError)
+        } catch (e: Exception) {
+            if (e.message?.contains("cancel", ignoreCase = true) == true) {
+                AuthResult.Failure(AuthError.GithubSignInCancelled)
+            } else {
+                AuthResult.Failure(AuthError.GithubSignInFailed)
+            }
         }
     }
 

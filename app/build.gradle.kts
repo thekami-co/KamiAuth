@@ -80,6 +80,7 @@ dependencies {
     implementation(project(":core:crypto"))
     implementation(project(":otp"))
     implementation(project(":auth"))
+    implementation(project(":backup"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

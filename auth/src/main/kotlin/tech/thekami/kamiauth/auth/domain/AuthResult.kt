@@ -19,6 +19,10 @@ sealed class AuthError(val message: String) {
     data object GoogleSignInCancelled : AuthError("Google sign-in was cancelled")
     data object GoogleSignInFailed : AuthError("Google sign-in failed")
     data object NoCredentialAvailable : AuthError("No Google account available on this device")
+    data object GithubSignInCancelled : AuthError("GitHub sign-in was cancelled")
+    data object GithubSignInFailed : AuthError("GitHub sign-in failed")
+    data object AccountExistsWithDifferentCredential :
+        AuthError("An account already exists with the same email using a different sign-in method")
     data class Unknown(val cause: Throwable) : AuthError("Unexpected error: ${cause.message}")
 }
 
