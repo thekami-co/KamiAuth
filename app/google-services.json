@@ -12,7 +12,20 @@
           "package_name": "com.auth.thekami"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "995700789747-9l4ph3kgsepofcdp17rjapb2ot0the6p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.auth.thekami",
+            "certificate_hash": "3b60123bcb8de78815fbb518c199c06c9270f8e9"
+          }
+        },
+        {
+          "client_id": "995700789747-mm6tai59fp51ck1jg6ugd6nfemhsojjg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCR1SNZwd4Sy_i75liIpLbS-kROxWZpdWM"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "995700789747-mm6tai59fp51ck1jg6ugd6nfemhsojjg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
