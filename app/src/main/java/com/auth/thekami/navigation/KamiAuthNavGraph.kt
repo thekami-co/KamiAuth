@@ -8,6 +8,7 @@ import androidx.navigation.compose.rememberNavController
 import com.auth.thekami.ui.login.LoginScreen
 import com.auth.thekami.ui.login.OtpListPlaceholder
 import com.auth.thekami.ui.signup.SignUpScreen
+import com.auth.thekami.ui.settings.SettingsScreen
 
 @Composable
 fun KamiAuthNavGraph(
@@ -39,6 +40,16 @@ fun KamiAuthNavGraph(
                 },
                 onNavigateToLogin = {
                     navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.Settings.route) {
+            SettingsScreen(
+                onSignedOut = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
                 }
             )
         }
