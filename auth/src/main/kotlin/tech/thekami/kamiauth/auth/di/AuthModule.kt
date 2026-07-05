@@ -7,7 +7,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.components.SingletonComponent
+import dagger.hilt.components.SingletonComponent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import tech.thekami.kamiauth.auth.data.FirebaseAuthRepository
 import tech.thekami.kamiauth.auth.domain.AuthRepository

@@ -6,7 +6,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.components.SingletonComponent
+import dagger.hilt.components.SingletonComponent
 import tech.thekami.kamiauth.backup.data.FirestoreBackupRepository
 import tech.thekami.kamiauth.backup.domain.BackupRepository
 import javax.inject.Singleton

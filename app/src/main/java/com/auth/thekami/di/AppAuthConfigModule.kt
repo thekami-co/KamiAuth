@@ -5,7 +5,7 @@ import com.auth.thekami.R
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.components.SingletonComponent
+import dagger.hilt.components.SingletonComponent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import tech.thekami.kamiauth.auth.domain.GoogleSignInConfig
 import javax.inject.Singleton
