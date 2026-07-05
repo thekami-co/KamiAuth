@@ -116,7 +116,6 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
-    implementation(libs.mlkit.barcode.scanning)
 
     androidTestImplementation(libs.androidx.espresso.core)
 }
