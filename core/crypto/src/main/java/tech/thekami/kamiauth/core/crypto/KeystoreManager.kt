@@ -1,0 +1,81 @@
+package tech.thekami.kamiauth.core.crypto
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.security.keystore.StrongBoxUnavailableException
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+private const val MASTER_KEY_ALIAS = "kamiauth_master_key_v1"
+
+/**
+ * Owns the lifecycle of the app's hardware-backed master key.
+ *
+ * The key is generated once inside the Android Keystore with
+ * [KeyProperties.PURPOSE_ENCRYPT] and [KeyProperties.PURPOSE_DECRYPT] and is
+ * marked non-exportable by construction: [KeyGenParameterSpec] never grants
+ * an exportable wrapping key, so raw key material can never be read out of
+ * the Keystore by this process or any other. Every encryption call in the
+ * app must go through [AesGcmCipher], which resolves its [SecretKey] via
+ * this class rather than holding key bytes anywhere in memory or storage.
+ */
+@Singleton
+class KeystoreManager @Inject constructor() {
+
+    private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+        load(null)
+    }
+
+    fun getOrCreateMasterKey(): CryptoResult<SecretKey> {
+        return try {
+            val existing = keyStore.getKey(MASTER_KEY_ALIAS, null) as? SecretKey
+            if (existing != null) {
+                CryptoResult.Success(existing)
+            } else {
+                CryptoResult.Success(generateMasterKey())
+            }
+        } catch (e: Exception) {
+            CryptoResult.Failure(CryptoError.KeyGenerationFailed)
+        }
+    }
+
+    private fun generateMasterKey(): SecretKey {
+        val keyGenerator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE
+        )
+
+        val baseSpec = KeyGenParameterSpec.Builder(
+            MASTER_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setRandomizedEncryptionRequired(true)
+
+        return try {
+            // Prefer StrongBox (dedicated secure element) when the device has one.
+            keyGenerator.init(baseSpec.setIsStrongBoxBacked(true).build())
+            keyGenerator.generateKey()
+        } catch (e: StrongBoxUnavailableException) {
+            keyGenerator.init(baseSpec.setIsStrongBoxBacked(false).build())
+            keyGenerator.generateKey()
+        }
+    }
+
+    fun deleteMasterKey(): CryptoResult<Unit> {
+        return try {
+            if (keyStore.containsAlias(MASTER_KEY_ALIAS)) {
+                keyStore.deleteEntry(MASTER_KEY_ALIAS)
+            }
+            CryptoResult.Success(Unit)
+        } catch (e: Exception) {
+            CryptoResult.Failure(CryptoError.KeyGenerationFailed)
+        }
+    }
+}
