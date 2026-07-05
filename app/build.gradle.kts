@@ -79,6 +79,7 @@ android {
 dependencies {
     implementation(project(":core:crypto"))
     implementation(project(":otp"))
+    implementation(project(":auth"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -100,7 +101,6 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
 
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
 
     implementation(libs.kotlinx.coroutines.android)
