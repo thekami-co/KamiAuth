@@ -18,3 +18,4 @@ rootProject.name = "KamiAuth"
 
 include(":app")
 include(":core:crypto")
+include(":otp")

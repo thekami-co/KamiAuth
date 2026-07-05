@@ -1,4 +1,4 @@
-package tech.thekami.kamiauth
+package com.auth.thekami
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp

@@ -1,4 +1,4 @@
-package tech.thekami.kamiauth.ui.theme
+package com.auth.thekami.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

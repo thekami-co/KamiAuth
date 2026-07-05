@@ -1,0 +1,14 @@
+# Build outputs
+*.apk
+*.aab
+build/
+.gradle/
+
+# Local config
+local.properties
+
+# Secrets — NEVER commit these
+keystore/
+keystore.properties
+*.jks
+*.keystore

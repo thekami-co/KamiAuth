@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "995700789747",
+    "project_id": "kami-auth",
+    "storage_bucket": "kami-auth.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:995700789747:android:88cf0de833bb022f018286",
+        "android_client_info": {
+          "package_name": "com.auth.thekami"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCR1SNZwd4Sy_i75liIpLbS-kROxWZpdWM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

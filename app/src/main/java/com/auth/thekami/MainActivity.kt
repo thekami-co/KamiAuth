@@ -1,4 +1,4 @@
-package tech.thekami.kamiauth
+package com.auth.thekami
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dagger.hilt.android.AndroidEntryPoint
-import tech.thekami.kamiauth.ui.theme.KamiAuthTheme
+import com.auth.thekami.ui.theme.KamiAuthTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
