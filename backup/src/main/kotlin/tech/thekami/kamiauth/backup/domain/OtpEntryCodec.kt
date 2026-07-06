@@ -3,6 +3,7 @@ package tech.thekami.kamiauth.backup.domain
 import tech.thekami.kamiauth.otp.OtpAlgorithm
 import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.otp.OtpType
+import javax.inject.Inject
 
 private const val FIELD_SEPARATOR = '\u0001'
 
@@ -12,7 +13,7 @@ private const val FIELD_SEPARATOR = '\u0001'
  * used as the field separator since it cannot occur in any of these fields
  * (account names/issuers are URL-decoded text, secrets are Base32).
  */
-class OtpEntryCodec {
+class OtpEntryCodec @Inject constructor() {
 
     fun encode(entry: OtpAuthUri): String = buildString {
         append(entry.type.name); append(FIELD_SEPARATOR)
