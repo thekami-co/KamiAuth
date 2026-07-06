@@ -9,9 +9,7 @@ import tech.thekami.kamiauth.backup.domain.BackupKeyDerivation
 import tech.thekami.kamiauth.backup.domain.BackupRepository
 import tech.thekami.kamiauth.backup.domain.BackupResult
 import tech.thekami.kamiauth.backup.domain.OtpEntryCodec
-import tech.thekami.kamiauth.backup.domain.RecoveryKeyGenerator
 import tech.thekami.kamiauth.backup.domain.model.BackupEntry
-import tech.thekami.kamiauth.backup.domain.model.RecoveryKey
 import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,7 +36,6 @@ class FirestoreBackupRepository @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
     private val keyDerivation: BackupKeyDerivation,
     private val cipher: BackupCipher,
-    private val recoveryKeyGenerator: RecoveryKeyGenerator,
     private val otpEntryCodec: OtpEntryCodec
 ) : BackupRepository {
 
@@ -46,7 +43,30 @@ class FirestoreBackupRepository @Inject constructor(
 
     private fun userDoc(uid: String) = firestore.collection("users").document(uid)
 
-    override suspend fun enableBackup(): BackupResult<RecoveryKey> {
+    private suspend fun getOrCreateKey(uid: String): BackupResult<javax.crypto.SecretKey> {
+        val metadataRef = userDoc(uid).collection(METADATA_COLLECTION).document(METADATA_DOC)
+        val snapshot = metadataRef.get().await()
+
+        val metadata = if (snapshot.exists()) {
+            snapshot.toObject(BackupMetadata::class.java)
+                ?: return BackupResult.Failure(BackupError.Unknown(IllegalStateException("Malformed backup metadata")))
+        } else {
+            val newMetadata = BackupMetadata(
+                salt = Base64.getEncoder().encodeToString(keyDerivation.generateSalt()),
+                iterations = tech.thekami.kamiauth.backup.domain.BACKUP_KDF_ITERATIONS,
+                kdfAlgorithm = "PBKDF2WithHmacSHA256",
+                createdAt = System.currentTimeMillis()
+            )
+            metadataRef.set(newMetadata).await()
+            newMetadata
+        }
+
+        val salt = Base64.getDecoder().decode(metadata.salt)
+        val key = keyDerivation.deriveKey(uid, salt, metadata.iterations)
+        return BackupResult.Success(key)
+    }
+
+    override suspend fun enableBackup(): BackupResult<Unit> {
         val uid = requireUid() ?: return BackupResult.Failure(BackupError.NotAuthenticated)
 
         return try {
@@ -56,37 +76,27 @@ class FirestoreBackupRepository @Inject constructor(
                 return BackupResult.Failure(BackupError.BackupAlreadyEnabled)
             }
 
-            val recoveryKey = recoveryKeyGenerator.generate()
-            val salt = keyDerivation.generateSalt()
-
             val metadata = BackupMetadata(
-                salt = Base64.getEncoder().encodeToString(salt),
+                salt = Base64.getEncoder().encodeToString(keyDerivation.generateSalt()),
                 iterations = tech.thekami.kamiauth.backup.domain.BACKUP_KDF_ITERATIONS,
                 kdfAlgorithm = "PBKDF2WithHmacSHA256",
                 createdAt = System.currentTimeMillis()
             )
             metadataRef.set(metadata).await()
 
-            BackupResult.Success(recoveryKey)
+            BackupResult.Success(Unit)
         } catch (e: Exception) {
             BackupResult.Failure(BackupError.Unknown(e))
         }
     }
 
-    override suspend fun uploadEntries(entries: List<BackupEntry>, recoveryKey: RecoveryKey): BackupResult<Unit> {
+    override suspend fun uploadEntries(entries: List<BackupEntry>): BackupResult<Unit> {
         val uid = requireUid() ?: return BackupResult.Failure(BackupError.NotAuthenticated)
 
         return try {
-            val metadataRef = userDoc(uid).collection(METADATA_COLLECTION).document(METADATA_DOC)
-            val snapshot = metadataRef.get().await()
-            if (!snapshot.exists()) {
-                return BackupResult.Failure(BackupError.BackupNotEnabled)
-            }
-
-            val metadata = snapshot.toObject(BackupMetadata::class.java)
-                ?: return BackupResult.Failure(BackupError.Unknown(IllegalStateException("Malformed backup metadata")))
-            val salt = Base64.getDecoder().decode(metadata.salt)
-            val key = keyDerivation.deriveKey(recoveryKey.normalized(), salt, metadata.iterations)
+            val keyResult = getOrCreateKey(uid)
+            if (keyResult is BackupResult.Failure) return keyResult
+            val key = (keyResult as BackupResult.Success).value
 
             val entriesCollection = userDoc(uid).collection(ENTRIES_COLLECTION)
             val batch = firestore.batch()
@@ -111,7 +121,7 @@ class FirestoreBackupRepository @Inject constructor(
         }
     }
 
-    override suspend fun restoreEntries(recoveryKey: RecoveryKey): BackupResult<List<BackupEntry>> {
+    override suspend fun restoreEntries(): BackupResult<List<BackupEntry>> {
         val uid = requireUid() ?: return BackupResult.Failure(BackupError.NotAuthenticated)
 
         return try {
@@ -121,10 +131,9 @@ class FirestoreBackupRepository @Inject constructor(
                 return BackupResult.Failure(BackupError.BackupNotEnabled)
             }
 
-            val metadata = snapshot.toObject(BackupMetadata::class.java)
-                ?: return BackupResult.Failure(BackupError.Unknown(IllegalStateException("Malformed backup metadata")))
-            val salt = Base64.getDecoder().decode(metadata.salt)
-            val key = keyDerivation.deriveKey(recoveryKey.normalized(), salt, metadata.iterations)
+            val keyResult = getOrCreateKey(uid)
+            if (keyResult is BackupResult.Failure) return keyResult
+            val key = (keyResult as BackupResult.Success).value
 
             val entriesSnapshot = userDoc(uid).collection(ENTRIES_COLLECTION).get().await()
             val restored = mutableListOf<BackupEntry>()

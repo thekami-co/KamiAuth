@@ -14,18 +14,22 @@ private const val DERIVED_KEY_BITS = 256
 private const val ALGORITHM = "PBKDF2WithHmacSHA256"
 
 /**
- * Derives the AES-256 backup encryption key from a user's [RecoveryKey] and
- * a per-account salt. The salt is not secret and is safe to store in
- * Firestore — PBKDF2's cost factor is what makes brute-forcing infeasible,
- * not the salt's secrecy.
+ * Derives the AES-256 backup encryption key from the signed-in user's
+ * Firebase uid and a per-account salt. Using the uid (rather than a
+ * separate secret the user must remember) means backup and restore work
+ * automatically on any device the user is signed into — the trade-off is
+ * that this key could in principle be reconstructed by anyone with access
+ * to both the uid and the salt (both stored in Firestore), which is why
+ * Firestore Security Rules restricting reads to the owning uid are the
+ * actual access boundary here, not secrecy of the key material itself.
  */
 class BackupKeyDerivation @Inject constructor() {
 
     fun generateSalt(): ByteArray = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
 
-    fun deriveKey(recoveryKeyNormalized: String, salt: ByteArray, iterations: Int = BACKUP_KDF_ITERATIONS): SecretKey {
+    fun deriveKey(uid: String, salt: ByteArray, iterations: Int = BACKUP_KDF_ITERATIONS): SecretKey {
         val factory = SecretKeyFactory.getInstance(ALGORITHM)
-        val spec = PBEKeySpec(recoveryKeyNormalized.toCharArray(), salt, iterations, DERIVED_KEY_BITS)
+        val spec = PBEKeySpec(uid.toCharArray(), salt, iterations, DERIVED_KEY_BITS)
         val keyBytes = factory.generateSecret(spec).encoded
         return SecretKeySpec(keyBytes, "AES")
     }
