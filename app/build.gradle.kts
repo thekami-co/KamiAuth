@@ -117,6 +117,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core)
     implementation(libs.androidx.concurrent.futures)
     implementation(libs.guava)
 

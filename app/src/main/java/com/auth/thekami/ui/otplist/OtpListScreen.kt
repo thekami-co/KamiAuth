@@ -1,5 +1,6 @@
 package com.auth.thekami.ui.otplist
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,13 +13,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,19 +35,25 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.auth.thekami.qr.QrCodeGenerator
 import tech.thekami.kamiauth.otp.OtpType
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,6 +65,7 @@ fun OtpListScreen(
 ) {
     val items by viewModel.items.collectAsState()
     val clipboardManager = LocalClipboardManager.current
+    var qrDialogItem by remember { mutableStateOf<OtpListItem?>(null) }
 
     Scaffold(
         topBar = {
@@ -91,12 +102,60 @@ fun OtpListScreen(
                         item = item,
                         onDelete = { viewModel.deleteAccount(item.id) },
                         onCopyCode = { clipboardManager.setText(AnnotatedString(item.code)) },
-                        onGenerateNextHotp = { viewModel.generateNextHotpCode(item.id) }
+                        onGenerateNextHotp = { viewModel.generateNextHotpCode(item.id) },
+                        onShowQr = { qrDialogItem = item }
                     )
                 }
             }
         }
     }
+
+    qrDialogItem?.let { item ->
+        QrExportDialog(
+            item = item,
+            onDismiss = { qrDialogItem = null }
+        )
+    }
+}
+
+@Composable
+private fun QrExportDialog(item: OtpListItem, onDismiss: () -> Unit) {
+    val bitmap = remember(item.otpAuthUriString) {
+        QrCodeGenerator.generate(item.otpAuthUriString)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(item.issuer ?: item.accountName) },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "QR code for ${item.accountName}",
+                        modifier = Modifier.size(240.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Anyone who scans this can generate codes for this account. " +
+                            "Only share it with trusted apps or devices.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text("Failed to generate QR code")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,7 +164,8 @@ private fun OtpListRow(
     item: OtpListItem,
     onDelete: () -> Unit,
     onCopyCode: () -> Unit,
-    onGenerateNextHotp: () -> Unit
+    onGenerateNextHotp: () -> Unit,
+    onShowQr: () -> Unit
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -157,9 +217,14 @@ private fun OtpListRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (item.type == OtpType.HOTP) {
-                        IconButton(onClick = onGenerateNextHotp) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Generate next code")
+                    Row {
+                        IconButton(onClick = onShowQr) {
+                            Icon(Icons.Filled.QrCode, contentDescription = "Show QR code")
+                        }
+                        if (item.type == OtpType.HOTP) {
+                            IconButton(onClick = onGenerateNextHotp) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Generate next code")
+                            }
                         }
                     }
                 }

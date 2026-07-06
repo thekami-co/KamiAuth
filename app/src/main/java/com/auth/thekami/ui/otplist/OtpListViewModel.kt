@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import tech.thekami.kamiauth.otp.OtpAuthUriBuilder
 import tech.thekami.kamiauth.otp.OtpCodeGenerator
 import tech.thekami.kamiauth.otp.OtpResult
 import tech.thekami.kamiauth.otp.OtpType
@@ -29,7 +30,8 @@ data class OtpListItem(
     val secondsRemaining: Int?,
     val period: Long?,
     val type: OtpType,
-    val pinned: Boolean
+    val pinned: Boolean,
+    val otpAuthUriString: String
 )
 
 @HiltViewModel
@@ -38,7 +40,8 @@ class OtpListViewModel @Inject constructor(
     private val deleteOtpAccountUseCase: DeleteOtpAccountUseCase,
     private val togglePinOtpAccountUseCase: TogglePinOtpAccountUseCase,
     private val incrementHotpCounterUseCase: IncrementHotpCounterUseCase,
-    private val otpCodeGenerator: OtpCodeGenerator
+    private val otpCodeGenerator: OtpCodeGenerator,
+    private val otpAuthUriBuilder: OtpAuthUriBuilder
 ) : ViewModel() {
 
     private val accounts: StateFlow<List<OtpAccount>> = observeOtpAccountsUseCase()
@@ -68,7 +71,8 @@ class OtpListViewModel @Inject constructor(
             secondsRemaining = code.secondsRemaining,
             period = code.period,
             type = otpAuthUri.type,
-            pinned = pinned
+            pinned = pinned,
+            otpAuthUriString = otpAuthUriBuilder.build(otpAuthUri)
         )
     }
 
