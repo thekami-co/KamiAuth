@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.auth.thekami.settings.AutoLockDuration
+import com.auth.thekami.ui.backup.BackupSection
 
 private data class AboutLink(val label: String, val url: String)
 
@@ -101,7 +102,12 @@ fun SettingsScreen(
 
         item {
             Spacer24()
+            BackupSection()
+            Spacer24()
             HorizontalDivider()
+        }
+
+        item {
             Spacer24()
             Text(
                 text = "About",
