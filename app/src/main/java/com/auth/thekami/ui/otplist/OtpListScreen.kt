@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -219,7 +219,7 @@ private fun OtpListRow(
                     }
                     Row {
                         IconButton(onClick = onShowQr) {
-                            Icon(Icons.Filled.QrCode, contentDescription = "Show QR code")
+                            Icon(Icons.Filled.Share, contentDescription = "Show QR code")
                         }
                         if (item.type == OtpType.HOTP) {
                             IconButton(onClick = onGenerateNextHotp) {
