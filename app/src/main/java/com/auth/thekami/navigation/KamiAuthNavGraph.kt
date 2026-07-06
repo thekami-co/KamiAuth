@@ -74,6 +74,7 @@ fun KamiAuthNavGraph(
 
                 composable(Screen.Settings.route) {
                     SettingsScreen(
+                onNavigateUp = { navController.popBackStack() },
                         onSignedOut = {
                             navController.navigate(Screen.Login.route) {
                                 popUpTo(0) { inclusive = true }
