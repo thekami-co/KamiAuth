@@ -91,6 +91,12 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Print dependency tree (temporary diagnostic)
+        run: |
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath > deps.txt 2>&1 || true
+          echo "===== FULL MATCHES (guava / listenablefuture / camera / concurrent) ====="
+          grep -i -E "guava|listenablefuture|camera|concurrent" deps.txt || echo "no matches found"
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
