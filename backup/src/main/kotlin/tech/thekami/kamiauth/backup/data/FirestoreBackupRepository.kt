@@ -18,14 +18,14 @@ private const val METADATA_COLLECTION = "backup_metadata"
 private const val METADATA_DOC = "config"
 private const val ENTRIES_COLLECTION = "backup_entries"
 
-private data class BackupMetadata(
+data class BackupMetadata(
     val salt: String = "",
     val iterations: Int = 0,
     val kdfAlgorithm: String = "",
     val createdAt: Long = 0L
 )
 
-private data class BackupEntryDocument(
+data class BackupEntryDocument(
     val ciphertext: String = "",
     val updatedAt: Long = 0L
 )
