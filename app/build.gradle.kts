@@ -118,6 +118,7 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.coil.compose)
     implementation(libs.zxing.core)
+    implementation(libs.protobuf.javalite)
     implementation(libs.androidx.concurrent.futures)
     implementation(libs.guava)
 
