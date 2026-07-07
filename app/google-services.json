@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "995700789747-schmefijbp4pobp3im1fd72cn0v4bhit.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.auth.thekami",
+            "certificate_hash": "a84ae2623e9791999f4c91f4658e2ec51aa29809"
+          }
+        },
+        {
           "client_id": "995700789747-mm6tai59fp51ck1jg6ugd6nfemhsojjg.apps.googleusercontent.com",
           "client_type": 3
         }

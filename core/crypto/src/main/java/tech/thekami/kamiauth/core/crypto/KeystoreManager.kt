@@ -43,13 +43,8 @@ class KeystoreManager @Inject constructor() {
         }
     }
 
-    private fun generateMasterKey(): SecretKey {
-        val keyGenerator = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES,
-            ANDROID_KEYSTORE
-        )
-
-        val baseSpec = KeyGenParameterSpec.Builder(
+    private fun buildSpec(strongBoxBacked: Boolean): KeyGenParameterSpec =
+        KeyGenParameterSpec.Builder(
             MASTER_KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
@@ -57,13 +52,21 @@ class KeystoreManager @Inject constructor() {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
+            .setIsStrongBoxBacked(strongBoxBacked)
+            .build()
+
+    private fun generateMasterKey(): SecretKey {
+        val keyGenerator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE
+        )
 
         return try {
             // Prefer StrongBox (dedicated secure element) when the device has one.
-            keyGenerator.init(baseSpec.setIsStrongBoxBacked(true).build())
+            keyGenerator.init(buildSpec(strongBoxBacked = true))
             keyGenerator.generateKey()
         } catch (e: StrongBoxUnavailableException) {
-            keyGenerator.init(baseSpec.setIsStrongBoxBacked(false).build())
+            keyGenerator.init(buildSpec(strongBoxBacked = false))
             keyGenerator.generateKey()
         }
     }
