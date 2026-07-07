@@ -18,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.OtpAlgorithm
 import tech.thekami.kamiauth.otp.OtpType
 
@@ -96,7 +98,7 @@ fun AddAccountScreen(
                 title = { Text("Add Account") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
             )
@@ -135,24 +137,51 @@ private fun ScanTabContent(
     onRequestPermission: () -> Unit,
     onQrCodeDetected: (String) -> Unit
 ) {
-    if (hasCameraPermission) {
-        QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
-    } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = "Camera access is needed to scan QR codes",
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onRequestPermission) {
-                Text("Grant Camera Permission")
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val decoded = GalleryQrDecoder.decode(context, uri)
+                if (decoded != null) {
+                    onQrCodeDetected(decoded)
+                }
             }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (hasCameraPermission) {
+            QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "Camera access is needed to scan QR codes",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(onClick = onRequestPermission) {
+                    Text("Grant Camera Permission")
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = { galleryLauncher.launch("image/*") },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp)
+        ) {
+            Text("Choose from Gallery")
         }
     }
 }
@@ -215,8 +244,7 @@ private fun ManualEntryTabContent(
                 onClick = { type = OtpType.TOTP },
                 label = { Text("TOTP") }
             )
-            Spacer(modifier = Modifier.height(0.dp))
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(start = 8.dp))
+            Spacer(modifier = Modifier.padding(start = 8.dp))
             FilterChip(
                 selected = type == OtpType.HOTP,
                 onClick = { type = OtpType.HOTP },
