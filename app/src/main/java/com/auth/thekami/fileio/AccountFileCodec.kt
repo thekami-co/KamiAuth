@@ -41,12 +41,12 @@ class AccountFileCodec @Inject constructor(
                 counter = entry.counter
             )
         }
-        return json.encodeToString(ExportedAccountsFile(accounts = exported))
+        return json.encodeToString(ExportedAccountsFile.serializer(), ExportedAccountsFile(accounts = exported))
     }
 
     fun fromJson(content: String): List<OtpAuthUri> {
         val parsed = try {
-            json.decodeFromString<ExportedAccountsFile>(content)
+            json.decodeFromString(ExportedAccountsFile.serializer(), content)
         } catch (e: Exception) {
             return emptyList()
         }
