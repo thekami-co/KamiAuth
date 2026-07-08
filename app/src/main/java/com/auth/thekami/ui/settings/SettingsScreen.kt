@@ -166,6 +166,10 @@ fun SettingsScreen(
                     ) {
                         Text("Import Accounts")
                     }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+                    com.auth.thekami.fileio.FileExportImportSection()
                 }
             }
 
