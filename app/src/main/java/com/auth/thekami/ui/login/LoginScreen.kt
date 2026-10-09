@@ -16,7 +16,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
@@ -38,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 fun LoginScreen(
     onSignInSuccess: () -> Unit,
     onNavigateToSignUp: () -> Unit,
+    onContinueLocally: () -> Unit,
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -175,6 +175,13 @@ fun LoginScreen(
             Text(
                 text = "Don't have an account? Sign up",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        TextButton(onClick = onContinueLocally) {
+            Text(
+                text = "Continue without account (local only)",
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }

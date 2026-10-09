@@ -6,6 +6,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -13,8 +14,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.auth.thekami.ui.addaccount.AddAccountScreen
 import com.auth.thekami.ui.about.AboutScreen
+import com.auth.thekami.ui.addaccount.AddAccountScreen
 import com.auth.thekami.ui.login.LoginScreen
 import com.auth.thekami.ui.otplist.OtpListScreen
 import com.auth.thekami.ui.settings.SettingsScreen
@@ -29,87 +30,73 @@ fun KamiAuthNavGraph(
 ) {
     val startState by authStateViewModel.startState.collectAsState()
 
-    when (startState) {
-        AuthStartState.Loading -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            }
+    if (startState == AuthStartState.Loading) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+        }
+        return
+    }
+
+    // Fixed once, so a later state change never rebuilds the graph.
+    val startDestination = remember {
+        if (startState == AuthStartState.SignedOut) Screen.Login.route
+        else Screen.OtpList.route
+    }
+
+    val goToOtpList: () -> Unit = {
+        navController.navigate(Screen.OtpList.route) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
+    NavHost(navController = navController, startDestination = startDestination) {
+        composable(Screen.Login.route) {
+            LoginScreen(
+                onSignInSuccess = goToOtpList,
+                onNavigateToSignUp = { navController.navigate(Screen.SignUp.route) },
+                onContinueLocally = {
+                    authStateViewModel.enterLocalMode()
+                    goToOtpList()
+                }
+            )
         }
 
-        AuthStartState.SignedIn, AuthStartState.SignedOut -> {
-            val startDestination = if (startState == AuthStartState.SignedIn) {
-                Screen.OtpList.route
-            } else {
-                Screen.Login.route
-            }
+        composable(Screen.SignUp.route) {
+            SignUpScreen(
+                onSignUpSuccess = goToOtpList,
+                onNavigateToLogin = { navController.popBackStack() }
+            )
+        }
 
-            NavHost(
-                navController = navController,
-                startDestination = startDestination
-            ) {
-                composable(Screen.Login.route) {
-                    LoginScreen(
-                        onSignInSuccess = {
-                            navController.navigate(Screen.OtpList.route) {
-                                popUpTo(Screen.Login.route) { inclusive = true }
-                            }
-                        },
-                        onNavigateToSignUp = {
-                            navController.navigate(Screen.SignUp.route)
-                        }
-                    )
-                }
+        composable(Screen.Settings.route) {
+            SettingsScreen(
+                onNavigateUp = { navController.popBackStack() },
+                onSignedOut = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onNavigateToAbout = { navController.navigate(Screen.About.route) },
+                onNavigateToImport = { navController.navigate(Screen.AddAccount.route) }
+            )
+        }
 
-                composable(Screen.SignUp.route) {
-                    SignUpScreen(
-                        onSignUpSuccess = {
-                            navController.navigate(Screen.OtpList.route) {
-                                popUpTo(Screen.Login.route) { inclusive = true }
-                            }
-                        },
-                        onNavigateToLogin = {
-                            navController.popBackStack()
-                        }
-                    )
-                }
+        composable(Screen.About.route) {
+            AboutScreen(onNavigateUp = { navController.popBackStack() })
+        }
 
-                composable(Screen.Settings.route) {
-                    SettingsScreen(
-                        onNavigateUp = { navController.popBackStack() },
-                        onSignedOut = {
-                            navController.navigate(Screen.Login.route) {
-                                popUpTo(0) { inclusive = true }
-                            }
-                        },
-                        onNavigateToAbout = { navController.navigate(Screen.About.route) },
-                        onNavigateToImport = { navController.navigate(Screen.AddAccount.route) }
-                    )
-                }
+        composable(Screen.AddAccount.route) {
+            AddAccountScreen(
+                onAccountAdded = { navController.popBackStack() },
+                onNavigateUp = { navController.popBackStack() }
+            )
+        }
 
-                composable(Screen.About.route) {
-                    AboutScreen(
-                        onNavigateUp = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.AddAccount.route) {
-                    AddAccountScreen(
-                        onAccountAdded = { navController.popBackStack() },
-                        onNavigateUp = { navController.popBackStack() }
-                    )
-                }
-
-                composable(Screen.OtpList.route) {
-                    OtpListScreen(
-                        onNavigateToSettings = {
-                            navController.navigate(Screen.Settings.route)
-                        },
-                        onNavigateToAddAccount = {
-                            navController.navigate(Screen.AddAccount.route)
-                        }
-                    )
-                }
-            }
+        composable(Screen.OtpList.route) {
+            OtpListScreen(
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToAddAccount = { navController.navigate(Screen.AddAccount.route) }
+            )
         }
     }
 }

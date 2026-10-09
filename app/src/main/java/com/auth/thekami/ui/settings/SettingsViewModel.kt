@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.settings.AppSettingsRepository
 import com.auth.thekami.settings.AutoLockDuration
+import com.auth.thekami.settings.LocalModeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +24,8 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val settingsRepository: AppSettingsRepository,
-    private val signOutUseCase: SignOutUseCase
+    private val signOutUseCase: SignOutUseCase,
+    private val localModeRepository: LocalModeRepository
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
@@ -50,7 +52,10 @@ class SettingsViewModel @Inject constructor(
     fun signOut() {
         viewModelScope.launch {
             when (signOutUseCase(appContext)) {
-                is AuthResult.Success -> _isSignedOut.update { true }
+                is AuthResult.Success -> {
+                    localModeRepository.setEnabled(false)
+                    _isSignedOut.update { true }
+                }
                 is AuthResult.Failure -> Unit
             }
         }
