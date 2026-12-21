@@ -36,3 +36,6 @@ Bouncy Castle https://www.bouncycastle.org/licence.html;
 Lazysodium https://github.com/terl/lazysodium-android (MPL-2.0);
 JNA https://github.com/java-native-access/jna (LGPL-2.1 or Apache-2.0);
 libsodium https://github.com/jedisct1/libsodium (ISC).
+Material Icons — local_cafe, Google; Apache License 2.0.
+https://github.com/google/material-design-icons/blob/master/src/maps/local_cafe/materialicons/24px.svg
+https://www.apache.org/licenses/LICENSE-2.0

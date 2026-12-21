@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">KamiAuth</string>
+    <string name="support_this_app">Support This App</string>
+    <string name="support_this_app_description">Support the continued development of TheKami Authenticator.</string>
+    <string name="support_browser_unavailable">No browser available to open SupportKori.</string>
 </resources>

@@ -1,5 +1,9 @@
 package com.auth.thekami.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -23,6 +27,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.auth.thekami.R
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -33,6 +38,7 @@ import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AutoLockDuration
 import com.auth.thekami.settings.LockMethod
+import com.auth.thekami.ui.about.SupportKoriUrl
 
 internal enum class SettingsPage(val title: String) {
     INDEX("Settings"), APPEARANCE("Appearance"), SECURITY("Security"), ACCOUNTS("General"), SHORTCUTS("Quick Settings")
@@ -152,6 +158,8 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                         PreferenceGroup("Help and information") {
                                             PreferenceLink("Support", "Find help or report an issue", icon = { Icon(painterResource(R.drawable.ic_nav_help), null) }, onOpen = onSupport)
                                             PreferenceDivider()
+                                            SupportThisAppRow()
+                                            PreferenceDivider()
                                             PreferenceLink("About KamiAuth", "Version and open-source notices", icon = { Icon(Icons.Default.Info, null) }, onOpen = onAbout)
                                         }
                                     }
@@ -265,6 +273,19 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         } else if (method == LockMethod.PASSWORD) PasswordDialog("Set app password", true, ::clear) { password ->
             viewModel.lock(settings.passwordVerifier, currentPassword, LockMethod.PASSWORD, password)
             clear()
+        }
+    }
+}
+
+@Composable
+private fun SupportThisAppRow() {
+    val context = LocalContext.current
+    PreferenceLink(stringResource(R.string.support_this_app), stringResource(R.string.support_this_app_description),
+        icon = { Icon(painterResource(R.drawable.ic_support_coffee), contentDescription = null) }) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SupportKoriUrl)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, R.string.support_browser_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 }
