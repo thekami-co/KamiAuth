@@ -1,13 +1,15 @@
 package com.auth.thekami.ui.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
@@ -20,6 +22,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import com.auth.thekami.R
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,23 +37,68 @@ import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AutoLockDuration
 import com.auth.thekami.settings.LockMethod
 
-private enum class Page(val title: String) {
-    INDEX("Settings"), APPEARANCE("Appearance"), SECURITY("Security"), ACCOUNTS("Accounts"), SHORTCUTS("Quick Settings")
+internal enum class SettingsPage(val title: String) {
+    INDEX("Settings"), APPEARANCE("Appearance"), SECURITY("Security"), ACCOUNTS("General"), SHORTCUTS("Quick Settings")
+}
+
+private data class PreferenceTarget(val id: String, val label: String, val page: SettingsPage, val keywords: String)
+private val preferenceTargets = listOf(
+    PreferenceTarget("lock", "App lock method", SettingsPage.SECURITY, "biometric fingerprint face unlock password device credential pin"),
+    PreferenceTarget("relock", "Automatic lock", SettingsPage.SECURITY, "timeout background immediate seconds"),
+    PreferenceTarget("capture", "Screenshot protection", SettingsPage.SECURITY, "screen capture privacy"),
+    PreferenceTarget("recents", "Hide Android Recents preview", SettingsPage.SECURITY, "background recent apps screenshot privacy"),
+    PreferenceTarget("theme", "Color theme", SettingsPage.APPEARANCE, "dark light system"),
+    PreferenceTarget("dynamic", "Wallpaper colors", SettingsPage.APPEARANCE, "dynamic color material you"),
+    PreferenceTarget("identity", "Account identity", SettingsPage.APPEARANCE, "issuer logo name"),
+    PreferenceTarget("density", "Card spacing", SettingsPage.APPEARANCE, "density compact comfortable spacious"),
+    PreferenceTarget("current", "Show current OTP", SettingsPage.APPEARANCE, "visibility hide code"),
+    PreferenceTarget("next", "Show next OTP", SettingsPage.APPEARANCE, "visibility preview hide code"),
+    PreferenceTarget("sort", "Default sorting", SettingsPage.ACCOUNTS, "issuer frequently recently newest custom order"),
+    PreferenceTarget("username", "Show usernames", SettingsPage.ACCOUNTS, "account identifier email"),
+    PreferenceTarget("haptics", "Haptic feedback on copy", SettingsPage.ACCOUNTS, "vibrate vibration clipboard touch"),
+    PreferenceTarget("shortcuts", "Quick Settings shortcuts", SettingsPage.SHORTCUTS, "tiles scan add")
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PreferenceAnchor(id: String, selected: String?, body: @Composable ColumnScope.() -> Unit) {
+    val anchor = remember { BringIntoViewRequester() }
+    val highlighted = id == selected
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            withFrameNanos { }
+            anchor.bringIntoView()
+        }
+    }
+    Surface(Modifier.fillMaxWidth().bringIntoViewRequester(anchor), shape = MaterialTheme.shapes.medium,
+        color = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(horizontal = if (highlighted) 12.dp else 0.dp), content = body)
+    }
 }
 
 @Composable
-fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Unit, onBackup: () -> Unit,
-                   appearanceOnly: Boolean = false,
+internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Unit, onBackup: (String?) -> Unit,
+                   onSupport: () -> Unit,
+                   startPage: SettingsPage = SettingsPage.INDEX,
                    viewModel: SettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val available = BiometricAuthenticator.available(context)
-    var page by rememberSaveable { mutableStateOf(if (appearanceOnly) Page.APPEARANCE else Page.INDEX) }
+    var page by rememberSaveable { mutableStateOf(startPage) }
     var search by rememberSaveable { mutableStateOf("") }
-    fun navigateUp() { if (page == Page.INDEX || appearanceOnly) onBack() else page = Page.INDEX }
-    fun matches(vararg terms: String) = search.trim().split(Regex("\\s+")).all { word -> terms.any { it.contains(word, ignoreCase = true) } }
-    BackHandler(page != Page.INDEX) { navigateUp() }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun closeSearch() { keyboard?.hide(); searching = false; search = "" }
+    fun navigateUp() {
+        if (page == SettingsPage.INDEX && searching) closeSearch()
+        else if (page == SettingsPage.INDEX || startPage != SettingsPage.INDEX) onBack()
+        else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.ACCOUNTS
+        else { page = SettingsPage.INDEX; selected = null }
+    }
+    fun matches(terms: String) = search.trim().split(Regex("\\s+")).all { terms.contains(it, ignoreCase = true) }
+    BackHandler(page != SettingsPage.INDEX || searching) { navigateUp() }
     var pending by remember { mutableStateOf<LockMethod?>(null) }
     var needsCurrentPassword by remember { mutableStateOf(false) }
     var currentPassword by remember { mutableStateOf<String?>(null) }
@@ -60,50 +112,58 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Uni
         }
     }
 
-    Scaffold(topBar = { VaultBar(page.title, ::navigateUp) }) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-            AnimatedContent(page, label = "Settings category") { current ->
-                Column(Modifier.widthIn(max = PageWidth).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (current == Page.INDEX) 4.dp else PageGutter, vertical = 12.dp)) {
-                    when (current) {
-                        Page.INDEX -> {
-                            OutlinedTextField(search, { search = it.take(128) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                singleLine = true, label = { Text("Search settings") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                                trailingIcon = { if (search.isNotEmpty()) IconButton({ search = "" }) { Icon(Icons.Default.Clear, "Clear search") } })
-                            var found = false
-                            if (matches("import backup transfer encrypted restore")) {
-                                found = true
-                                ActionRow("Backup & import", "Import files, move codes or save a backup", Icons.Default.Share, action = onBackup)
+    key(page) {
+        VaultPage(page.title, ::navigateUp, Modifier.imePadding(), actions = {
+            if (page == SettingsPage.INDEX && !searching) IconButton({ searching = true }) { Icon(Icons.Default.Search, "Search settings") }
+        }) {
+                    when (page) {
+                        SettingsPage.INDEX -> {
+                            AnimatedContent(searching, label = "Settings search") { isSearching ->
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (isSearching) {
+                                        val focus = remember { FocusRequester() }
+                                        OutlinedTextField(search, { search = it.take(128) }, Modifier.fillMaxWidth().focusRequester(focus),
+                                            singleLine = true, label = { Text("Search settings") },
+                                            trailingIcon = { IconButton({ if (search.isBlank()) closeSearch() else search = "" }) { Icon(Icons.Default.Clear, "Clear or close search") } })
+                                        LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
+                                        if (search.isBlank()) Text("Search by preference name or keyword.") else {
+                                            val results = preferenceTargets.filter { target ->
+                                                matches("${target.label} ${target.page.title} ${target.keywords}") &&
+                                                    (target.id != "dynamic" || android.os.Build.VERSION.SDK_INT >= 31) &&
+                                                    (target.id != "recents" || android.os.Build.VERSION.SDK_INT >= 33) &&
+                                                    (target.id != "relock" || settings.lockMethod != LockMethod.NONE)
+                                            }
+                                            val backupTargets = listOf("import" to "Import accounts from file", "export" to "Export accounts", "create" to "Create encrypted backup", "restore" to "Restore backup", "trash" to "Recently Deleted", "duplicates" to "Duplicate accounts")
+                                                .filter { (_, title) -> matches("data backup $title") }
+                                            results.forEach { hit -> ActionRow(hit.label, hit.page.title, null) {
+                                                closeSearch(); selected = hit.id; page = hit.page
+                                            } }
+                                            backupTargets.forEach { (id, title) -> ActionRow(title, "Data & Backup", null) { closeSearch(); onBackup(id) } }
+                                            if (results.isEmpty() && backupTargets.isEmpty()) Text("No matching settings")
+                                        }
+                                    } else {
+                                        SettingsCategory("Data & Backup", "Import, export and recover accounts", { Icon(painterResource(R.drawable.ic_nav_storage), null) }) { onBackup(null) }
+                                        SettingsCategory("Security", "App lock and screenshot protection", { Icon(Icons.Default.Lock, null) }) { page = SettingsPage.SECURITY }
+                                        SettingsCategory("Appearance", "Theme, card spacing and code visibility", { Icon(painterResource(R.drawable.ic_nav_palette), null) }) { page = SettingsPage.APPEARANCE }
+                                        SettingsCategory("General", "Account ordering, labels and shortcuts", { Icon(Icons.Default.Settings, null) }) { page = SettingsPage.ACCOUNTS }
+                                        SettingsCategory("Support", "Find help or report an issue", { Icon(painterResource(R.drawable.ic_nav_help), null) }, onSupport)
+                                        SettingsCategory("About KamiAuth", "Version and open-source notices", { Icon(Icons.Default.Info, null) }, onAbout)
+                                    }
+                                }
                             }
-                            if (matches("security privacy lock timeout biometric device credential password screenshot")) {
-                                found = true
-                                ActionRow("Security & privacy", settings.lockMethod.label, Icons.Default.Lock) { page = Page.SECURITY }
-                            }
-                            if (matches("appearance theme system light dark dynamic color density identity logo show hide current next code")) {
-                                found = true
-                                ActionRow("Appearance", "Theme and account cards", Icons.Default.Star) { page = Page.APPEARANCE }
-                            }
-                            if (matches("accounts sorting default order username display")) {
-                                found = true
-                                ActionRow("Accounts", settings.sort.label, Icons.Default.AccountCircle) { page = Page.ACCOUNTS }
-                            }
-                            if (matches("advanced quick settings tile shortcuts scanner")) {
-                                found = true
-                                ActionRow("Quick Settings", "Add account and scanner shortcuts", Icons.Default.Add) { page = Page.SHORTCUTS }
-                            }
-                            if (matches("about version licenses privacy open-source notices project links")) {
-                                found = true
-                                ActionRow("About KamiAuth", "Version, privacy and open-source notices", Icons.Default.Info, action = onAbout)
-                            }
-                            if (!found) Text("No matching settings", Modifier.padding(16.dp))
                         }
-                        Page.APPEARANCE -> {
+                        SettingsPage.APPEARANCE -> {
+                            PreferenceAnchor("theme", selected) {
                             SectionHeading("Color theme", "System follows Android’s light or dark mode.")
                             AppTheme.entries.forEach { theme ->
                                 Choice(theme.name.lowercase().replaceFirstChar { it.uppercase() }, settings.theme == theme, !busy) { viewModel.theme(theme) }
                             }
-                            if (android.os.Build.VERSION.SDK_INT >= 31) Toggle("Use wallpaper colors", settings.dynamicColor, !busy, viewModel::dynamicColor)
+                            }
+                            if (android.os.Build.VERSION.SDK_INT >= 31) PreferenceAnchor("dynamic", selected) {
+                                Toggle("Use wallpaper colors", settings.dynamicColor, !busy, viewModel::dynamicColor)
+                            }
                             HorizontalDivider()
+                            PreferenceAnchor("identity", selected) {
                             SectionHeading("Identity on account cards")
                             AccountIdentity.entries.forEach { identity ->
                                 val label = when (identity) {
@@ -113,46 +173,59 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Uni
                                 }
                                 Choice(label, settings.accountAppearance.identity == identity, !busy) { viewModel.identity(identity) }
                             }
+                            }
+                            PreferenceAnchor("density", selected) {
                             SectionHeading("Card spacing")
                             AccountDensity.entries.forEach { value ->
-                                Choice(if (value == AccountDensity.COMPACT) "Compact" else "Comfortable", settings.accountAppearance.density == value, !busy) { viewModel.density(value) }
+                                Choice(value.name.lowercase().replaceFirstChar { it.uppercase() }, settings.accountAppearance.density == value, !busy) { viewModel.density(value) }
                             }
-                            Toggle("Show current OTP", settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent)
-                            Toggle("Show next time-based OTP", settings.accountAppearance.showNext, !busy, viewModel::showNext)
+                            }
+                            PreferenceAnchor("current", selected) { Toggle("Show current OTP", settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
+                            PreferenceAnchor("next", selected) { Toggle("Show next time-based OTP", settings.accountAppearance.showNext, !busy, viewModel::showNext) }
                             Text("Tapping a card still copies the current code when it is hidden.", style = MaterialTheme.typography.bodyMedium)
                         }
-                        Page.ACCOUNTS -> {
-                            SectionHeading("Default sorting", "Choose Manual order to use the positions you set in account details.")
+                        SettingsPage.ACCOUNTS -> {
+                            PreferenceAnchor("sort", selected) {
+                            SectionHeading("Default sorting", "Choose Custom to use the order you set in account details.")
                             AccountSort.entries.forEach { item -> Choice(item.label, settings.sort == item, !busy) { viewModel.sort(item) } }
+                            }
                             HorizontalDivider()
-                            Toggle("Show usernames below issuers", settings.showUsername, !busy, viewModel::showUsername)
+                            PreferenceAnchor("username", selected) { Toggle("Show usernames below issuers", settings.showUsername, !busy, viewModel::showUsername) }
                             Text("Accounts without an issuer still show their name. Search always includes usernames and email addresses.", style = MaterialTheme.typography.bodyMedium)
+                            PreferenceAnchor("haptics", selected) { Toggle("Haptic feedback on copy", settings.copyHaptics, !busy, viewModel::copyHaptics) }
+                            ActionRow("Quick Settings shortcuts", "Add the scanner and manual-entry tiles", Icons.Default.Add) { selected = null; page = SettingsPage.SHORTCUTS }
                         }
-                        Page.SHORTCUTS -> {
+                        SettingsPage.SHORTCUTS -> {
                             SectionHeading("Add shortcuts to Android", "Swipe down twice, tap Edit, then add either KamiAuth tile to your active Quick Settings.")
                             ListItem(headlineContent = { Text("Add New Account") }, supportingContent = { Text("Opens manual entry after unlock.") })
                             ListItem(headlineContent = { Text("Scan QR") }, supportingContent = { Text("Opens the scanner. The camera starts only when you ask.") })
                         }
-                        Page.SECURITY -> {
+                        SettingsPage.SECURITY -> {
+                            PreferenceAnchor("lock", selected) {
                             SectionHeading("App lock", "Choose how to open KamiAuth. Android Keystore protects saved accounts independently.")
                             (listOf(LockMethod.NONE) + available.sortedBy { it.ordinal } + LockMethod.PASSWORD).forEach { method ->
                                 Choice(method.label, settings.lockMethod == method, !busy) { if (settings.lockMethod != method) choose(method) }
                             }
                             if (settings.lockMethod == LockMethod.PASSWORD) OutlinedButton({ choose(LockMethod.PASSWORD) }, enabled = !busy) { Text("Change app password") }
+                            }
                             if (settings.lockMethod != LockMethod.NONE) {
                                 HorizontalDivider()
-                                SectionHeading("Lock after leaving")
-                                AutoLockDuration.entries.forEach { duration -> Choice(duration.label, settings.autoLockDuration == duration, !busy) { viewModel.duration(duration) } }
+                                PreferenceAnchor("relock", selected) {
+                                    SectionHeading("Lock after leaving")
+                                    AutoLockDuration.entries.forEach { duration -> Choice(duration.label, settings.autoLockDuration == duration, !busy) { viewModel.duration(duration) } }
+                                }
                             }
                             HorizontalDivider()
-                            Toggle("Protect screenshots and previews", !settings.allowScreenshots, !busy) { viewModel.screenshots(!it) }
-                            Text("Blocks normal screenshots and supported recent-app previews. Some capture methods cannot be blocked.", style = MaterialTheme.typography.bodyMedium)
+                            PreferenceAnchor("capture", selected) { Toggle("Screenshot protection", !settings.allowScreenshots, !busy) { viewModel.screenshots(!it) } }
+                            if (android.os.Build.VERSION.SDK_INT >= 33) PreferenceAnchor("recents", selected) {
+                                Toggle("Hide Android Recents preview", settings.hideRecents || !settings.allowScreenshots,
+                                    !busy && settings.allowScreenshots, viewModel::recents)
+                            }
+                            Text("Screenshot protection also hides supported recent-app previews. Some capture methods cannot be blocked.", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (busy) LinearProgressIndicator()
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            }
         }
     }
 
@@ -163,6 +236,21 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Uni
         } else if (method == LockMethod.PASSWORD) PasswordDialog("Set app password", true, ::clear) { password ->
             viewModel.lock(settings.passwordVerifier, currentPassword, LockMethod.PASSWORD, password)
             clear()
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategory(title: String, description: String, icon: @Composable () -> Unit, onOpen: () -> Unit) {
+    Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { icon() }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }
     }
 }

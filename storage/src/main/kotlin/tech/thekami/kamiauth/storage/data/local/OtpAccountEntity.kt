@@ -1,6 +1,7 @@
 package tech.thekami.kamiauth.storage.data.local
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 
 /**
@@ -14,7 +15,10 @@ data class OtpAccountEntity(
     val encryptedPayload: ByteArray,
     val displayOrder: Int,
     val createdAt: Long,
-    val pinned: Boolean
+    val pinned: Boolean,
+    @ColumnInfo(defaultValue = "0") val lastUsedAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val usageCount: Long = 0,
+    val deletedAt: Long? = null
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -23,7 +27,7 @@ data class OtpAccountEntity(
             encryptedPayload.contentEquals(other.encryptedPayload) &&
             displayOrder == other.displayOrder &&
             createdAt == other.createdAt &&
-            pinned == other.pinned
+            pinned == other.pinned && lastUsedAt == other.lastUsedAt && usageCount == other.usageCount && deletedAt == other.deletedAt
     }
 
     override fun hashCode(): Int {
@@ -32,6 +36,9 @@ data class OtpAccountEntity(
         result = 31 * result + displayOrder
         result = 31 * result + createdAt.hashCode()
         result = 31 * result + pinned.hashCode()
+        result = 31 * result + lastUsedAt.hashCode()
+        result = 31 * result + usageCount.hashCode()
+        result = 31 * result + (deletedAt?.hashCode() ?: 0)
         return result
     }
 }

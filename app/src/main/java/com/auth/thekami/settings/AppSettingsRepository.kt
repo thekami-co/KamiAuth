@@ -38,9 +38,11 @@ enum class LockMethod(val label: String) {
 }
 
 enum class AppTheme { SYSTEM, LIGHT, DARK }
-enum class AccountSort(val label: String) { MANUAL("Manual order"), ISSUER("Issuer"), ACCOUNT("Account name") }
+enum class AccountSort(val label: String) {
+    MANUAL("Custom"), ISSUER("Issuer"), ACCOUNT("Account name"), FREQUENT("Frequently used"), RECENT("Recently used"), NEWEST("Newest first")
+}
 enum class AccountIdentity { LOGO, NAME, LOGO_AND_NAME }
-enum class AccountDensity { COMFORTABLE, COMPACT }
+enum class AccountDensity { COMFORTABLE, COMPACT, SPACIOUS }
 
 data class AccountAppearance(
     val identity: AccountIdentity = AccountIdentity.LOGO,
@@ -51,6 +53,8 @@ data class AccountAppearance(
 
 data class AppSettings(
     val allowScreenshots: Boolean = false,
+    val hideRecents: Boolean = false,
+    val copyHaptics: Boolean = false,
     val lockMethod: LockMethod = LockMethod.NONE,
     val passwordVerifier: String? = null,
     val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE,
@@ -70,6 +74,8 @@ class AppSettingsRepository @Inject constructor(
 ) {
     private object Keys {
         val ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
+        val HIDE_RECENTS = booleanPreferencesKey("hide_recents")
+        val COPY_HAPTICS = booleanPreferencesKey("copy_haptics")
         val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
         val AUTO_LOCK_MINUTES = intPreferencesKey("auto_lock_minutes")
         val LOCK = stringPreferencesKey("lock_method")
@@ -90,6 +96,8 @@ class AppSettingsRepository @Inject constructor(
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
             allowScreenshots = prefs[Keys.ALLOW_SCREENSHOTS] ?: false,
+            hideRecents = prefs[Keys.HIDE_RECENTS] ?: false,
+            copyHaptics = prefs[Keys.COPY_HAPTICS] ?: false,
             lockMethod = prefs[Keys.LOCK]?.let { value -> LockMethod.entries.find { it.name == value } ?: LockMethod.PASSWORD }
                 ?: if (prefs[Keys.BIOMETRIC_LOCK_ENABLED] == true) LockMethod.SYSTEM else LockMethod.NONE,
             passwordVerifier = prefs[Keys.PASSWORD],
@@ -114,6 +122,14 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setAllowScreenshots(allowed: Boolean) {
         context.settingsDataStore.edit { it[Keys.ALLOW_SCREENSHOTS] = allowed }
+    }
+
+    suspend fun setHideRecents(hidden: Boolean) {
+        context.settingsDataStore.edit { it[Keys.HIDE_RECENTS] = hidden }
+    }
+
+    suspend fun setCopyHaptics(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.COPY_HAPTICS] = enabled }
     }
 
     suspend fun setLock(method: LockMethod, verifier: String? = null) {

@@ -23,7 +23,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.auth.thekami.lock.AppLockState
 import com.auth.thekami.lock.BiometricAuthenticator
-import com.auth.thekami.lock.PasswordVerifier
+import com.auth.thekami.lock.ProtectedPasswordVerifier
 import com.auth.thekami.navigation.KamiAuthNavGraph
 import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.settings.AppSettingsRepository
@@ -32,16 +32,22 @@ import com.auth.thekami.ui.lock.LockScreen
 import com.auth.thekami.ui.theme.KamiAuthTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
     @Inject lateinit var appLock: AppLockState
     @Inject lateinit var repository: AppSettingsRepository
+    @Inject lateinit var vault: OtpAccountRepository
+    @Inject lateinit var passwordVerifier: ProtectedPasswordVerifier
+    private var trashCleanup: Job? = null
     private var settings by mutableStateOf<AppSettings?>(null)
     private var settingsFailed by mutableStateOf(false)
     private var foreground by mutableStateOf(false)
@@ -99,6 +105,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        trashCleanup = lifecycleScope.launch {
+            while (true) {
+                vault.purgeExpiredTrash()
+                delay(60_000L)
+            }
+        }
         settings?.let { appLock.foreground(it.autoLockDuration) }
         unlocked = appLock.isUnlocked()
         methods = BiometricAuthenticator.available(this)
@@ -107,6 +119,8 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        trashCleanup?.cancel()
+        trashCleanup = null
         foreground = false
         if (settings?.lockMethod != LockMethod.NONE) applyProtection(true)
         if (!isChangingConfigurations) appLock.background()
@@ -124,7 +138,7 @@ class MainActivity : FragmentActivity() {
     private fun applyProtection(protect: Boolean) {
         if (protect) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!protect)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!protect && settings?.hideRecents != true)
     }
 
     private fun updateProtection() {
@@ -170,7 +184,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             val correct = withContext(Dispatchers.Default) {
                 val password = value.toCharArray()
-                try { PasswordVerifier.matches(password, verifier) }
+                try { passwordVerifier.matches(password, verifier) }
                 catch (_: java.security.GeneralSecurityException) { false }
                 finally { password.fill('\u0000') }
             }

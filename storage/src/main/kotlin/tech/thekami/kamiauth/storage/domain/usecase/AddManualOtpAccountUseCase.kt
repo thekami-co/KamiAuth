@@ -8,6 +8,7 @@ import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 import tech.thekami.kamiauth.storage.domain.StorageError
 import tech.thekami.kamiauth.storage.domain.StorageResult
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 import javax.inject.Inject
 
 class AddManualOtpAccountUseCase @Inject constructor(
@@ -21,7 +22,8 @@ class AddManualOtpAccountUseCase @Inject constructor(
         algorithm: OtpAlgorithm,
         digits: Int,
         period: Long,
-        counter: Long
+        counter: Long,
+        details: AccountDetails = AccountDetails()
     ): StorageResult<OtpAccount> {
         if (accountName.isBlank()) {
             return StorageResult.Failure(StorageError.InvalidAccountName)
@@ -43,6 +45,6 @@ class AddManualOtpAccountUseCase @Inject constructor(
             counter = counter
         )
 
-        return repository.addAccount(otpAuthUri)
+        return repository.addAccount(otpAuthUri, details)
     }
 }

@@ -42,16 +42,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +71,7 @@ import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.OtpAlgorithm
 import tech.thekami.kamiauth.otp.OtpType
 import tech.thekami.kamiauth.otp.OtpAuthUri
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 
 private const val TAB_SCAN = 0
 private const val TAB_MANUAL = 1
@@ -79,13 +83,14 @@ fun AddAccountScreen(
     onNavigateUp: () -> Unit,
     onImported: (() -> Unit)? = null,
     manual: Boolean = false,
+    openGallery: Boolean = false,
     viewModel: AddAccountViewModel = hiltViewModel(),
     transfer: FileExportImportViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var selectedTab by remember { mutableIntStateOf(if (manual) TAB_MANUAL else TAB_SCAN) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(if (manual) TAB_MANUAL else TAB_SCAN) }
     val transferState by transfer.state.collectAsStateWithLifecycle()
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -94,6 +99,16 @@ fun AddAccountScreen(
         )
     }
     var cameraActive by remember { mutableStateOf(false) }
+    var galleryPending by rememberSaveable { mutableStateOf(openGallery) }
+    var prefill by remember { mutableStateOf<OtpAuthUri?>(null) }
+    fun acceptQr(raw: String) {
+        val parsed = if (raw.startsWith("otpauth://", ignoreCase = true))
+            tech.thekami.kamiauth.otp.OtpAuthUriParser().parse(raw) else null
+        if (parsed is tech.thekami.kamiauth.otp.OtpResult.Success) {
+            cameraActive = false
+            prefill = parsed.value
+        } else transfer.scan(raw)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -110,6 +125,19 @@ fun AddAccountScreen(
         }
     }
 
+    if (manual || prefill != null || selectedTab == TAB_MANUAL) {
+        val close = {
+            if (prefill != null) prefill = null else if (manual) onNavigateUp() else selectedTab = TAB_SCAN
+        }
+        androidx.activity.compose.BackHandler(prefill != null || !manual) { close() }
+        com.auth.thekami.ui.components.VaultPage("Enter Account Details", close, Modifier.imePadding(),
+            snackbar = { SnackbarHost(snackbarHostState) }) {
+            key(prefill) {
+                ManualEntryTabContent(initial = prefill, busy = uiState.busy, embedded = true, onSubmit = viewModel::addManualAccount)
+            }
+        }
+        return
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -138,25 +166,24 @@ fun AddAccountScreen(
                 )
             }
 
-            when (selectedTab) {
-                TAB_SCAN -> Column {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        TransferFeedback(transferState)
-                        if (transferState.progress != null) OutlinedButton(transfer::reset) { Text("Reset transfer") }
-                    }
-                    ScanTabContent(
+            Column {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    TransferFeedback(transferState)
+                    if (transferState.progress != null) OutlinedButton(transfer::reset) { Text("Reset transfer") }
+                }
+                ScanTabContent(
                     hasCameraPermission = hasCameraPermission,
                     cameraActive = cameraActive,
                     onRequestCamera = {
                         hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                         if (hasCameraPermission) cameraActive = true else permissionLauncher.launch(Manifest.permission.CAMERA)
                     },
-                    onQrCodeDetected = transfer::scan,
+                    onQrCodeDetected = ::acceptQr,
+                    openGallery = galleryPending,
+                    onGalleryOpened = { galleryPending = false },
                     enabled = transferState.preview == null,
                     onImageError = { coroutineScopeForScanError(snackbarHostState) }
-                    )
-                }
-                else -> ManualEntryTabContent(onSubmit = viewModel::addManualAccount, busy = uiState.busy)
+                )
             }
         }
     }
@@ -176,6 +203,8 @@ private fun ScanTabContent(
     onRequestCamera: () -> Unit,
     onQrCodeDetected: (String) -> Unit,
     enabled: Boolean,
+    openGallery: Boolean,
+    onGalleryOpened: () -> Unit,
     onImageError: suspend () -> Unit
 ) {
     val context = LocalContext.current
@@ -191,6 +220,12 @@ private fun ScanTabContent(
                     onQrCodeDetected(decoded)
                 } else onImageError()
             }
+        }
+    }
+    LaunchedEffect(openGallery) {
+        if (openGallery) {
+            onGalleryOpened()
+            galleryLauncher.launch("image/*")
         }
     }
 
@@ -229,6 +264,9 @@ private fun ScanTabContent(
 internal fun ManualEntryTabContent(
     initial: OtpAuthUri? = null,
     busy: Boolean = false,
+    embedded: Boolean = false,
+    editing: Boolean = false,
+    details: AccountDetails = AccountDetails(),
     onSubmit: (
         issuer: String,
         accountName: String,
@@ -237,7 +275,8 @@ internal fun ManualEntryTabContent(
         algorithm: OtpAlgorithm,
         digits: Int,
         period: Long,
-        counter: Long
+        counter: Long,
+        details: AccountDetails
     ) -> Unit
 ) {
     var issuer by remember { mutableStateOf(initial?.issuer.orEmpty()) }
@@ -250,10 +289,13 @@ internal fun ManualEntryTabContent(
     var counter by remember { mutableStateOf(initial?.counter?.toString() ?: "0") }
     val validParameter = if (type == OtpType.TOTP) period.toLongOrNull()?.let { it in 1L..86400L } == true else counter.toLongOrNull() != null
     val validSecret = remember(secret) { Base32.isValidSecret(secret) }
-    var advanced by remember { mutableStateOf(initial != null) }
+    var advanced by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf(details.notes) }
+    var tags by remember { mutableStateOf(details.tags.joinToString(", ")) }
 
     Column(
-        modifier = Modifier
+        modifier = if (embedded) Modifier.fillMaxWidth() else Modifier
             .fillMaxSize()
             .imePadding().verticalScroll(rememberScrollState())
             .padding(PageGutter)
@@ -262,7 +304,7 @@ internal fun ManualEntryTabContent(
         OutlinedTextField(
             value = issuer,
             onValueChange = { issuer = it.take(512) },
-            label = { Text("Issuer (optional)") },
+            label = { Text("Issuer *") },
             singleLine = true,
             isError = ':' in issuer,
             modifier = Modifier.fillMaxWidth()
@@ -271,7 +313,7 @@ internal fun ManualEntryTabContent(
         OutlinedTextField(
             value = accountName,
             onValueChange = { accountName = it.take(512) },
-            label = { Text("Account name") },
+            label = { Text("Account (optional)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -279,15 +321,29 @@ internal fun ManualEntryTabContent(
         OutlinedTextField(
             value = secret,
             onValueChange = { secret = it.take(512) },
-            label = { Text("Secret key (Base32)") },
+            label = { Text("Secret key *") },
             isError = secret.isNotEmpty() && !validSecret,
-            supportingText = { Text(if (secret.isNotEmpty() && !validSecret) "Check the Base32 setup key" else "Use the setup key provided by the service") },
-            visualTransformation = PasswordVisualTransformation(),
+            supportingText = { Text(if (secret.isNotEmpty() && !validSecret) "Check the Base32 setup key" else "Encrypted and stored on this device.") },
+            visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { TextButton({ reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(notes, { notes = it.take(2048) }, label = { Text("Private notes (optional)") },
+            minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(tags, { tags = it.take(840) }, label = { Text("Tags (optional)") },
+            supportingText = { Text("Separate tags with commas. You can search for tags in Home.") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(modifier = Modifier.height(16.dp))
+        OutlinedButton({ advanced = !advanced }, Modifier.fillMaxWidth()) {
+            Text(if (advanced) "Hide Advanced Options" else "Advanced Options · $type · $digits digits")
+        }
+        AnimatedVisibility(advanced) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeading("Code type", if (type == OtpType.TOTP) "Changes with time" else "Advances when you request the next code")
         Spacer(modifier = Modifier.height(8.dp))
         Row {
@@ -304,18 +360,8 @@ internal fun ManualEntryTabContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
-        OutlinedButton({ advanced = !advanced }, Modifier.fillMaxWidth()) {
-            Text(if (advanced) "Hide algorithm and digits" else "$algorithm · $digits digits · Change")
-        }
-        AnimatedVisibility(advanced) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AlgorithmDropdown(selected = algorithm, onSelect = { algorithm = it })
-                DigitsDropdown(selected = digits, onSelect = { digits = it })
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
+        AlgorithmDropdown(selected = algorithm, onSelect = { algorithm = it })
+        DigitsDropdown(selected = digits, onSelect = { digits = it })
         if (type == OtpType.TOTP) {
             OutlinedTextField(
                 value = period,
@@ -331,9 +377,12 @@ internal fun ManualEntryTabContent(
                 value = counter,
                 onValueChange = { counter = it.filter(Char::isDigit) },
                 label = { Text("Initial counter") },
+                isError = !validParameter,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+        }
         }
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -341,19 +390,21 @@ internal fun ManualEntryTabContent(
             onClick = {
                 onSubmit(
                     issuer,
-                    accountName,
+                    accountName.ifBlank { issuer.trim() },
                     secret,
                     type,
                     algorithm,
                     digits,
                     period.toLongOrNull() ?: 30L,
-                    counter.toLongOrNull() ?: 0L
+                    counter.toLongOrNull() ?: 0L,
+                    AccountDetails(notes, tags.split(',').map(String::trim).filter(String::isNotEmpty).distinct())
                 )
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && accountName.isNotBlank() && ':' !in issuer && (issuer.isNotBlank() || ':' !in accountName) && validSecret && validParameter
+            enabled = !busy && (issuer.isNotBlank() || (editing && initial?.issuer == null && accountName.isNotBlank())) &&
+                ':' !in issuer && (issuer.isNotBlank() || ':' !in accountName) && validSecret && validParameter
         ) {
-            Text(if (busy) "Saving…" else if (initial == null) "Add Account" else "Save changes")
+            Text(if (busy) "Saving…" else if (!editing) "Add Account" else "Save Changes")
         }
     }
 }

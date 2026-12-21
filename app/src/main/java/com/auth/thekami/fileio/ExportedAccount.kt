@@ -12,7 +12,9 @@ data class ExportedAccount(
     val algorithm: String,
     val digits: Int,
     val period: Long,
-    val counter: Long
+    val counter: Long,
+    val notes: String = "",
+    val tags: List<String> = emptyList()
 )
 
 @Serializable

@@ -63,7 +63,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :core:crypto:connectedDebugAndroidTest :app:connectedDebugAndroidTest --stacktrace
+          script: ./gradlew :core:crypto:connectedDebugAndroidTest :storage:connectedDebugAndroidTest :app:connectedDebugAndroidTest --stacktrace
 
       - name: Upload test reports
         if: always()
@@ -74,6 +74,7 @@ jobs:
             */build/reports/tests/
             app/build/reports/androidTests/
             core/crypto/build/reports/androidTests/
+            storage/build/reports/androidTests/
           retention-days: 14
 
       - name: Build debug APK and AAB

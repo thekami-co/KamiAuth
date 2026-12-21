@@ -3,18 +3,24 @@ package com.auth.thekami.ui.otplist
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,9 +35,11 @@ import tech.thekami.kamiauth.otp.OtpResult
 import tech.thekami.kamiauth.otp.OtpType
 import tech.thekami.kamiauth.otp.OtpWindow
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AccountCard(entry: OtpAuthUri, viewModel: OtpListViewModel, appearance: AccountAppearance,
-                         showUsername: Boolean, onDetails: (() -> Unit)? = null) {
+                         showUsername: Boolean, copyHaptics: Boolean = false,
+                         onCopied: () -> Unit = {}, onActions: (() -> Unit)? = null) {
     val now = if (entry.type == OtpType.TOTP) {
         viewModel.seconds.collectAsStateWithLifecycle(initialValue = System.currentTimeMillis() / 1000).value
     } else 0L
@@ -45,51 +53,72 @@ internal fun AccountCard(entry: OtpAuthUri, viewModel: OtpListViewModel, appeara
         } else null
     }
     val context = LocalContext.current
+    val view = LocalView.current
     val copyLabel = stringResource(R.string.copy_current_code)
     val copy: () -> Unit = {
         // A tap at the boundary copies the code displayed on the card, not a hidden next code.
         if (current != null) {
             val clip = ClipData.newPlainText(context.getString(R.string.current_code), current)
             clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-            Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
+            context.getSystemService(ClipboardManager::class.java)?.let {
+                it.setPrimaryClip(clip)
+                if (copyHaptics) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
+                onCopied()
+            }
         }
     }
-    val spacing = if (appearance.density == AccountDensity.COMPACT) 10.dp else 16.dp
-    Card(onClick = copy, enabled = current != null,
-        modifier = Modifier.fillMaxWidth().semantics { onClick(label = copyLabel, action = null) }) {
-        Column(Modifier.fillMaxWidth().padding(spacing), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (appearance.identity != AccountIdentity.NAME) IssuerIcon(entry.issuer)
-                Column(Modifier.weight(1f)) {
-                    val title = if (appearance.identity == AccountIdentity.LOGO && (showUsername || entry.issuer == null))
-                        entry.accountName else entry.issuer ?: entry.accountName
+    val spacing = when (appearance.density) {
+        AccountDensity.COMPACT -> 10.dp
+        AccountDensity.COMFORTABLE -> 16.dp
+        AccountDensity.SPACIOUS -> 22.dp
+    }
+    val shape = MaterialTheme.shapes.large
+    Surface(Modifier.fillMaxWidth().clip(shape).combinedClickable(
+        enabled = current != null || onActions != null, onClickLabel = copyLabel,
+        onLongClickLabel = "Account actions", onLongClick = onActions, onClick = copy
+    ), shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Box {
+            if (window != null) CycleEdge(window.nextTimestamp, entry.period, now)
+            Row(Modifier.fillMaxWidth().padding(spacing), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val title = if (appearance.identity == AccountIdentity.LOGO && showUsername) entry.accountName else entry.issuer ?: entry.accountName
                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (showUsername && title != entry.accountName) {
-                        Text(entry.accountName, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    val alternate = if (title == entry.accountName) entry.issuer else entry.accountName
+                    if (showUsername && alternate != null && alternate != title) Text(alternate, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    if (current == null) Text(stringResource(R.string.code_unavailable)) else Text(
+                        if (appearance.showCurrent) grouped(current) else "•".repeat(current.length),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                if (appearance.identity != AccountIdentity.NAME || next != null) {
+                    Column(Modifier.widthIn(max = 104.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (appearance.identity != AccountIdentity.NAME) IssuerIcon(entry.issuer)
+                        if (next != null) {
+                            Text("Next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(grouped(next), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        }
                     }
                 }
-                if (onDetails != null) IconButton(onDetails) {
-                    Icon(Icons.Default.MoreVert, stringResource(R.string.account_details_for, entry.accountName))
-                }
-            }
-            if (current == null) Text(stringResource(R.string.code_unavailable))
-            else {
-                Text(if (appearance.showCurrent) grouped(current) else "•".repeat(current.length),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.primary)
-                if (next != null) Text(stringResource(R.string.next_code, grouped(next)),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (window != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LinearProgressIndicator(progress = { window.secondsRemaining.toFloat() / entry.period }, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.code_seconds_left, window.secondsRemaining), style = MaterialTheme.typography.labelMedium)
-                }
             }
         }
     }
+}
+
+@Composable
+private fun CycleEdge(next: Long, period: Long, tick: Long) {
+    val progress = remember { Animatable(0f) }
+    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+    LaunchedEffect(next, period, tick) {
+        val millis = System.currentTimeMillis()
+        val untilTick = 1000L - Math.floorMod(millis, 1000L)
+        fun fraction(time: Long) = ((next * 1000L - time).toFloat() / (period * 1000L)).coerceIn(0f, 1f)
+        progress.snapTo(fraction(millis))
+        progress.animateTo(fraction(millis + untilTick), tween(untilTick.toInt(), easing = LinearEasing))
+    }
+    Canvas(Modifier.fillMaxWidth().height(2.dp)) { drawRect(color, size = Size(size.width * progress.value, size.height)) }
 }
 
 private fun grouped(code: String) = code.chunked((code.length + 1) / 2).joinToString(" ")

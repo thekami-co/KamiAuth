@@ -2,7 +2,7 @@ package com.auth.thekami.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.auth.thekami.lock.PasswordVerifier
+import com.auth.thekami.lock.ProtectedPasswordVerifier
 import com.auth.thekami.settings.AppSettingsRepository
 import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AccountSort
@@ -20,13 +20,16 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val repository: AppSettingsRepository) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val repository: AppSettingsRepository,
+                                              private val passwordVerifier: ProtectedPasswordVerifier) : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
     fun screenshots(allow: Boolean) = save { repository.setAllowScreenshots(allow) }
+    fun recents(hidden: Boolean) = save { repository.setHideRecents(hidden) }
+    fun copyHaptics(enabled: Boolean) = save { repository.setCopyHaptics(enabled) }
     fun duration(value: AutoLockDuration) = save { repository.setAutoLockDuration(value) }
     fun theme(value: AppTheme) = save { repository.setTheme(value) }
     fun dynamicColor(enabled: Boolean) = save { repository.setDynamicColor(enabled) }
@@ -43,12 +46,12 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
             if (currentVerifier != null) {
                 val supplied = currentPassword.orEmpty().toCharArray()
                 try {
-                    if (!PasswordVerifier.matches(supplied, currentVerifier)) throw InvalidPassword()
+                    if (!passwordVerifier.matches(supplied, currentVerifier)) throw InvalidPassword()
                 } finally { supplied.fill('\u0000') }
             }
             if (method != LockMethod.PASSWORD) null else {
                 val chars = newPassword.orEmpty().toCharArray()
-                try { PasswordVerifier.create(chars) } finally { chars.fill('\u0000') }
+                try { passwordVerifier.create(chars) } finally { chars.fill('\u0000') }
             }
         }
         repository.setLock(method, verifier)

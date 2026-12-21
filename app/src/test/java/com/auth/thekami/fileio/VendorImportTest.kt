@@ -28,9 +28,16 @@ class VendorImportTest {
             "encryptedData":"6M57NtVuRHX3v+zpQcqRfo9Nqc1rBFQykOWVjMx2zUXh/6oewHNhwSMe7BOGbBYpSR3SQ8zNETO6YyPnLqaCu6nMd0HCvE05naX6776xyDtv+/comILcTFAoqB01thtzVMt3j+Ix/wbXDPE6/w=="}"""
         val required = assertThrows(BackupPasswordRequired::class.java) { codec.decode(envelope) }
         assertEquals(BackupVendor.ENTE, required.vendor)
+        assertThrows(ImportFailure::class.java) { codec.decode(envelope.replace("8388608", "2147483647")) }
         assertThrows(ImportFailure::class.java) {
             codec.decryptVendor(required.vendor, envelope.replace("8388608", "2147483647"), "test".toCharArray())
         }
+        val sensitive = envelope.replace("8388608", "1073741824").replace("\"opsLimit\":2", "\"opsLimit\":4")
+        val sensitiveInput = assertThrows(BackupPasswordRequired::class.java) { codec.decode(sensitive) }
+        val insufficient = assertThrows(ImportFailure::class.java) {
+            codec.decryptVendor(sensitiveInput.vendor, sensitiveInput.envelope, "test".toCharArray()) { 0 }
+        }
+        assertTrue(insufficient.message.orEmpty().contains("1024 MiB"))
         // CI JVMs do not include the Android native runtime. Opt in on hosts with libsodium/JNA.
         org.junit.Assume.assumeTrue(java.lang.Boolean.getBoolean("kamiauth.testSodium"))
         val result = codec.decryptVendor(required.vendor, required.envelope, "test".toCharArray())
@@ -38,6 +45,17 @@ class VendorImportTest {
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
             codec.decryptVendor(required.vendor, required.envelope, "wrong".toCharArray())
         }
+    }
+
+    @Test fun encryptedEnteFallbackProfileDecryptsWithoutSubstitutingParameters() {
+        // Synthetic fixture made with libsodium using Ente's 64 MiB / 64-ops fallback.
+        val envelope = """{"version":1,"kdfParams":{"memLimit":67108864,"opsLimit":64,"salt":"AAECAwQFBgcICQoLDA0ODw=="},
+            "encryptionNonce":"dJFUuV6R+1YJhcDpTZv28PmZLmghoNtc",
+            "encryptedData":"bgmYrD9A8KrEejlmk4sbYTfHXZgPkl3VORRm4uHlyUlrAzk7PgbFj/cYEwD6DzTSj1Y6oEbk6CqZhFJ0kajyASEWlbEq1sArOwK3U/yH3FgQF3rmB3WYn26BUET9nQ=="}"""
+        val input = assertThrows(BackupPasswordRequired::class.java) { codec.decode(envelope) }
+        org.junit.Assume.assumeTrue(java.lang.Boolean.getBoolean("kamiauth.testSodium"))
+        val result = codec.decryptVendor(input.vendor, input.envelope, "test".toCharArray())
+        assertEquals(OtpAuthUri(OtpType.TOTP, "Demo", "Example", "MZXW6", OtpAlgorithm.SHA256, 8, 45), result.entries.single())
     }
 
     @Test fun andOtpAndFreeOtpPlusHaveDifferentSecretRepresentations() {

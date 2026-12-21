@@ -4,12 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import com.auth.thekami.ui.components.*
@@ -20,64 +16,87 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.ui.export.ExportDialog
 import com.auth.thekami.ui.export.ExportViewModel
+import com.auth.thekami.ui.settings.PreferenceAnchor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, viewModel: FileExportImportViewModel = hiltViewModel(),
+fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBackup: Long = 0L,
+                 onDuplicates: (() -> Unit)? = null, onTrash: (() -> Unit)? = null, onQrImport: (() -> Unit)? = null,
+                 target: String? = null,
+                 viewModel: FileExportImportViewModel = hiltViewModel(),
                  qrViewModel: ExportViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val qr by qrViewModel.uiState.collectAsStateWithLifecycle()
     var plaintextWarning by remember { mutableStateOf(false) }
     var exportText by remember { mutableStateOf(false) }
-    var backupDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    var backupPassword by remember { mutableStateOf(false) }
     var andOtpChoice by remember { mutableStateOf(false) }
     var pasteUri by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it) } }
     val andOtp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, false) } }
     val legacy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, true) } }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        backupDestination = uri?.toString()
+        viewModel.finishBackupPicker(uri)
     }
     val plain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) viewModel.export(uri, null)
+        if (uri != null) viewModel.exportPlain(uri)
     }
     val text = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) viewModel.export(uri, null, uriText = true)
+        if (uri != null) viewModel.exportPlain(uri, uriText = true)
     }
 
-    Scaffold(topBar = { VaultBar("Import and transfer", onBack) }) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = PageWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(PageGutter),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionHeading("Bring your accounts", "Choose an export from your authenticator. Review each account before saving it on this device.")
-                Button({ open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Import or restore from file") }
-                TextButton({ pasteUri = true }, enabled = !state.busy) { Text("Enter an OTP setup link") }
-                TransferFeedback(state)
-                Text("Choose Ente Auth TXT, HTML or encrypted JSON; Aegis, 2FAS v4, Proton v1, andOTP or FreeOTP+; Bitwarden JSON or CSV; or a standard OTP URI list.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton({ andOtpChoice = true }, enabled = !state.busy) { Text("Open encrypted andOTP file") }
-                HorizontalDivider()
-                SectionHeading("Export accounts", "Keep any exported file private. Plaintext files contain reusable sign-in secrets.")
-                ActionRow("OTP URI text", "One standard setup URI per line for compatible apps", Icons.Default.Share, !state.busy) {
-                    exportText = true; plaintextWarning = true
-                }
-                ActionRow("Transfer by QR", "Show a sequence to another KamiAuth device", Icons.Default.Share,
-                    !qr.isLoading && !state.busy, qrViewModel::generateExportQr)
-                if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                ActionRow("Encrypted backup", "Save a password-protected .kami file. Keep its password separately.", Icons.Default.Lock, !state.busy) {
-                    create.launch("KamiAuth.kami")
-                }
-                TextButton({ exportText = false; plaintextWarning = true }, enabled = !state.busy) { Text("Export plaintext JSON") }
+    VaultPage("Data & Backup", onBack) {
+        SectionHeading("Import accounts", "Review each account before saving it on this device.")
+        PreferenceAnchor("import", target) {
+            Button({ open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Import or restore from file") }
+        }
+        TextButton({ pasteUri = true }, enabled = !state.busy) { Text("Enter an OTP setup link") }
+        if (onQrImport != null) ActionRow("Import from QR", "Scan a code or select a QR image", Icons.Default.Search, !state.busy, onQrImport)
+        TransferFeedback(state)
+        Text("Choose Ente Auth TXT, printable HTML or encrypted JSON v1; Aegis, 2FAS v4, Proton v1, andOTP or FreeOTP+; Bitwarden JSON or CSV; or a standard OTP URI list. Encrypted Ente backups may require more memory than this device can provide.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton({ andOtpChoice = true }, enabled = !state.busy) { Text("Open encrypted andOTP file") }
+        HorizontalDivider()
+        PreferenceAnchor("export", target) {
+            SectionHeading("Export accounts", "Keep any exported file private. Plaintext files contain reusable sign-in secrets.")
+            ActionRow("OTP URI text", "One standard setup URI per line for compatible apps", Icons.Default.Share, !state.busy) {
+                exportText = true; plaintextWarning = true
             }
+            ActionRow("Transfer by QR", "Show a sequence to another KamiAuth device", Icons.Default.Share,
+                !qr.isLoading && !state.busy, qrViewModel::generateExportQr)
+            if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            TextButton({ exportText = false; plaintextWarning = true }, enabled = !state.busy) { Text("Export plaintext JSON") }
+        }
+        if (onDuplicates != null) ActionRow("Duplicate accounts", "Review matching setup entries", Icons.Default.List, action = onDuplicates)
+        HorizontalDivider()
+        SectionHeading("Backup", "Encrypted KamiAuth backups include private notes and tags.")
+        if (lastBackup > 0L) {
+            val date = android.text.format.DateFormat.getMediumDateFormat(LocalContext.current).format(java.util.Date(lastBackup))
+            Text("Last encrypted backup saved: $date", style = MaterialTheme.typography.bodyMedium)
+        }
+        PreferenceAnchor("create", target) {
+            ActionRow("Create encrypted backup", "Save a password-protected .kami file. Keep its password separately.", Icons.Default.Lock, !state.busy) {
+                backupPassword = true
+            }
+        }
+        PreferenceAnchor("restore", target) {
+            ActionRow("Restore backup", "Review a .kami backup and add accounts without replacing existing ones", Icons.Default.Lock, !state.busy) {
+                open.launch(arrayOf("*/*"))
+            }
+        }
+        if (onTrash != null) {
+            HorizontalDivider()
+            SectionHeading("Recently Deleted")
+            ActionRow("Trash", "Restore recently deleted accounts", Icons.Default.Delete, action = onTrash)
         }
     }
     if (pasteUri) PasteOtpDialog(onDismiss = { pasteUri = false }, onSubmit = {
@@ -95,10 +114,11 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, viewModel
             }
         }
     }
-    backupDestination?.let { destination ->
-        PasswordDialog("Protect your backup", true, { backupDestination = null }) { password ->
-            backupDestination = null
-            viewModel.export(android.net.Uri.parse(destination), password)
+    if (backupPassword) {
+        PasswordDialog("Protect your backup", true, { backupPassword = false }) { password ->
+            backupPassword = false
+            viewModel.stageBackupPassword(password)
+            create.launch("KamiAuth.kami")
         }
     }
     if (plaintextWarning) AlertDialog(onDismissRequest = { plaintextWarning = false },

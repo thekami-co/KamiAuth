@@ -34,17 +34,25 @@ internal interface SodiumApi : Library {
 internal object VendorBackup {
     private val sodium by lazy { Native.load("sodium", SodiumApi::class.java).also { check(it.sodium_init() >= 0) } }
 
-    fun ente(root: JsonObject, password: CharArray): ByteArray {
+    private data class EnteParameters(val memory: Long, val operations: Long)
+
+    private fun enteParameters(root: JsonObject): EnteParameters {
         val params = root.obj("kdfParams")
-        val memory = params.int("memLimit")
-        val ops = params.int("opsLimit")
-        if (memory !in 8 * 1024 * 1024..256 * 1024 * 1024 || memory % 1024 != 0 || ops !in 1..32 ||
-            memory.toLong() * ops > 4L * 1024 * 1024 * 1024) {
-            throw ImportFailure("This Ente export exceeds the on-device KDF limit. Re-export plaintext from Ente or use Ente's official CLI.")
-        }
+        val memory = params.long("memLimit")
+        val ops = params.long("opsLimit")
+        EnteKdfLimits.validate(memory, ops)
+        return EnteParameters(memory, ops)
+    }
+
+    fun validateEnteParameters(root: JsonObject) { enteParameters(root) }
+
+    @Synchronized
+    fun ente(root: JsonObject, password: CharArray, memoryBudget: () -> Long): ByteArray {
+        val (memory, ops) = enteParameters(root)
         val salt = root.obj("kdfParams").base64("salt", 16..16)
         val header = root.base64("encryptionNonce", 24..24)
         val ciphertext = root.base64("encryptedData", 17..KamiBackup.MaxBytes)
+        EnteKdfLimits.requireBudget(memory, memoryBudget())
         val plain = ByteArray(ciphertext.size - 17)
         val key = ByteArray(32)
         val lib = try { sodium } catch (_: LinkageError) {
@@ -53,9 +61,9 @@ internal object VendorBackup {
         val state = ByteArray(lib.crypto_secretstream_xchacha20poly1305_statebytes().toInt())
         val pass = passwordBytes(password)
         try {
-            if (lib.crypto_pwhash(key, key.size.toLong(), pass, pass.size.toLong(), salt, ops.toLong(),
-                    NativeLong(memory.toLong()), lib.crypto_pwhash_alg_argon2id13()) != 0) {
-                throw ImportFailure("Not enough memory to unlock this Ente export on this device")
+            if (lib.crypto_pwhash(key, key.size.toLong(), pass, pass.size.toLong(), salt, ops,
+                    NativeLong(memory), lib.crypto_pwhash_alg_argon2id13()) != 0) {
+                EnteKdfLimits.allocationFailure()
             }
             check(lib.crypto_secretstream_xchacha20poly1305_init_pull(state, header, key) == 0)
             val tag = ByteArray(1)
@@ -128,6 +136,8 @@ internal object VendorBackup {
 
     private fun JsonObject.obj(key: String) = this[key] as? JsonObject ?: throw ImportFailure("Missing or invalid $key")
     private fun JsonObject.int(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        ?: throw ImportFailure("Missing or invalid $key")
+    private fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
         ?: throw ImportFailure("Missing or invalid $key")
     private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
         ?: throw ImportFailure("Missing or invalid $key")

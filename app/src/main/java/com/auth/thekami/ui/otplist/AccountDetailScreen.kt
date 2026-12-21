@@ -1,5 +1,9 @@
 package com.auth.thekami.ui.otplist
 
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -11,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.qr.QrCodeGenerator
@@ -24,18 +29,35 @@ import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.otp.OtpAuthUriBuilder
 import tech.thekami.kamiauth.otp.OtpType
 
+internal enum class AccountAction { DETAILS, EDIT, SHARE, QR, DELETE }
+
 @Composable
-fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: AccountAppearance,
+internal fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: AccountAppearance,
+                        initialAction: AccountAction = AccountAction.DETAILS,
+                        copyHaptics: Boolean = false,
                         viewModel: OtpListViewModel = hiltViewModel()) {
+    val context = LocalContext.current
     val vault by viewModel.vault.collectAsStateWithLifecycle()
     val account = vault.accounts.find { it.id == id }
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.message.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf(false) }
-    var delete by remember { mutableStateOf(false) }
-    var qr by remember { mutableStateOf(false) }
-    val up = { if (editing) editing = false else onBack() }
-    BackHandler(editing) { editing = false }
+    var editing by remember { mutableStateOf(initialAction == AccountAction.EDIT) }
+    var delete by remember { mutableStateOf(initialAction == AccountAction.DELETE) }
+    var qr by remember { mutableStateOf(initialAction == AccountAction.QR) }
+    var share by remember { mutableStateOf(initialAction == AccountAction.SHARE) }
+    val up = { if (editing && initialAction != AccountAction.EDIT) editing = false else onBack() }
+    BackHandler(editing) { up() }
+    if (editing && account != null) {
+        VaultPage("Edit Account", up, Modifier.imePadding()) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            ManualEntryTabContent(account.otpAuthUri, busy, embedded = true, editing = true, details = account.details) {
+                issuer, name, secret, type, algorithm, digits, period, counter, details ->
+                val changed = OtpAuthUri(type, name.trim(), issuer.trim().ifBlank { null }, secret, algorithm, digits, period, counter)
+                viewModel.update(id, changed, details) { if (initialAction == AccountAction.EDIT) onBack() else editing = false }
+            }
+        }
+        return
+    }
     Scaffold(topBar = { VaultBar(if (editing) "Edit account" else "Account details", up) }) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
             val entry = account?.otpAuthUri
@@ -46,13 +68,11 @@ fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: AccountAppea
                         if (vault.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else Text(vault.error ?: "Account unavailable", Modifier.padding(PageGutter))
                     }
-                    editing -> ManualEntryTabContent(entry, busy) { issuer, name, secret, type, algorithm, digits, period, counter ->
-                        val changed = OtpAuthUri(type, name.trim(), issuer.trim().ifBlank { null }, secret, algorithm, digits, period, counter)
-                        viewModel.update(id, changed) { editing = false }
-                    }
                     else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(PageGutter),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AccountCard(entry, viewModel, appearance.copy(identity = AccountIdentity.LOGO_AND_NAME), true)
+                        AccountCard(entry, viewModel, appearance.copy(identity = AccountIdentity.LOGO_AND_NAME), true,
+                            copyHaptics = copyHaptics,
+                            onCopied = { viewModel.copied(id) })
                         SectionHeading("Account configuration", "${entry.type} · ${entry.algorithm} · ${entry.digits} digits")
                         if (entry.type == OtpType.HOTP) {
                             Text("Counter: ${entry.counter}")
@@ -69,11 +89,20 @@ fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: AccountAppea
             }
         }
     }
-    if (delete) AlertDialog(onDismissRequest = { delete = false }, title = { Text("Delete this account?") },
-        text = { Text("Make sure you have another way to sign in. This removes the local account and cannot be undone.") },
-        confirmButton = { TextButton({ delete = false; viewModel.delete(id, onBack) }, enabled = !busy) { Text("Delete") } },
+    if (delete && account != null) AlertDialog(onDismissRequest = { delete = false }, title = { Text("Move this account to Trash?") },
+        text = { Text("It will stop generating codes here. You can restore it from Trash for 30 days.") },
+        confirmButton = { TextButton({ delete = false; viewModel.delete(id, onBack) }, enabled = !busy) { Text("Move to Trash") } },
         dismissButton = { TextButton({ delete = false }) { Text("Cancel") } })
     if (qr && account != null) AccountQrDialog(account.otpAuthUri) { qr = false }
+    if (share && account != null) AlertDialog({ share = false }, title = { Text("Share account setup link?") },
+        text = { Text("This link contains a reusable secret. The receiving app or person can generate your codes. Only continue if you trust them.") },
+        confirmButton = { TextButton({
+            share = false
+            val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, OtpAuthUriBuilder().build(account.otpAuthUri))
+            try { context.startActivity(Intent.createChooser(intent, "Share setup link")) }
+            catch (_: ActivityNotFoundException) { Toast.makeText(context, "No sharing app available", Toast.LENGTH_SHORT).show() }
+        }) { Text("Continue to Share") } }, dismissButton = { TextButton({ share = false }) { Text("Cancel") } })
 }
 
 @Composable

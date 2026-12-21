@@ -30,7 +30,8 @@ object StorageProvidesModule {
     @Provides
     @Singleton
     fun provideKamiAuthDatabase(@ApplicationContext context: Context): KamiAuthDatabase =
-        Room.databaseBuilder(context, KamiAuthDatabase::class.java, "kamiauth.db").build()
+        Room.databaseBuilder(context, KamiAuthDatabase::class.java, "kamiauth.db")
+            .addMigrations(KamiAuthDatabase.Migration1To2).build()
 
     @Provides
     fun provideOtpAccountDao(database: KamiAuthDatabase): OtpAccountDao = database.otpAccountDao()

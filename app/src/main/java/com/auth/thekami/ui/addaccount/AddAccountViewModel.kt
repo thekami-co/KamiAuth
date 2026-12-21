@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.OtpAlgorithm
 import tech.thekami.kamiauth.otp.OtpType
 import tech.thekami.kamiauth.storage.domain.StorageResult
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 import tech.thekami.kamiauth.storage.domain.usecase.AddManualOtpAccountUseCase
 import javax.inject.Inject
 
@@ -21,11 +22,11 @@ class AddAccountViewModel @Inject constructor(private val addManual: AddManualOt
     val uiState = state.asStateFlow()
 
     fun addManualAccount(issuer: String, accountName: String, secret: String, type: OtpType,
-                         algorithm: OtpAlgorithm, digits: Int, period: Long, counter: Long) {
+                         algorithm: OtpAlgorithm, digits: Int, period: Long, counter: Long, details: AccountDetails) {
         if (state.value.busy) return
         state.value = AddAccountUiState(busy = true)
         viewModelScope.launch {
-            state.value = when (val result = addManual(issuer, accountName, secret, type, algorithm, digits, period, counter)) {
+            state.value = when (val result = addManual(issuer, accountName, secret, type, algorithm, digits, period, counter, details)) {
                 is StorageResult.Success -> AddAccountUiState(accountAdded = true)
                 is StorageResult.Failure -> AddAccountUiState(errorMessage = result.error.message)
             }

@@ -1,7 +1,9 @@
 package com.auth.thekami.fileio
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
+import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.auth.thekami.migration.GoogleAuthMigrationParser
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tech.thekami.kamiauth.storage.domain.ImportWrite
+import tech.thekami.kamiauth.storage.domain.ImportAccount
 import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 import tech.thekami.kamiauth.storage.domain.StorageResult
 import java.io.ByteArrayOutputStream
@@ -48,6 +51,7 @@ class FileExportImportViewModel @Inject constructor(
         data class External(val vendor: BackupVendor, val envelope: String) : EncryptedInput
     }
     private var encrypted: EncryptedInput? = null
+    private var pendingBackupPassword: CharArray? = null
 
     fun reset() {
         if (_state.value.busy) return
@@ -126,7 +130,7 @@ class FileExportImportViewModel @Inject constructor(
                         try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted .kami backup") }
                         finally { plain.fill(0) }
                     }
-                    is EncryptedInput.External -> codec.decryptVendor(input.vendor, input.envelope, chars)
+                    is EncryptedInput.External -> codec.decryptVendor(input.vendor, input.envelope, chars, ::enteMemoryBudget)
                     is EncryptedInput.AndOtp -> {
                         val plain = AndOtpBackup.decrypt(input.bytes, chars, input.legacy)
                         try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted andOTP") }
@@ -137,6 +141,13 @@ class FileExportImportViewModel @Inject constructor(
         }
         prepare(decoded)
         clearEncrypted()
+    }
+
+    private fun enteMemoryBudget(): Long {
+        val manager = context.getSystemService(ActivityManager::class.java) ?: return 0
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        return EnteKdfLimits.androidBudget(memory.totalMem, memory.availMem, memory.threshold,
+            memory.lowMemory, manager.isLowRamDevice, Process.is64Bit())
     }
 
     private suspend fun prepare(decoded: DecodedAccounts) {
@@ -151,7 +162,8 @@ class FileExportImportViewModel @Inject constructor(
     fun confirm() = runTransfer("Couldn't save the imported accounts") {
         val preview = _state.value.preview ?: return@runTransfer
         if (preview.completed) return@runTransfer
-        val pending = preview.pendingAccounts
+        val pending = preview.rows.filter { it.status == ImportStatus.READY }
+            .map { ImportAccount(checkNotNull(it.row.account), it.row.details) }
         if (pending.isEmpty()) return@runTransfer
         when (val result = storage.importAccounts(pending)) {
             is StorageResult.Failure -> _state.update {
@@ -164,18 +176,40 @@ class FileExportImportViewModel @Inject constructor(
         }
     }
 
-    fun export(uri: Uri, password: String?, uriText: Boolean = false) = runTransfer("Couldn't write to the selected document") {
+    fun stageBackupPassword(password: String) {
+        pendingBackupPassword?.fill('\u0000')
+        pendingBackupPassword = password.toCharArray()
+    }
+
+    fun finishBackupPicker(uri: Uri?) {
+        val password = pendingBackupPassword
+        pendingBackupPassword = null
+        if (uri == null || _state.value.busy) { password?.fill('\u0000'); return }
+        if (password == null) {
+            _state.update { it.copy(error = true, message = "Backup preparation was interrupted. Please create a new backup.") }
+            return
+        }
+        runTransfer("Couldn't write the backup to the selected document") {
+            try { writeExport(uri, password, false) } finally { password.fill('\u0000') }
+        }
+    }
+
+    fun exportPlain(uri: Uri, uriText: Boolean = false) = runTransfer("Couldn't write to the selected document") {
+        writeExport(uri, null, uriText)
+    }
+
+    private suspend fun writeExport(uri: Uri, password: CharArray?, uriText: Boolean) {
         val vault = storage.observeVault().first()
         if (vault.unreadableCount != 0) throw ImportFailure("Backup stopped: some accounts are unreadable")
         if (vault.accounts.isEmpty()) throw ImportFailure("There are no accounts to back up")
         if (vault.accounts.size > MaxImportEntries) throw ImportFailure("Too many accounts for this backup format")
         val data = withContext(Dispatchers.Default) {
             val entries = vault.accounts.map { it.otpAuthUri }
-            val plain = (if (uriText) codec.toUriText(entries) else codec.toJson(entries)).toByteArray(Charsets.UTF_8)
+            val plain = (if (uriText) codec.toUriText(entries) else codec.toJson(entries,
+                vault.accounts.map { it.details }.takeIf { password != null })).toByteArray(Charsets.UTF_8)
             if (password == null) plain else {
-                val chars = password.toCharArray()
-                try { KamiBackup.encrypt(plain, chars) }
-                finally { chars.fill('\u0000'); plain.fill(0) }
+                try { KamiBackup.encrypt(plain, password) }
+                finally { plain.fill(0) }
             }
         }
         try {
@@ -222,5 +256,5 @@ class FileExportImportViewModel @Inject constructor(
         (encrypted as? EncryptedInput.AndOtp)?.bytes?.fill(0)
         encrypted = null
     }
-    override fun onCleared() { clearEncrypted(); frames.clear() }
+    override fun onCleared() { clearEncrypted(); frames.clear(); pendingBackupPassword?.fill('\u0000'); pendingBackupPassword = null }
 }

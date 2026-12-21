@@ -13,11 +13,12 @@ import tech.thekami.kamiauth.otp.OtpAuthUriParser
 import tech.thekami.kamiauth.otp.OtpResult
 import tech.thekami.kamiauth.otp.OtpType
 import javax.inject.Inject
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 
 internal const val MaxImportEntries = 2_000
 
 data class ImportRow(val source: String, val label: String?, val account: OtpAuthUri?, val problem: String? = null,
-                     val unsupported: Boolean = false)
+                     val unsupported: Boolean = false, val details: AccountDetails = AccountDetails())
 data class DecodedAccounts(val format: String, val rows: List<ImportRow>) {
     val entries: List<OtpAuthUri> get() = rows.mapNotNull { it.account }
     val skipped: Int get() = rows.count { it.account == null }
@@ -45,10 +46,11 @@ class AccountFileCodec @Inject constructor(
         }
     }
 
-    fun toJson(entries: List<OtpAuthUri>): String = json.encodeToString(ExportedAccountsFile.serializer(),
-        ExportedAccountsFile(accounts = entries.map {
+    fun toJson(entries: List<OtpAuthUri>, details: List<AccountDetails>? = null): String = json.encodeToString(ExportedAccountsFile.serializer(),
+        ExportedAccountsFile(accounts = entries.mapIndexed { index, it ->
+            val detail = details?.get(index) ?: AccountDetails()
             ExportedAccount(it.issuer, it.accountName, it.secret, it.type.name, it.algorithm.name,
-                it.digits, it.period, it.counter)
+                it.digits, it.period, it.counter, detail.notes, detail.tags)
         }))
 
     fun decode(content: String): DecodedAccounts {
@@ -77,11 +79,12 @@ class AccountFileCodec @Inject constructor(
         catch (_: IllegalArgumentException) { throw ImportFailure("Invalid backup structure or fields") }
     }
 
-    internal fun decryptVendor(vendor: BackupVendor, envelope: String, password: CharArray): DecodedAccounts {
+    internal fun decryptVendor(vendor: BackupVendor, envelope: String, password: CharArray,
+                               enteMemoryBudget: () -> Long = { EnteKdfLimits.DefaultBudget }): DecodedAccounts {
         if (vendor == BackupVendor.TWO_FAS) return decodeEncryptedTwoFas(envelope, password)
         val root = json.parseToJsonElement(envelope) as? JsonObject ?: throw ImportFailure("Invalid backup envelope")
         val bytes = when (vendor) {
-            BackupVendor.ENTE -> VendorBackup.ente(root, password)
+            BackupVendor.ENTE -> VendorBackup.ente(root, password, enteMemoryBudget)
             BackupVendor.AEGIS -> VendorBackup.aegis(root, password)
             BackupVendor.PROTON -> VendorBackup.proton(root, password)
             BackupVendor.TWO_FAS -> error("Handled above")
@@ -100,6 +103,7 @@ class AccountFileCodec @Inject constructor(
 
     private fun password(root: JsonObject, vendor: BackupVendor): Nothing {
         if (root.number("version") != 1L) throw ImportFailure("Unsupported ${vendor.label} backup version")
+        if (vendor == BackupVendor.ENTE) VendorBackup.validateEnteParameters(root)
         throw BackupPasswordRequired(root.toString(), vendor)
     }
 
@@ -116,7 +120,14 @@ class AccountFileCodec @Inject constructor(
 
     private fun nativeJson(root: JsonObject): DecodedAccounts {
         if (root.number("version", 1) != 1L) throw ImportFailure("Unsupported KamiAuth JSON version")
-        return records("KamiAuth JSON", root.array("accounts"), { it.label("issuer", "accountName") }) { item ->
+        return records("KamiAuth JSON", root.array("accounts"), { it.label("issuer", "accountName") }, { item ->
+            val tags = if ("tags" in item) item.array("tags").map {
+                (it as? JsonPrimitive)?.takeIf { tag -> tag.isString }?.content ?: throw ImportFailure("Invalid account tag")
+            } else emptyList()
+            AccountDetails(item.text("notes").orEmpty(), tags).also {
+                if (!it.isValid()) throw ImportFailure("Invalid note or tag length")
+            }
+        }) { item ->
             entry(item.required("type"), item.required("accountName"), item.text("issuer"), item.required("secret"),
                 item.required("algorithm"), item.number("digits"), item.number("period"), item.number("counter"))
         }
@@ -257,6 +268,7 @@ class AccountFileCodec @Inject constructor(
     }
 
     private fun records(format: String, rows: JsonArray, label: (JsonObject) -> String?,
+                        details: (JsonObject) -> AccountDetails = { AccountDetails() },
                         parse: (JsonObject) -> OtpAuthUri): DecodedAccounts {
         bounded(rows.size)
         if (rows.isEmpty()) throw ImportFailure("This export contains no accounts")
@@ -264,7 +276,7 @@ class AccountFileCodec @Inject constructor(
             val source = "Entry ${index + 1}"
             val item = raw as? JsonObject ?: return@mapIndexed ImportRow(source, null, null, "Expected an account object")
             try {
-                prepared(source, parse(item))
+                prepared(source, parse(item)).copy(details = details(item))
             } catch (e: ImportFailure) {
                 ImportRow(source, label(item), null, e.message, e is UnsupportedOtp)
             }

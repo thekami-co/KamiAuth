@@ -19,10 +19,17 @@ import tech.thekami.kamiauth.storage.data.local.OtpAccountDao
 import tech.thekami.kamiauth.storage.data.local.OtpAccountEntity
 import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 import tech.thekami.kamiauth.storage.domain.ImportWrite
+import tech.thekami.kamiauth.storage.domain.ImportAccount
 import tech.thekami.kamiauth.storage.domain.StorageError
 import tech.thekami.kamiauth.storage.domain.StorageResult
 import tech.thekami.kamiauth.storage.domain.VaultSnapshot
+import tech.thekami.kamiauth.storage.domain.TrashedAccount
+import tech.thekami.kamiauth.storage.domain.TrashRetentionMillis
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,13 +52,21 @@ class OtpAccountRepositoryImpl @Inject constructor(
 
     private fun decode(row: OtpAccountEntity): OtpAccount? {
         val decrypted = cipher.decrypt(row.encryptedPayload) as? CryptoResult.Success ?: return null
-        val parsed = try {
-            uriParser.parse(decrypted.value.toString(Charsets.UTF_8), legacy = true)
+        return try {
+            val text = decrypted.value.toString(Charsets.UTF_8)
+            val payload = if (text.startsWith('{')) JSONObject(text) else null
+            if (payload != null && payload.getInt("version") != 1) return null
+            val parsed = uriParser.parse(payload?.getString("uri") ?: text, legacy = true)
+            val entry = (parsed as? OtpResult.Success)?.value ?: return null
+            val detail = payload?.let {
+                val tags = it.getJSONArray("tags")
+                AccountDetails(it.getString("notes"), List(tags.length()) { i -> tags.getString(i) })
+            } ?: AccountDetails()
+            OtpAccount(row.id, entry, row.createdAt, row.pinned, row.lastUsedAt, row.usageCount, detail)
+        } catch (_: JSONException) {
+            null
         } finally {
             decrypted.value.fill(0)
-        }
-        return (parsed as? OtpResult.Success)?.value?.let {
-            OtpAccount(row.id, it, row.createdAt, row.pinned)
         }
     }
 
@@ -59,8 +74,14 @@ class OtpAccountRepositoryImpl @Inject constructor(
         (uriParser.parse(uriBuilder.build(entry)) as? OtpResult.Success)?.value
             ?: fail(StorageError.InvalidOtpAuthUri)
 
-    private fun encrypt(entry: OtpAuthUri): ByteArray {
-        val bytes = uriBuilder.build(entry).toByteArray(Charsets.UTF_8)
+    private fun encrypt(entry: OtpAuthUri, details: AccountDetails = AccountDetails()): ByteArray {
+        if (!details.isValid()) {
+            fail(StorageError.InvalidDetails)
+        }
+        val uri = uriBuilder.build(entry)
+        val text = if (details == AccountDetails()) uri else JSONObject().put("version", 1).put("uri", uri)
+            .put("notes", details.notes).put("tags", JSONArray(details.tags)).toString()
+        val bytes = text.toByteArray(Charsets.UTF_8)
         return try {
             (cipher.encrypt(bytes) as? CryptoResult.Success)?.value ?: fail(StorageError.EncryptionFailed)
         } finally {
@@ -71,52 +92,53 @@ class OtpAccountRepositoryImpl @Inject constructor(
     private fun requireReadable(rows: List<OtpAccountEntity>): List<OtpAccount> =
         rows.map { decode(it) ?: fail(StorageError.VaultUnavailable) }
 
-    private suspend fun insert(entry: OtpAuthUri, order: Int): OtpAccount {
-        val row = OtpAccountEntity(UUID.randomUUID().toString(), encrypt(entry), order,
+    private suspend fun insert(entry: OtpAuthUri, order: Int, details: AccountDetails = AccountDetails()): OtpAccount {
+        val row = OtpAccountEntity(UUID.randomUUID().toString(), encrypt(entry, details), order,
             System.currentTimeMillis(), false)
         dao.insert(row)
-        return OtpAccount(row.id, entry, row.createdAt, false)
+        return OtpAccount(row.id, entry, row.createdAt, false, details = details)
     }
 
-    override suspend fun addAccount(otpAuthUri: OtpAuthUri): StorageResult<OtpAccount> = write {
+    override suspend fun addAccount(otpAuthUri: OtpAuthUri, details: AccountDetails): StorageResult<OtpAccount> = write {
         val entry = validated(otpAuthUri)
         val rows = dao.all()
         val identity = entry.provisioningIdentity()
         if (requireReadable(rows).any { it.otpAuthUri.provisioningIdentity() == identity }) {
             fail(StorageError.DuplicateAccount)
         }
-        insert(entry, (rows.maxOfOrNull { it.displayOrder } ?: -1) + 1)
+        insert(entry, (rows.maxOfOrNull { it.displayOrder } ?: -1) + 1, details)
     }
 
-    override suspend fun importAccounts(entries: List<OtpAuthUri>): StorageResult<List<ImportWrite>> = write {
+    override suspend fun importAccounts(entries: List<ImportAccount>): StorageResult<List<ImportWrite>> = write {
         val rows = dao.all()
         val seen = requireReadable(rows).mapTo(mutableSetOf()) { it.otpAuthUri.provisioningIdentity() }
         var order = (rows.maxOfOrNull { it.displayOrder } ?: -1) + 1
-        entries.map {
-            val entry = validated(it)
+        entries.map { input ->
+            val entry = validated(input.entry)
             if (seen.add(entry.provisioningIdentity())) {
-                insert(entry, order++)
+                insert(entry, order++, input.details)
                 ImportWrite.IMPORTED
             } else ImportWrite.DUPLICATE
         }
     }
 
-    override suspend fun updateAccount(id: String, otpAuthUri: OtpAuthUri): StorageResult<Unit> = write {
+    override suspend fun updateAccount(id: String, otpAuthUri: OtpAuthUri, details: AccountDetails?): StorageResult<Unit> = write {
         val entry = validated(otpAuthUri)
         val accounts = requireReadable(dao.all())
-        if (accounts.none { it.id == id }) fail(StorageError.AccountNotFound)
+        val current = accounts.find { it.id == id } ?: fail(StorageError.AccountNotFound)
         val identity = entry.provisioningIdentity()
         if (accounts.any { it.id != id && it.otpAuthUri.provisioningIdentity() == identity }) {
             fail(StorageError.DuplicateAccount)
         }
-        dao.updatePayload(id, encrypt(entry))
+        dao.updatePayload(id, encrypt(entry, details ?: current.details))
     }
 
     override suspend fun advanceCounter(id: String): StorageResult<Unit> = write {
         val row = dao.all().find { it.id == id } ?: fail(StorageError.AccountNotFound)
-        val entry = decode(row)?.otpAuthUri ?: fail(StorageError.VaultUnavailable)
+        val account = decode(row) ?: fail(StorageError.VaultUnavailable)
+        val entry = account.otpAuthUri
         if (entry.type != OtpType.HOTP || entry.counter !in 0 until Long.MAX_VALUE) fail(StorageError.InvalidOtpAuthUri)
-        dao.updatePayload(id, encrypt(entry.copy(counter = entry.counter + 1)))
+        dao.updatePayload(id, encrypt(entry.copy(counter = entry.counter + 1), account.details))
     }
 
     override suspend fun moveAccount(id: String, offset: Int): StorageResult<Unit> = write {
@@ -130,7 +152,37 @@ class OtpAccountRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun deleteAccount(id: String): StorageResult<Unit> = write { dao.deleteById(id) }
+    private fun cutoff() = System.currentTimeMillis() - TrashRetentionMillis
+
+    override suspend fun deleteAccount(id: String): StorageResult<Unit> = write {
+        if (dao.trash(id, System.currentTimeMillis()) == 0) fail(StorageError.AccountNotFound)
+    }
+
+    override fun observeTrash(): Flow<List<TrashedAccount>> = dao.observeTrash().map { rows ->
+        val cutoff = cutoff()
+        rows.mapNotNull { row ->
+            val deleted = row.deletedAt?.takeIf { it > cutoff } ?: return@mapNotNull null
+            val entry = decode(row)?.otpAuthUri
+            TrashedAccount(row.id, entry?.issuer, entry?.accountName, deleted)
+        }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun purgeExpiredTrash(): StorageResult<Unit> = write { dao.purgeTrash(cutoff()) }
+
+    override suspend fun restoreAccount(id: String): StorageResult<Unit> = write {
+        val row = dao.restorable(id, cutoff()) ?: fail(StorageError.AccountNotFound)
+        val entry = decode(row)?.otpAuthUri ?: fail(StorageError.VaultUnavailable)
+        val active = dao.all()
+        val identity = entry.provisioningIdentity()
+        if (requireReadable(active).any { it.otpAuthUri.provisioningIdentity() == identity }) fail(StorageError.DuplicateAccount)
+        dao.restore(id, (active.maxOfOrNull { it.displayOrder } ?: -1) + 1)
+    }
+
+    override suspend fun eraseAccount(id: String): StorageResult<Unit> = write {
+        if (dao.erase(id) == 0) fail(StorageError.AccountNotFound)
+    }
+    override suspend fun emptyTrash(): StorageResult<Unit> = write { dao.emptyTrash() }
+    override suspend fun recordCopy(id: String): StorageResult<Unit> = write { dao.recordCopy(id, System.currentTimeMillis()) }
     override suspend fun setPinned(id: String, pinned: Boolean): StorageResult<Unit> = write { dao.setPinned(id, pinned) }
     override suspend fun accountCount(): Int = dao.count()
 

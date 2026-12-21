@@ -13,6 +13,7 @@ import tech.thekami.kamiauth.otp.OtpCodeGenerator
 import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 import tech.thekami.kamiauth.storage.domain.StorageResult
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 import javax.inject.Inject
 
 data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: Boolean = true,
@@ -36,13 +37,16 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
         val words = term.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val matches = state.accounts.filter { account ->
             val otp = account.otpAuthUri
-            val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period}".lowercase()
+            val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period} ${account.details.tags.joinToString(" ")}".lowercase()
             words.all { it in search }
         }
         when (order) {
             AccountSort.MANUAL -> matches
             AccountSort.ISSUER -> matches.sortedBy { (it.otpAuthUri.issuer ?: it.otpAuthUri.accountName).lowercase() }
             AccountSort.ACCOUNT -> matches.sortedBy { it.otpAuthUri.accountName.lowercase() }
+            AccountSort.NEWEST -> matches.sortedByDescending { it.createdAt }
+            AccountSort.RECENT -> matches.sortedByDescending { it.lastUsedAt }
+            AccountSort.FREQUENT -> matches.sortedWith(compareByDescending<OtpAccount> { it.usageCount }.thenByDescending { it.lastUsedAt })
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
 
@@ -56,9 +60,10 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(0, replayExpirationMillis = 0), replay = 1)
 
     fun delete(id: String, done: () -> Unit = {}) = mutate(done) { storage.deleteAccount(id) }
-    fun update(id: String, entry: OtpAuthUri, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry) }
+    fun update(id: String, entry: OtpAuthUri, details: AccountDetails, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry, details) }
     fun advance(id: String) = mutate { storage.advanceCounter(id) }
     fun move(id: String, offset: Int) = mutate { storage.moveAccount(id, offset) }
+    fun copied(id: String) { viewModelScope.launch { storage.recordCopy(id) } }
 
     private fun mutate(done: () -> Unit = {}, operation: suspend () -> StorageResult<Unit>) {
         if (_busy.value) return

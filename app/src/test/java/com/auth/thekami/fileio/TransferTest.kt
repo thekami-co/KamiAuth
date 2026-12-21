@@ -1,5 +1,7 @@
 package com.auth.thekami.fileio
 
+import tech.thekami.kamiauth.otp.OtpAuthUri
+
 import com.auth.thekami.lock.PasswordVerifier
 import com.auth.thekami.migration.GoogleAuthMigrationParser
 import com.auth.thekami.migration.KamiQrTransfer
@@ -10,6 +12,17 @@ import tech.thekami.kamiauth.otp.OtpAuthUriParser
 import tech.thekami.kamiauth.otp.OtpType
 
 class TransferTest {
+    @Test fun encryptedBackupRetainsPrivateNotesAndTags() {
+        val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
+        val entry = OtpAuthUri(OtpType.TOTP, "Fixture", "Example", "MZXW6")
+        val details = tech.thekami.kamiauth.storage.domain.model.AccountDetails("private note", listOf("work", "test"))
+        val password = "fixture password".toCharArray()
+        val encrypted = KamiBackup.encrypt(codec.toJson(listOf(entry), listOf(details)).encodeToByteArray(), password)
+        val restored = codec.decode(KamiBackup.decrypt(encrypted, password).decodeToString()).rows.single()
+        assertEquals(entry, restored.account)
+        assertEquals(details, restored.details)
+        assertEquals(tech.thekami.kamiauth.storage.domain.model.AccountDetails(), codec.decode(codec.toJson(listOf(entry))).rows.single().details)
+    }
     private val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
     private val testUri = "otpauth://totp/Example:fixture?secret=MZXW6&issuer=Example&period=60"
 

@@ -15,7 +15,7 @@ GitHub issue.
 | 2 | Continue through Welcome and skip import, preferred name, app lock, and backup; tap **Go to home**. | Home shows an empty vault. Relaunch does not repeat onboarding. |
 | 3 | Tap **+ → Enter manually**; add issuer `Test`, name `fixture`, seed `GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ`, SHA1, six digits, 30 seconds. Try a bad seed or zero period first. | Invalid input is rejected. The valid entry appears exactly once with the expected issuer and name. |
 | 4 | Set automatic device time. Configure the same synthetic entry in a known-good authenticator and compare across two boundaries. Tap the code. Add the same seed as HOTP, counter zero, and advance once. | TOTP values match; the countdown resets with the code, and copying shows feedback. HOTP starts at `755224`, then `287082`; it does not count down. |
-| 5 | From another app, export a plaintext Aegis JSON or a 2FAS v4 backup with synthetic entries. In **Settings → Backup and transfer → Import or restore from file**, select it. Review, then confirm. | The format and account labels appear before writes. An encrypted 2FAS v4 file asks for its password. Results identify each imported, duplicate, or rejected row. Compare supported OTP fields to the source. |
+| 5 | From another app, export a plaintext Aegis JSON or a 2FAS v4 backup with synthetic entries. In **Drawer → Data & Backup → Import or restore from file**, select it. Review, then confirm. | The format and account labels appear before writes. An encrypted 2FAS v4 file asks for its password. Results identify each imported, duplicate, or rejected row. Compare supported OTP fields to the source. |
 | 6 | Select a UTF-8 `.txt` file with `otpauth://totp/Example:TextTest?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example` on line 1, a blank line, and a second distinct valid URI on line 3. Cancel once, then reselect and confirm. | Preview references lines 1 and 3. Cancel changes nothing. On confirmation both new accounts are listed in the results. |
 | 7 | Try unrelated JSON and a malformed JSON file. Then add a bad-secret line to the valid TXT file and import it. | Unsupported or malformed files show specific errors, with no writes. The mixed TXT preview identifies the bad line; the result does not count it as imported. |
 | 8 | Repeat an exact account in a TXT file and include an account that already exists in the vault. Import it twice. | Preview distinguishes an existing account from another copy in the same file. A second import adds no copies. |
@@ -24,7 +24,7 @@ GitHub issue.
 | 11 | In **Settings**, test an offered biometric option, device credential, and a custom app password. Set **Immediately**, send the app to the background, then return. | Only supported methods appear. Incorrect or cancelled authentication keeps the vault locked. Successful authentication unlocks it. The custom password cannot be reset from the lock screen. |
 | 12 | Turn on screenshot protection. Attempt a screenshot on Home and inspect the recent-app preview; turn it off and repeat. | Android blocks or blanks supported captures when protection is enabled; turning it off allows ordinary capture where the OS permits it. |
 | 13 | In system Quick Settings edit mode, add **Add New Account** and **Scan QR**. Tap each with KamiAuth backgrounded, then repeat with its app lock active. | The correct screen opens after any required unlock. Scan does not start the camera until you tap its control. |
-| 14 | Search by issuer, username/email and OTP type. Open **Details**, edit the name, reorder an entry, then try deletion: cancel once and confirm once. | Matching and sorting work; edits and manual order persist. Cancel saves the entry; confirm removes only the chosen one. |
+| 14 | Search by issuer, username/email, tag and OTP type. Long-press an entry, edit the name, then use **Account details** to reorder it. Copy a different entry twice and try Recently/Frequently Used. | Edits and manual order persist; copying updates usage without advancing HOTP. |
 | 15 | Enable airplane mode and turn Wi-Fi off. Relaunch and repeat local creation, OTP, local document import, and local `.kami` export. | Core functions work with no connectivity. A remote document provider may be unavailable; choose local storage. |
 | 16 | Force stop and reopen the app, then reboot the phone and reopen. For a separately prepared, same-signature test installation, also upgrade in place over the prior build. | Existing accounts still generate the same codes at the same time/counter, and lock settings persist. The in-place upgrade retains readable existing accounts. Unreadable rows are reported, not erased. |
 
@@ -60,9 +60,23 @@ For the redesign and migration changes, also test:
   airplane mode on, compare issuer, username, algorithm, digit count, period
   and HOTP counter in the import review. Use a wrong password first for JSON;
   expect no writes. A Steam row should be reported rather than silently lost.
+- Try a synthetic Ente export with the 1 GiB / 4-operations profile on a
+  64-bit test device with sufficient free RAM, and on a device that cannot
+  meet the requirement. Expect review on the first device and a memory-specific
+  error with no writes on the second. Check that a completed encrypted `.kami`
+  export updates the date in Data & Backup, while cancellation and plaintext
+  export do not.
 - Import password-protected Aegis, Proton and andOTP backups. Try the old
   andOTP file with its explicit legacy option. Check export of standard OTP
   URI text by importing it in another compatible authenticator.
+- Upgrade a disposable same-signature Room v1 install containing TOTP and HOTP.
+  Verify the IDs/order and OTP settings remain intact. Move one entry to Trash,
+  confirm no OTP is visible there, then restore it and check notes, tags, and
+  counter. Confirm that permanent deletion and Empty Trash require a warning.
+- Open Settings search and select **Color theme**, **Screenshot protection**,
+  and **Create encrypted backup**. Verify each result reaches the actual
+  control. Set a fresh app password, restart, verify a wrong password is
+  rejected, and test changing it with the current password.
 
 Import references: [OTP URI format](https://github.com/google/google-authenticator/wiki/Key-Uri-Format),
 [Aegis vault](https://github.com/beemdevelopment/Aegis/blob/master/docs/vault.md),

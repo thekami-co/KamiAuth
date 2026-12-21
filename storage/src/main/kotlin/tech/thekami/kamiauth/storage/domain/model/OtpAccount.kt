@@ -6,5 +6,12 @@ data class OtpAccount(
     val id: String,
     val otpAuthUri: OtpAuthUri,
     val createdAt: Long,
-    val pinned: Boolean
+    val pinned: Boolean,
+    val lastUsedAt: Long = 0,
+    val usageCount: Long = 0,
+    val details: AccountDetails = AccountDetails()
 )
+
+data class AccountDetails(val notes: String = "", val tags: List<String> = emptyList()) {
+    fun isValid(): Boolean = notes.length <= 2048 && tags.size <= 20 && tags.all { it.isNotBlank() && it.length <= 40 && ',' !in it }
+}
