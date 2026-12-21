@@ -33,7 +33,7 @@ or this repository.
 
 - Run **Android CI** via an approved PR and
   inspect the merged manifest for network permissions and Firebase components.
-  Normal pushes do not publish. See [release policy](docs/RELEASING.md) for tags.
+  Merging or pushing to `main` requests publication. See the [release policy](docs/RELEASING.md).
 - Test the signed upgrade from the existing release with encrypted rows,
   legacy privacy settings, device credentials, and uncommon URI labels.
 - Verify app lock, SAF picker return with auto-lock enabled, screenshot

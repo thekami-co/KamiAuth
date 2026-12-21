@@ -1,7 +1,7 @@
 # KamiAuth physical-device checklist
 
-Run this after **Android CI** passes. On the GitHub Actions run, download
-`kamiauth-debug`, extract the APK and install it. The CI debug signing
+Run this after **Android CI** passes and GitHub publishes the release. From
+**Releases → Assets**, download `KamiAuth-v<version>.apk` directly. The release signing
 key may differ from the key on your personal build. If Android refuses the
 upgrade, **do not uninstall the personal build or clear its storage**. Use a
 different test device/profile for the fresh-install checks, or arrange an APK
@@ -11,7 +11,7 @@ GitHub issue.
 
 | # | What to do | Expected result |
 |---|---|---|
-| 1 | Install the debug APK in a clean profile and launch it. | Welcome appears without a login prompt, network request prerequisite, or camera permission prompt. |
+| 1 | Install the signed release APK in a clean profile and launch it. | Welcome appears without a login prompt, network request prerequisite, or camera permission prompt. |
 | 2 | Continue through Welcome and skip import, preferred name, app lock, and backup; tap **Go to home**. | Home shows an empty vault. Relaunch does not repeat onboarding. |
 | 3 | Tap **+ → Enter manually**; add issuer `Test`, name `fixture`, seed `GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ`, SHA1, six digits, 30 seconds. Try a bad seed or zero period first. | Invalid input is rejected. The valid entry appears exactly once with the expected issuer and name. |
 | 4 | Set automatic device time. Configure the same synthetic entry in a known-good authenticator and compare across two boundaries. Tap the code. Add the same seed as HOTP, counter zero, and advance once. | TOTP values match; the countdown resets with the code, and copying shows feedback. HOTP starts at `755224`, then `287082`; it does not count down. |

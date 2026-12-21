@@ -25,9 +25,17 @@ android {
         applicationId = "com.auth.thekami"
         minSdk = 26
         targetSdk = 35
-        // Human-managed release inputs. The tag workflow enforces publication order.
+        // Fallback for non-publishing builds; release CI injects the allocated pair.
         versionCode = 10
         versionName = "1.0.0"
+        val releaseName = providers.gradleProperty("kamiReleaseName").orNull
+        val releaseCode = providers.gradleProperty("kamiReleaseCode").orNull
+        check((releaseName == null) == (releaseCode == null))
+        if (releaseName != null && releaseCode != null) {
+            check(releaseName.matches(Regex("[1-9][0-9]*\\.0\\.[0-9]")))
+            versionName = releaseName
+            versionCode = releaseCode.toInt().also { check(it in 1..2_100_000_000) }
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

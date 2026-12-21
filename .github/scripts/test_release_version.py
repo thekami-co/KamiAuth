@@ -1,7 +1,7 @@
 import unittest
 
 from prepare_signing import property_value
-from release_version import AndroidVersion, next_tag, parse_android_version, validate
+from release_version import AndroidVersion, allocate, next_tag, parse_android_version, read_automatic_tag, tag_message, validate
 
 
 def release(tag, *, draft=False, prerelease=False):
@@ -9,6 +9,23 @@ def release(tag, *, draft=False, prerelease=False):
 
 
 class ReleaseVersionTest(unittest.TestCase):
+    def test_automatic_allocation_uses_history_and_rolls_over(self):
+        previous = release("v1.0.9")
+        self.assertEqual(allocate([], {}.__getitem__), ("v1.0.0", AndroidVersion("1.0.0", 10)))
+        self.assertEqual(allocate([previous], {"v1.0.9": AndroidVersion("1.0.9", 27)}.__getitem__),
+                         ("v2.0.0", AndroidVersion("2.0.0", 28)))
+
+    def test_automatic_allocation_refuses_existing_draft(self):
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            allocate([release("v1.0.0", draft=True)], {}.__getitem__)
+
+    def test_automatic_tag_round_trip_and_validation(self):
+        candidate = AndroidVersion("2.0.0", 31)
+        self.assertEqual(read_automatic_tag("v2.0.0", tag_message(candidate)), candidate)
+        self.assertIsNone(read_automatic_tag("v2.0.0", "Manual tag"))
+        with self.assertRaisesRegex(ValueError, "Invalid version metadata"):
+            read_automatic_tag("v2.0.1", tag_message(candidate))
+
     def check(self, tag, name, code, history=(), versions=None):
         validate(tag, AndroidVersion(name, code), history, (versions or {}).__getitem__)
 

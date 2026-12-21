@@ -3,7 +3,6 @@ name: Android CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.ref_type == 'tag' && 'kamiauth-stable-release' || format('kamiauth-ci-{0}-{1}', github.event_name, github.ref) }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  group: ${{ github.event_name == 'push' && 'kamiauth-stable-release' || format('kamiauth-ci-{0}-{1}', github.event_name, github.ref) }}
+  queue: max
 
 jobs:
   validate-and-build:
@@ -31,9 +30,9 @@ jobs:
       - name: Test release policy
         run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
 
-      - name: Validate stable tag and release history
+      - name: Allocate the next stable version
         id: release
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/release_version.py
@@ -77,21 +76,6 @@ jobs:
             storage/build/reports/androidTests/
           retention-days: 14
 
-      - name: Build debug APK and AAB
-        if: steps.release.outputs.tag == ''
-        run: ./gradlew :app:assembleDebug :app:bundleDebug --stacktrace
-
-      - name: Upload debug builds
-        if: steps.release.outputs.tag == ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: kamiauth-debug
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/bundle/debug/app-debug.aab
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Prepare signing files
         if: steps.release.outputs.tag != ''
         env:
@@ -103,6 +87,9 @@ jobs:
 
       - name: Build signed APK and AAB
         if: steps.release.outputs.tag != ''
+        env:
+          ORG_GRADLE_PROJECT_kamiReleaseName: ${{ steps.release.outputs.version }}
+          ORG_GRADLE_PROJECT_kamiReleaseCode: ${{ steps.release.outputs.code }}
         run: ./gradlew :app:assembleRelease :app:bundleRelease
 
       - name: Remove signing files
@@ -138,7 +125,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.validate-and-build.outputs.tag != ''
     needs: validate-and-build
     runs-on: ubuntu-latest
     permissions:
@@ -162,12 +149,16 @@ jobs:
           CODE: ${{ needs.validate-and-build.outputs.code }}
         run: |
           set -euo pipefail
-          python3 -B .github/scripts/release_version.py
           apk="release-assets/KamiAuth-$TAG.apk"
           aab="release-assets/KamiAuth-$TAG.aab"
           test -s "$apk"
           test -s "$aab"
+          python3 -B .github/scripts/release_version.py --create-tag
           # Upload both assets to a draft first; an interrupted upload must not publish it.
+          notes=(--generate-notes)
+          if [[ -s "docs/releases/$VERSION.md" ]]; then
+            notes=(--notes-file "docs/releases/$VERSION.md")
+          fi
           gh release create "$TAG" "$apk" "$aab" --verify-tag --draft \
-            --title "KamiAuth $TAG" --notes-file "docs/releases/$VERSION.md"
+            --title "KamiAuth $TAG" "${notes[@]}"
           gh release edit "$TAG" --draft=false --latest
