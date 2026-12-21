@@ -3,6 +3,7 @@ package com.auth.thekami.ui.about
 internal const val ProjectUrl = "https://github.com/thekami-co/KamiAuth"
 internal const val DiscordUrl = "https://discord.gg/BG8WUr3ace"
 internal const val SupportKoriUrl = "https://www.supportkori.com/thekami"
+internal const val SupportGuideUrl = "https://blog.thekami.tech/posts/support-thekami/support-thekami/"
 
 internal data class SocialLink(val label: String, val handle: String, val url: String)
 
