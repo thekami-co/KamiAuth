@@ -96,7 +96,10 @@ class MainActivity : FragmentActivity() {
                         }
                         config == null -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         config.lockMethod == LockMethod.NONE || unlocked -> screenState.SaveableStateProvider("vault") {
-                            KamiAuthNavGraph(config, shortcut) { shortcut = null }
+                            KamiAuthNavGraph(config, shortcut) {
+                                shortcut = null
+                                if (shortcutOf(intent) != null) intent.action = null
+                            }
                         }
                         else -> LockScreen(config.lockMethod, methods, authBusy, authError, ::authenticate, ::checkPassword)
                     }

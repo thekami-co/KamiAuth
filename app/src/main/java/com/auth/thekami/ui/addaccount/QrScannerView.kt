@@ -47,73 +47,70 @@ fun QrScannerView(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val onDetected by rememberUpdatedState(onQrCodeDetected)
-    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
-    val previewView = remember(context) { PreviewView(context) }
+    val previewView = remember(context) { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var error by remember { mutableStateOf(false) }
 
-    val scanner = remember {
+    DisposableEffect(previewView, lifecycleOwner) {
+        val cameraExecutor = Executors.newSingleThreadExecutor()
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .build()
-        BarcodeScanning.getClient(options)
-    }
+        val scanner = BarcodeScanning.getClient(options)
+        error = false
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        var disposed = false
+        var lastValue: String? = null
+        var lastTime = 0L
+        var unbind: (() -> Unit)? = null
 
-    DisposableEffect(previewView, lifecycleOwner) {
-                val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-                var disposed = false
-                var lastValue: String? = null
-                var lastTime = 0L
-                var unbind: (() -> Unit)? = null
+        cameraProviderFuture.addListener({
+            if (disposed) return@addListener
+            val cameraProvider = try { cameraProviderFuture.get() } catch (_: Exception) {
+                error = true
+                return@addListener
+            }
+            val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+            val imageAnalysis = ImageAnalysis.Builder()
+                .setTargetResolution(Size(1280, 720))
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
 
-                cameraProviderFuture.addListener({
-                    if (disposed) return@addListener
-                    val cameraProvider = try { cameraProviderFuture.get() } catch (_: Exception) { error = true; return@addListener }
-
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
+            imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                try {
+                    val image = imageProxy.image
+                    if (image == null) {
+                        imageProxy.close()
+                        return@setAnalyzer
                     }
-
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setTargetResolution(Size(1280, 720))
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-
-                    imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                        val mediaImage = imageProxy.image
-                        if (mediaImage != null) {
-                            val inputImage = InputImage.fromMediaImage(
-                                mediaImage,
-                                imageProxy.imageInfo.rotationDegrees
-                            )
-                            scanner.process(inputImage)
-                                .addOnSuccessListener { barcodes ->
-                                    val value = barcodes.firstOrNull()?.rawValue
-                                    val now = android.os.SystemClock.elapsedRealtime()
-                                    if (!disposed && value != null && (value != lastValue || now - lastTime > 1_500L)) {
-                                        lastValue = value
-                                        lastTime = now
-                                        onDetected(value)
-                                    }
-                                }
-                                .addOnCompleteListener { imageProxy.close() }
-                        } else {
-                            imageProxy.close()
+                    val input = InputImage.fromMediaImage(image, imageProxy.imageInfo.rotationDegrees)
+                    scanner.process(input).addOnSuccessListener { barcodes ->
+                        val value = barcodes.firstOrNull()?.rawValue
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (!disposed && value != null && (value != lastValue || now - lastTime > 1_500L)) {
+                            lastValue = value
+                            lastTime = now
+                            onDetected(value)
                         }
-                    }
+                    }.addOnCompleteListener { imageProxy.close() }
+                } catch (_: Exception) {
+                    imageProxy.close()
+                }
+            }
 
-                    try {
-                        cameraProvider.bindToLifecycle(
-                            lifecycleOwner,
-                            CameraSelector.DEFAULT_BACK_CAMERA,
-                            preview,
-                            imageAnalysis
-                        )
-                        unbind = { imageAnalysis.clearAnalyzer(); cameraProvider.unbind(preview, imageAnalysis) }
-                    } catch (e: Exception) {
-                        error = true
-                    }
-                }, ContextCompat.getMainExecutor(context))
-                onDispose { disposed = true; unbind?.invoke(); scanner.close(); cameraExecutor.shutdown() }
+            try {
+                cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageAnalysis)
+                unbind = { imageAnalysis.clearAnalyzer(); cameraProvider.unbind(preview, imageAnalysis) }
+            } catch (_: Exception) {
+                imageAnalysis.clearAnalyzer()
+                error = true
+            }
+        }, ContextCompat.getMainExecutor(context))
+        onDispose {
+            disposed = true
+            unbind?.invoke()
+            scanner.close()
+            cameraExecutor.shutdown()
+        }
     }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

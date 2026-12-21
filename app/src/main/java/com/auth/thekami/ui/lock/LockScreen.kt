@@ -14,6 +14,7 @@ import com.auth.thekami.ui.components.PageWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.settings.LockMethod
 
@@ -42,7 +44,8 @@ fun LockScreen(method: LockMethod, available: Set<LockMethod>, busy: Boolean, er
         Text("Verify your identity to see your codes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (method == LockMethod.PASSWORD) {
             OutlinedTextField(password, { if (it.length <= 256) password = it }, label = { Text("App password") },
-                singleLine = true, visualTransformation = PasswordVisualTransformation())
+                singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             Button({ onPassword(password); password = "" }, Modifier.fillMaxWidth(), enabled = !busy && password.isNotBlank()) {
                 Text(if (busy) "Checking…" else "Unlock")
             }

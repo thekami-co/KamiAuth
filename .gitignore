@@ -13,4 +13,7 @@ keystore.properties
 *.jks
 *.keystore
 
+# Local audits and scratch notes
 /PROJECT_AUDIT.txt
+/docs/CODE_REVIEW.md
+/local-notes/

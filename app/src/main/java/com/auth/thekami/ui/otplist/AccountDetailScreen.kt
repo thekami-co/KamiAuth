@@ -48,7 +48,7 @@ internal fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: Acc
     val up = { if (editing && initialAction != AccountAction.EDIT) editing = false else onBack() }
     BackHandler(editing) { up() }
     if (editing && account != null) {
-        VaultPage("Edit Account", up, Modifier.imePadding()) {
+        VaultPage("Edit Account", up) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             ManualEntryTabContent(account.otpAuthUri, busy, embedded = true, editing = true, details = account.details) {
                 issuer, name, secret, type, algorithm, digits, period, counter, details ->
@@ -58,8 +58,8 @@ internal fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: Acc
         }
         return
     }
-    Scaffold(topBar = { VaultBar(if (editing) "Edit account" else "Account details", up) }) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = { VaultBar(if (editing) "Edit account" else "Account details", up) }) { insets ->
+        Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {
             val entry = account?.otpAuthUri
             Column(Modifier.widthIn(max = PageWidth).fillMaxWidth()) {
                 error?.let { Text(it, Modifier.padding(PageGutter), color = MaterialTheme.colorScheme.error) }
@@ -80,6 +80,7 @@ internal fun AccountDetailScreen(id: String, onBack: () -> Unit, appearance: Acc
                         } else Text("Period: ${entry.period}s")
                         Button({ editing = true }, enabled = !busy) { Text("Edit account") }
                         OutlinedButton({ qr = true }) { Text("Show account QR") }
+                        SectionHeading("Custom order", "These positions apply when General → Default sorting is set to Custom.")
                         val index = vault.accounts.indexOf(account)
                         OutlinedButton({ viewModel.move(id, -1) }, enabled = !busy && vault.accounts.getOrNull(index - 1)?.pinned == account.pinned) { Text("Move up") }
                         OutlinedButton({ viewModel.move(id, 1) }, enabled = !busy && vault.accounts.getOrNull(index + 1)?.pinned == account.pinned) { Text("Move down") }

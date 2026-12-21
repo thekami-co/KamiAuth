@@ -111,7 +111,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     }
 
     key(page) {
-        VaultPage(page.title, ::navigateUp, Modifier.imePadding(), actions = {
+        VaultPage(page.title, ::navigateUp, actions = {
             if (page == SettingsPage.INDEX && !searching) IconButton({ searching = true }) { Icon(Icons.Default.Search, "Search settings") }
         }) {
                     when (page) {

@@ -63,6 +63,9 @@ class FileExportImportViewModel @Inject constructor(
     fun scan(raw: String) {
         if (_state.value.preview != null || _state.value.passwordFormat != null) return
         runTransfer("Couldn't read that QR code") {
+            if (_state.value.progress != null && !raw.startsWith(KamiQrTransfer.Prefix)) {
+                throw ImportFailure("Finish this QR transfer or reset it before scanning a different code.")
+            }
             val decoded = withContext(Dispatchers.Default) {
                 when {
                     raw.startsWith(KamiQrTransfer.Prefix) -> {
@@ -99,6 +102,10 @@ class FileExportImportViewModel @Inject constructor(
             encrypted = EncryptedInput.AndOtp(bytes, andOtpLegacy)
             _state.update { it.copy(passwordFormat = if (andOtpLegacy) "Legacy andOTP" else "andOTP") }
         } else if (KamiBackup.recognizes(bytes)) {
+            if (bytes.size < KamiBackup.MinBytes) {
+                bytes.fill(0)
+                throw ImportFailure("This .kami backup is incomplete. Choose another copy.")
+            }
             if (bytes.size >= 5 && bytes[4] != 1.toByte()) throw ImportFailure("Unsupported .kami backup version")
             encrypted = EncryptedInput.Kami(bytes)
             _state.update { it.copy(passwordFormat = ".kami") }

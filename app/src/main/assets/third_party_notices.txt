@@ -31,6 +31,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The GitHub mark identifies account issuers; it does not imply endorsement.
+Discord, GitLab, Dropbox, Twitch, Proton and Bitwarden marks use SVG paths
+from Simple Icons v14.15.0, converted to colored Android vectors.
+https://github.com/simple-icons/simple-icons/tree/14.15.0 (CC0 1.0 project).
+Marks remain subject to their owners' trademark terms.
 Other notices: AndroidX/Compose https://source.android.com/license;
 Bouncy Castle https://www.bouncycastle.org/licence.html;
 Lazysodium https://github.com/terl/lazysodium-android (MPL-2.0);

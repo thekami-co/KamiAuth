@@ -10,6 +10,7 @@ import javax.crypto.spec.SecretKeySpec
 internal object KamiBackup {
     private val magic = byteArrayOf(75, 65, 77, 73, 1)
     private const val HeaderBytes = 5 + 16 + 12
+    const val MinBytes = HeaderBytes + 16
     const val MaxBytes = 4 * 1024 * 1024
 
     fun recognizes(bytes: ByteArray): Boolean = bytes.size >= 4 && (0..3).all { bytes[it] == magic[it] }
@@ -22,7 +23,7 @@ internal object KamiBackup {
     }
 
     fun decrypt(data: ByteArray, password: CharArray): ByteArray {
-        require(password.size in 1..256 && data.size in HeaderBytes + 16..MaxBytes && recognizes(data))
+        require(password.size in 1..256 && data.size in MinBytes..MaxBytes && recognizes(data))
         require(data[4] == magic[4]) { "Unsupported .kami backup version" }
         return crypt(Cipher.DECRYPT_MODE, data.copyOf(HeaderBytes), data.copyOfRange(HeaderBytes, data.size), password)
     }

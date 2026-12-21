@@ -16,10 +16,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.animation.AnimatedVisibility
 import com.auth.thekami.ui.components.SectionHeading
 import com.auth.thekami.ui.components.PageGutter
 import com.auth.thekami.ui.components.PageWidth
+import com.auth.thekami.ui.components.VaultTopBarInsets
 import tech.thekami.kamiauth.otp.Base32
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,6 +106,12 @@ fun AddAccountScreen(
     var galleryPending by rememberSaveable { mutableStateOf(openGallery) }
     var prefill by remember { mutableStateOf<OtpAuthUri?>(null) }
     fun acceptQr(raw: String) {
+        val currentTransfer = transfer.state.value
+        if (prefill != null || currentTransfer.busy || currentTransfer.preview != null) return
+        if (currentTransfer.progress != null) {
+            transfer.scan(raw)
+            return
+        }
         val parsed = if (raw.startsWith("otpauth://", ignoreCase = true))
             tech.thekami.kamiauth.otp.OtpAuthUriParser().parse(raw) else null
         if (parsed is tech.thekami.kamiauth.otp.OtpResult.Success) {
@@ -130,7 +140,7 @@ fun AddAccountScreen(
             if (prefill != null) prefill = null else if (manual) onNavigateUp() else selectedTab = TAB_SCAN
         }
         androidx.activity.compose.BackHandler(prefill != null || !manual) { close() }
-        com.auth.thekami.ui.components.VaultPage("Enter Account Details", close, Modifier.imePadding(),
+        com.auth.thekami.ui.components.VaultPage("Enter Account Details", close,
             snackbar = { SnackbarHost(snackbarHostState) }) {
             key(prefill) {
                 ManualEntryTabContent(initial = prefill, busy = uiState.busy, embedded = true, onSubmit = viewModel::addManualAccount)
@@ -139,9 +149,11 @@ fun AddAccountScreen(
         return
     }
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 title = { Text("Add Account") },
+                windowInsets = VaultTopBarInsets,
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -151,7 +163,7 @@ fun AddAccountScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
         Column(modifier = Modifier.widthIn(max = PageWidth).fillMaxWidth()) {
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
@@ -289,6 +301,7 @@ internal fun ManualEntryTabContent(
     var counter by remember { mutableStateOf(initial?.counter?.toString() ?: "0") }
     val validParameter = if (type == OtpType.TOTP) period.toLongOrNull()?.let { it in 1L..86400L } == true else counter.toLongOrNull() != null
     val validSecret = remember(secret) { Base32.isValidSecret(secret) }
+    val issuerOptional = initial != null && initial.issuer.isNullOrBlank()
     var advanced by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(details.notes) }
@@ -304,7 +317,7 @@ internal fun ManualEntryTabContent(
         OutlinedTextField(
             value = issuer,
             onValueChange = { issuer = it.take(512) },
-            label = { Text("Issuer *") },
+            label = { Text(if (issuerOptional) "Issuer (optional)" else "Issuer *") },
             singleLine = true,
             isError = ':' in issuer,
             modifier = Modifier.fillMaxWidth()
@@ -313,7 +326,7 @@ internal fun ManualEntryTabContent(
         OutlinedTextField(
             value = accountName,
             onValueChange = { accountName = it.take(512) },
-            label = { Text("Account (optional)") },
+            label = { Text(if (issuerOptional && issuer.isBlank()) "Account *" else "Account (optional)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -401,7 +414,7 @@ internal fun ManualEntryTabContent(
                 )
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && (issuer.isNotBlank() || (editing && initial?.issuer == null && accountName.isNotBlank())) &&
+            enabled = !busy && (issuer.isNotBlank() || (issuerOptional && accountName.isNotBlank())) &&
                 ':' !in issuer && (issuer.isNotBlank() || ':' !in accountName) && validSecret && validParameter
         ) {
             Text(if (busy) "Saving…" else if (!editing) "Add Account" else "Save Changes")

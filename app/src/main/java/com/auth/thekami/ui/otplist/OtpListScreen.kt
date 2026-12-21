@@ -39,6 +39,7 @@ import com.auth.thekami.R
 import com.auth.thekami.settings.*
 import com.auth.thekami.ui.components.PageGutter
 import com.auth.thekami.ui.components.SectionHeading
+import com.auth.thekami.ui.components.VaultTopBarInsets
 import com.auth.thekami.ui.components.VaultSheet
 import com.auth.thekami.ui.components.ActionRow
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
@@ -73,17 +74,24 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit, onAppe
         VaultDrawer(drawer, { action -> scope.launch { drawer.close(); action() } }, onSettings, onBackup,
             onSecurity, onAppearance, onSupport, onAbout)
     }) {
-        Scaffold(topBar = {
+        Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
             HomeToolbar(search, query, { viewModel.query.value = it.take(256) }, closeSearch,
                 { scope.launch { drawer.open() } }, { menu = false; search = true })
         }) { insets ->
-            BoxWithConstraints(Modifier.fillMaxSize().padding(insets).imePadding()) {
+            val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val bottomInset = insets.calculateBottomPadding()
+            // Keep the controls clear of navigation and IME; the grid can scroll behind the bar.
+            BoxWithConstraints(Modifier.fillMaxSize().padding(
+                start = insets.calculateStartPadding(direction), top = insets.calculateTopPadding(),
+                end = insets.calculateEndPadding(direction),
+            ).consumeWindowInsets(insets)) {
                 BoxWithConstraints(Modifier.align(Alignment.TopCenter).widthIn(max = VaultMaximumWidth).fillMaxSize()) {
                     val fontScale = LocalDensity.current.fontScale
                     val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
                     val gap = if (settings.accountAppearance.density == AccountDensity.COMPACT) 8.dp else 12.dp
                     LazyVerticalGrid(columns = GridCells.Fixed(columns),
-                        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 100.dp),
+                        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp,
+                            bottom = bottomInset + if (search) 20.dp else 100.dp),
                         horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                         if (vault.loading || vault.error != null || vault.unreadable > 0) item(span = { GridItemSpan(maxLineSpan) }) {
                             when {
@@ -127,8 +135,8 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit, onAppe
                         onScan = { menu = false; onScan() },
                         onGallery = { menu = false; onGallery() },
                         onManual = { menu = false; onManual() },
-                        maxMenuHeight = (maxHeight - 96.dp).coerceAtLeast(48.dp),
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                        maxMenuHeight = (maxHeight - bottomInset - 96.dp).coerceAtLeast(48.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomInset + 16.dp),
                     )
                 }
             }
@@ -182,7 +190,8 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
         if (!searching) CenterAlignedTopAppBar(
             title = { Text(stringResource(R.string.app_name)) },
             navigationIcon = { IconButton(openDrawer) { Icon(Icons.Default.Menu, stringResource(R.string.open_navigation)) } },
-            actions = { IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) } }
+            actions = { IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) } },
+            windowInsets = VaultTopBarInsets,
         ) else {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
@@ -194,7 +203,8 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
             }, navigationIcon = { IconButton(closeSearch) { Icon(Icons.Default.Close, stringResource(R.string.close_search)) } },
-                actions = { if (query.isNotEmpty()) IconButton({ update("") }) { Icon(Icons.Default.Clear, stringResource(R.string.clear_search)) } })
+                actions = { if (query.isNotEmpty()) IconButton({ update("") }) { Icon(Icons.Default.Clear, stringResource(R.string.clear_search)) } },
+                windowInsets = VaultTopBarInsets)
             LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
         }
     }

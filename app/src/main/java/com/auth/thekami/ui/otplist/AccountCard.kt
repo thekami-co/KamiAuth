@@ -115,7 +115,10 @@ private fun CycleEdge(next: Long, period: Long, tick: Long) {
     LaunchedEffect(next, period, tick) {
         val millis = System.currentTimeMillis()
         val untilTick = 1000L - Math.floorMod(millis, 1000L)
-        fun fraction(time: Long) = ((next * 1000L - time).toFloat() / (period * 1000L)).coerceIn(0f, 1f)
+        fun fraction(time: Long): Float {
+            val remaining = (next - Math.floorDiv(time, 1000L)).toDouble() - Math.floorMod(time, 1000L) / 1000.0
+            return (remaining / period).toFloat().coerceIn(0f, 1f)
+        }
         progress.snapTo(fraction(millis))
         progress.animateTo(fraction(millis + untilTick), tween(untilTick.toInt(), easing = LinearEasing))
     }

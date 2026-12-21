@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -226,9 +228,11 @@ internal fun PasswordDialog(title: String, confirmPassword: Boolean, cancel: () 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (confirmPassword) Text("Use at least 8 characters. There is no password reset.")
                 OutlinedTextField(password, { if (it.length <= 256) password = it }, label = { Text("Password") },
-                    singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (confirmPassword) OutlinedTextField(repeat, { if (it.length <= 256) repeat = it },
-                    label = { Text("Confirm password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    label = { Text("Confirm password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (busy) LinearProgressIndicator()
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
             }
