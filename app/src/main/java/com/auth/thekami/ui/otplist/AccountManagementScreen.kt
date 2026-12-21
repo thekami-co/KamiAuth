@@ -72,7 +72,7 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
                             IssuerIcon(entry.issuer)
                             Column(Modifier.weight(1f)) {
                                 Text(entry.issuer ?: entry.name ?: "Unreadable account", style = MaterialTheme.typography.titleMedium)
-                                if (entry.issuer != null && entry.name != null) Text(entry.name)
+                                if (entry.issuer != null) entry.name?.let { Text(it) }
                                 Text("Deleted $deleted · $days days left", style = MaterialTheme.typography.bodySmall)
                             }
                         }
