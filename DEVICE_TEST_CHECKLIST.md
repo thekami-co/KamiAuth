@@ -1,7 +1,7 @@
 # KamiAuth physical-device checklist
 
-Run this after **Offline app checks** passes. On the GitHub Actions run, download
-`kamiauth-offline-debug`, extract the APK and install it. The CI debug signing
+Run this after **Android CI** passes. On the GitHub Actions run, download
+`kamiauth-debug`, extract the APK and install it. The CI debug signing
 key may differ from the key on your personal build. If Android refuses the
 upgrade, **do not uninstall the personal build or clear its storage**. Use a
 different test device/profile for the fresh-install checks, or arrange an APK
@@ -34,8 +34,8 @@ GitHub issue.
   and result mapping, password checks, encrypted backup, animated QR integrity.
   These are JVM tests with synthetic data, not device tests.
 - **GitHub Actions:** check the run itself for app compile, unit-test and APK
-  artifact results. The separate `CI` workflow runs Keystore instrumentation on
-  an API 29 emulator. A successful build is not a physical-device result.
+  artifact results. Android CI runs Keystore and app instrumentation on an
+  API 29 emulator. A successful build is not a physical-device result.
 - **Physical-device:** all steps above, including camera, actual third-party
   export files, Android Keystore, lock lifecycle, upgrade and airplane mode.
 

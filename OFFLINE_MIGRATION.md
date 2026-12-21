@@ -31,9 +31,9 @@ or this repository.
 
 ## Verification before release
 
-- Run the read-only **Offline app checks** workflow via an approved PR and
+- Run **Android CI** via an approved PR and
   inspect the merged manifest for network permissions and Firebase components.
-  A push directly to `main` can trigger the existing release workflow.
+  Normal pushes do not publish. See [release policy](docs/RELEASING.md) for tags.
 - Test the signed upgrade from the existing release with encrypted rows,
   legacy privacy settings, device credentials, and uncommon URI labels.
 - Verify app lock, SAF picker return with auto-lock enabled, screenshot

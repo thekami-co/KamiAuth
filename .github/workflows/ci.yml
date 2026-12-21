@@ -1,121 +1,172 @@
-name: CI
+name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+    tags: ['v*']
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.ref_type == 'tag' && 'kamiauth-stable-release' || format('kamiauth-ci-{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
-  unit-tests:
+  validate-and-build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      code: ${{ steps.release.outputs.code }}
+      tag: ${{ steps.release.outputs.tag }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Test release policy
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+
+      - name: Validate stable tag and release history
+        id: release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/release_version.py
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Run unit tests
-        run: ./gradlew :otp:test :auth:test :backup:test --stacktrace
-
-      - name: Upload unit test reports
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          name: unit-test-reports
-          path: |
-            otp/build/reports/tests/
-            auth/build/reports/tests/
-            backup/build/reports/tests/
-          retention-days: 14
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-  instrumentation-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Run JVM tests
+        run: ./gradlew :otp:test :auth:testDebugUnitTest :backup:testDebugUnitTest :app:testDebugUnitTest --stacktrace
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Enable KVM for emulator acceleration
+      - name: Enable emulator access to KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run core:crypto instrumentation tests
+      - name: Run Android instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 29
           target: default
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :core:crypto:connectedAndroidTest --stacktrace
+          script: ./gradlew :core:crypto:connectedDebugAndroidTest :app:connectedDebugAndroidTest --stacktrace
 
-  build-debug:
-    runs-on: ubuntu-latest
-    needs: unit-tests
-    if: github.event_name == 'push'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Bump version
-        run: |
-          chmod +x .github/scripts/bump_version.sh
-          .github/scripts/bump_version.sh
-
-      - name: Commit version bump
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build.gradle.kts
-          git commit -m "chore: bump version [skip ci]" || echo "No changes to commit"
-          git push
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Upload debug APK
+      - name: Upload test reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: android-test-reports
+          path: |
+            */build/reports/tests/
+            app/build/reports/androidTests/
+            core/crypto/build/reports/androidTests/
           retention-days: 14
+
+      - name: Build debug APK and AAB
+        if: steps.release.outputs.tag == ''
+        run: ./gradlew :app:assembleDebug :app:bundleDebug --stacktrace
+
+      - name: Upload debug builds
+        if: steps.release.outputs.tag == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kamiauth-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Prepare signing files
+        if: steps.release.outputs.tag != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: python3 -B .github/scripts/prepare_signing.py
+
+      - name: Build signed APK and AAB
+        if: steps.release.outputs.tag != ''
+        run: ./gradlew :app:assembleRelease :app:bundleRelease
+
+      - name: Remove signing files
+        if: always() && steps.release.outputs.tag != ''
+        run: rm -f -- keystore/kamiauth-release.jks keystore.properties
+
+      - name: Verify and label release assets
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          CODE: ${{ steps.release.outputs.code }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/release/app-release.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
+          "$tools/apksigner" verify "$apk"
+          jarsigner -verify "$aab" | grep -F 'jar verified.'
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -F "package: name='com.auth.thekami' versionCode='$CODE' versionName='$VERSION'" <<< "$badging"
+          mkdir -p release-assets
+          cp "$apk" "release-assets/KamiAuth-$TAG.apk"
+          cp "$aab" "release-assets/KamiAuth-$TAG.aab"
+
+      - name: Hand off the verified builds
+        if: steps.release.outputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kamiauth-signed-release
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: validate-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kamiauth-signed-release
+          path: release-assets
+
+      - name: Revalidate and publish a stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate-and-build.outputs.tag }}
+          VERSION: ${{ needs.validate-and-build.outputs.version }}
+          CODE: ${{ needs.validate-and-build.outputs.code }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/release_version.py
+          apk="release-assets/KamiAuth-$TAG.apk"
+          aab="release-assets/KamiAuth-$TAG.aab"
+          test -s "$apk"
+          test -s "$aab"
+          # Upload both assets to a draft first; an interrupted upload must not publish it.
+          gh release create "$TAG" "$apk" "$aab" --verify-tag --draft \
+            --title "KamiAuth $TAG" --notes-file "docs/releases/$VERSION.md"
+          gh release edit "$TAG" --draft=false --latest
