@@ -100,7 +100,8 @@ class OtpAuthUriParser @Inject constructor() {
                 val idx = pair.indexOf('=')
                 if (idx < 0) return@mapNotNull null
                 val key = decode(pair.substring(0, idx))
-                val value = decode(pair.substring(idx + 1))
+                // Ente uses form-encoded spaces in query values, but a '+' in a path is literal.
+                val value = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
                 key to value
             }
         if (!legacy) require(fields.map { it.first }.distinct().size == fields.size)

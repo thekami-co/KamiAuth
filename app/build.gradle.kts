@@ -113,6 +113,11 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
+    // Read-only vendor formats: Argon2id/scrypt and Ente's libsodium secretstream.
+    implementation(libs.bouncycastle)
+    // Only load the bundled native library, without the wrapper's Kotlin/JNA dependency graph.
+    runtimeOnly(libs.lazysodium.android) { isTransitive = false }
+    implementation(libs.jna.android) { artifact { type = "aar"; extension = "aar" } }
 
     androidTestImplementation(libs.androidx.espresso.core)
 }

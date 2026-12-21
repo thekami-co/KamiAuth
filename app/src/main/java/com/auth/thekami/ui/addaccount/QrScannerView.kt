@@ -7,6 +7,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,7 +116,7 @@ fun QrScannerView(
                 onDispose { disposed = true; unbind?.invoke(); scanner.close(); cameraExecutor.shutdown() }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
 
         ScanFrameOverlay()
@@ -123,13 +124,14 @@ fun QrScannerView(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 48.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Bottom
         ) {
             Text(
                 text = if (error) "Camera unavailable. Try the gallery or manual entry." else "Align the QR code within the frame",
                 color = Color.White,
+                modifier = Modifier.background(Color.Black, MaterialTheme.shapes.small).padding(8.dp),
                 style = MaterialTheme.typography.bodyLarge
             )
         }
@@ -147,8 +149,8 @@ private fun ScanFrameOverlay() {
             color = Color.White,
             topLeft = androidx.compose.ui.geometry.Offset(left, top),
             size = androidx.compose.ui.geometry.Size(frameSize, frameSize),
-            cornerRadius = CornerRadius(24f, 24f),
-            style = Stroke(width = 6f)
+            cornerRadius = CornerRadius(12.dp.toPx()),
+            style = Stroke(width = 2.dp.toPx())
         )
     }
 }

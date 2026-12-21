@@ -9,6 +9,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,11 +30,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.qr.QrCodeGenerator
 import com.auth.thekami.ui.addaccount.ManualEntryTabContent
+import com.auth.thekami.ui.components.*
+import com.auth.thekami.settings.AccountSort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,7 +51,7 @@ import tech.thekami.kamiauth.otp.OtpType
 @Composable
 fun OtpListScreen(onSettings: () -> Unit, onManual: () -> Unit, onScan: () -> Unit,
                   onDetails: (String) -> Unit, onBackup: () -> Unit, reminder: Boolean,
-                  preferredName: String, viewModel: OtpListViewModel = hiltViewModel()) {
+                  preferredName: String, showUsername: Boolean, viewModel: OtpListViewModel = hiltViewModel()) {
     val vault by viewModel.vault.collectAsStateWithLifecycle()
     val accounts by viewModel.displayed.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -57,20 +66,23 @@ fun OtpListScreen(onSettings: () -> Unit, onManual: () -> Unit, onScan: () -> Un
     BackHandler(menu) { menu = false }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.copyErrorCleared() } }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("KamiAuth") }, actions = {
+    Scaffold(topBar = { VaultBar("KamiAuth") {
         IconButton(onSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
-    }) }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.fillMaxSize()) {
-                OutlinedTextField(query, { viewModel.query.value = it.take(256) }, label = { Text("Search accounts") },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
-                    trailingIcon = { if (query.isNotEmpty()) TextButton({ viewModel.query.value = "" }) { Text("Clear") } })
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (preferredName.isNotBlank()) Text("Hi, $preferredName", Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+    } }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Column(Modifier.align(Alignment.TopCenter).widthIn(max = PageWidth).fillMaxSize()) {
+                VaultSearch(query) { viewModel.query.value = it.take(256) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (preferredName.isBlank()) "Your accounts" else "$preferredName’s accounts", style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!vault.loading) Text("${accounts.size} ${if (accounts.size == 1) "account" else "accounts"}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Box {
                         TextButton({ sorting = true }) { Text(sort.label) }
                         DropdownMenu(sorting, { sorting = false }) {
-                            AccountSort.entries.forEach { item -> DropdownMenuItem({ Text(item.label) }, { viewModel.sort.value = item; sorting = false }) }
+                            AccountSort.entries.forEach { item -> DropdownMenuItem({ Text(item.label) }, { viewModel.changeSort(item); sorting = false }) }
                         }
                     }
                 }
@@ -78,28 +90,36 @@ fun OtpListScreen(onSettings: () -> Unit, onManual: () -> Unit, onScan: () -> Un
                     Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
                 if (vault.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (vault.error != null) Text(vault.error.orEmpty(), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                if (reminder && vault.accounts.isNotEmpty()) TextButton(onBackup, Modifier.padding(horizontal = 8.dp)) { Text("Create an encrypted backup") }
                 if (!vault.loading && vault.error == null && accounts.isEmpty()) {
-                    Text(if (query.isBlank()) "No accounts yet. Tap Add account to get started." else "No matching accounts.", Modifier.padding(20.dp))
+                    Column(Modifier.fillMaxWidth().padding(PageGutter).padding(top = 24.dp)) {
+                        SectionHeading(if (query.isBlank()) "No accounts yet" else "No matching accounts",
+                            if (query.isBlank()) "Move codes from another authenticator or add your first account." else "Try a different issuer, username or email.")
+                        if (query.isBlank()) FilledTonalButton(onBackup) { Text("Import accounts") }
+                        else TextButton({ viewModel.query.value = "" }) { Text("Clear search") }
+                    }
                 }
-                LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 100.dp)) {
                     items(accounts, key = { it.id }) { account ->
                         val entry = account.otpAuthUri
-                        Card {
-                            ListItem(leadingContent = {
-                                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Text((entry.issuer ?: entry.accountName).take(1).uppercase(), Modifier.padding(12.dp))
+                        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                IssuerIcon(entry.issuer)
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.issuer ?: entry.accountName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (showUsername && entry.issuer != null) Text(entry.accountName, style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                            }, headlineContent = { Text(entry.issuer ?: entry.accountName) },
-                                supportingContent = { Text(entry.accountName) }, trailingContent = {
-                                    TextButton({ onDetails(account.id) }) { Text("Details") }
-                                })
+                                IconButton({ onDetails(account.id) }) { Icon(Icons.Default.MoreVert, "Details for ${entry.accountName}") }
+                            }
                             CodeContent(entry, viewModel) { code ->
                                 copyOtp(context, code)
                                 scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar("Code copied") }
                             }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    if (reminder && query.isBlank() && vault.accounts.isNotEmpty()) item {
+                        TextButton(onBackup) { Text("Plan for recovery") }
                     }
                 }
             }
@@ -110,6 +130,7 @@ fun OtpListScreen(onSettings: () -> Unit, onManual: () -> Unit, onScan: () -> Un
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton({ menu = false; onManual() }) { Text("Enter manually") }
                         FilledTonalButton({ menu = false; onScan() }) { Text("Scan QR") }
+                        FilledTonalButton({ menu = false; onBackup() }) { Text("Import a file") }
                     }
                 }
                 FloatingActionButton({ menu = !menu }) {
@@ -121,6 +142,23 @@ fun OtpListScreen(onSettings: () -> Unit, onManual: () -> Unit, onScan: () -> Un
 }
 
 @Composable
+private fun VaultSearch(query: String, update: (String) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focus = LocalFocusManager.current
+    OutlinedTextField(query, update, Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 8.dp),
+        singleLine = true, shape = RoundedCornerShape(28.dp), interactionSource = interaction,
+        placeholder = { Text("Search issuer, username or email") },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search accounts") },
+        trailingIcon = { if (query.isNotEmpty()) IconButton({ update("") }) { Icon(Icons.Default.Close, "Clear search") } },
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
+}
+
+@Composable
 private fun CodeContent(entry: OtpAuthUri, viewModel: OtpListViewModel, onCopy: (String) -> Unit) {
     val now = if (entry.type == OtpType.TOTP) {
         val seconds by viewModel.seconds.collectAsStateWithLifecycle(initialValue = System.currentTimeMillis() / 1000)
@@ -128,15 +166,21 @@ private fun CodeContent(entry: OtpAuthUri, viewModel: OtpListViewModel, onCopy: 
     } else 0L
     val interval = if (entry.type == OtpType.TOTP) now / entry.period else 0L
     val otp = remember(entry, interval) { (viewModel.codes.generate(entry, now) as? OtpResult.Success)?.value }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         if (otp == null) Text("Code unavailable", color = MaterialTheme.colorScheme.error)
         else {
-            Text(otp.value, Modifier.fillMaxWidth().clickable(onClickLabel = "Copy code") { onCopy(otp.value) }.padding(vertical = 10.dp),
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace))
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Copy one-time code") { onCopy(otp.value) },
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(otp.value.chunked((otp.value.length + 1) / 2).joinToString(" "), Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
+                Text("Copy", style = MaterialTheme.typography.labelLarge)
+            }
             if (entry.type == OtpType.TOTP) {
                 val remaining = entry.period - Math.floorMod(now, entry.period)
-                LinearProgressIndicator(progress = { remaining.toFloat() / entry.period.toFloat() }, modifier = Modifier.fillMaxWidth())
-                Text("${remaining}s remaining", style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LinearProgressIndicator(progress = { remaining.toFloat() / entry.period.toFloat() }, modifier = Modifier.weight(1f))
+                    Text("${remaining}s", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -155,25 +199,30 @@ fun AccountDetailScreen(id: String, onBack: () -> Unit, viewModel: OtpListViewMo
     var qr by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1800); copied = false } }
-    Scaffold(topBar = { TopAppBar(title = { Text(if (edit) "Edit account" else "Account details") },
-        navigationIcon = { TextButton({ if (edit) edit = false else onBack() }) { Text("Back") } }) }) { insets ->
+    BackHandler(edit) { edit = false }
+    Scaffold(topBar = { VaultBar(if (edit) "Edit account" else "Account details", { if (edit) edit = false else onBack() }) }) { insets ->
         val entry = account?.otpAuthUri
         if (account == null || entry == null) {
             Column(Modifier.padding(insets).padding(16.dp)) {
                 if (vault.loading) CircularProgressIndicator() else Text(vault.error ?: "Account unavailable")
             }
-        } else Column(Modifier.padding(insets)) {
+        } else Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) { Column(Modifier.widthIn(max = PageWidth).fillMaxWidth()) {
             error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
             if (edit) ManualEntryTabContent(entry, busy) { issuer, name, secret, type, algorithm, digits, period, counter ->
                 viewModel.update(id, OtpAuthUri(type, name.trim(), issuer.trim().ifBlank { null }, secret,
                     algorithm, digits, period, counter)) { edit = false }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(entry.issuer ?: entry.accountName, style = MaterialTheme.typography.headlineSmall)
-                Text(entry.accountName)
-                Text("${entry.type} · ${entry.algorithm} · ${entry.digits} digits")
-                Text(if (entry.type == OtpType.HOTP) "Counter: ${entry.counter}" else "Period: ${entry.period}s")
-                CodeContent(entry, viewModel) { copyOtp(context, it); copied = true }
+                IssuerIcon(entry.issuer)
+                SectionHeading(entry.issuer ?: entry.accountName, entry.accountName.takeIf { entry.issuer != null })
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("One-time code", style = MaterialTheme.typography.labelLarge)
+                        CodeContent(entry, viewModel) { copyOtp(context, it); copied = true }
+                    }
+                }
+                SectionHeading("Account configuration", "${entry.type} · ${entry.algorithm} · ${entry.digits} digits · " +
+                    if (entry.type == OtpType.HOTP) "Counter ${entry.counter}" else "${entry.period}s interval")
                 if (copied) Text("Code copied")
                 if (entry.type == OtpType.HOTP) OutlinedButton({ viewModel.advance(id) }, enabled = !busy) { Text("Advance counter") }
                 Button({ edit = true }, enabled = !busy) { Text("Edit account") }
@@ -185,7 +234,7 @@ fun AccountDetailScreen(id: String, onBack: () -> Unit, viewModel: OtpListViewMo
                 }
                 TextButton({ delete = true }, enabled = !busy) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
             }
-        }
+        } }
     }
     if (delete) AlertDialog({ delete = false }, title = { Text("Delete this account?") },
         text = { Text("Make sure you have another way to sign in. This removes the local account and cannot be undone.") },

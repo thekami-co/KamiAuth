@@ -3,6 +3,7 @@ package com.auth.thekami.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -19,6 +20,7 @@ import com.auth.thekami.ui.settings.SettingsScreen
 @Composable
 fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: () -> Unit) {
     val nav = rememberNavController()
+    val currentSettings = rememberUpdatedState(settings)
     val start = remember { if (settings.onboardingDone) Screen.OtpList.route else Screen.Welcome.route }
     val back: () -> Unit = { nav.popBackStack() }
     val manual: () -> Unit = { nav.navigate(Screen.Manual.route) { launchSingleTop = true } }
@@ -26,9 +28,10 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     val openSettings: () -> Unit = { nav.navigate(Screen.Settings.route) }
     val backup: () -> Unit = { nav.navigate(Screen.Backup.route) }
     NavHost(nav, startDestination = start) {
-        composable(Screen.Welcome.route) { OnboardingScreen(manual, scan, backup, openSettings) }
+        composable(Screen.Welcome.route) { OnboardingScreen(manual, scan, backup, { nav.navigate("security") }) }
+        composable("security") { SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backup, securityOnly = true) }
         composable(Screen.Settings.route) {
-            SettingsScreen(settings, back, { nav.navigate(Screen.About.route) }, backup)
+            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backup)
         }
         composable(Screen.About.route) { AboutScreen(back) }
         composable(Screen.Backup.route) { BackupScreen(back) }
@@ -38,8 +41,9 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
             AccountDetailScreen(entry.arguments?.getString("id").orEmpty(), back)
         }
         composable(Screen.OtpList.route) {
-            val shouldRemind = settings.lastBackup == 0L || System.currentTimeMillis() - settings.lastBackup > 30L * 86_400_000L
-            OtpListScreen(openSettings, manual, scan, { nav.navigate("account/$it") }, backup, shouldRemind, settings.preferredName)
+            val config = currentSettings.value
+            val shouldRemind = config.lastBackup == 0L || System.currentTimeMillis() - config.lastBackup > 30L * 86_400_000L
+            OtpListScreen(openSettings, manual, scan, { nav.navigate("account/$it") }, backup, shouldRemind, config.preferredName, config.showUsername)
         }
     }
     LaunchedEffect(settings.onboardingDone) {

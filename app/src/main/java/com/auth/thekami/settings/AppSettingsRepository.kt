@@ -38,6 +38,7 @@ enum class LockMethod(val label: String) {
 }
 
 enum class AppTheme { SYSTEM, LIGHT, DARK }
+enum class AccountSort(val label: String) { MANUAL("Manual order"), ISSUER("Issuer"), ACCOUNT("Account name") }
 
 data class AppSettings(
     val allowScreenshots: Boolean = false,
@@ -45,6 +46,8 @@ data class AppSettings(
     val passwordVerifier: String? = null,
     val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE,
     val theme: AppTheme = AppTheme.SYSTEM,
+    val sort: AccountSort = AccountSort.MANUAL,
+    val showUsername: Boolean = true,
     val onboardingDone: Boolean = false,
     val preferredName: String = "",
     val lastBackup: Long = 0L
@@ -61,6 +64,8 @@ class AppSettingsRepository @Inject constructor(
         val LOCK = stringPreferencesKey("lock_method")
         val PASSWORD = stringPreferencesKey("password_verifier")
         val THEME = stringPreferencesKey("theme")
+        val SORT = stringPreferencesKey("default_sort")
+        val SHOW_USERNAME = booleanPreferencesKey("show_username")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
         val NAME = stringPreferencesKey("preferred_name")
         val LAST_BACKUP = longPreferencesKey("last_backup")
@@ -76,6 +81,8 @@ class AppSettingsRepository @Inject constructor(
                 prefs[Keys.AUTO_LOCK_MINUTES] ?: AutoLockDuration.ONE_MINUTE.minutes
             ),
             theme = AppTheme.entries.find { it.name == prefs[Keys.THEME] } ?: AppTheme.SYSTEM,
+            sort = AccountSort.entries.find { it.name == prefs[Keys.SORT] } ?: AccountSort.MANUAL,
+            showUsername = prefs[Keys.SHOW_USERNAME] ?: true,
             onboardingDone = prefs[Keys.ONBOARDING] ?: false,
             preferredName = prefs[Keys.NAME].orEmpty(),
             lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L
@@ -100,6 +107,8 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setTheme(theme: AppTheme) { context.settingsDataStore.edit { it[Keys.THEME] = theme.name } }
+    suspend fun setSort(sort: AccountSort) { context.settingsDataStore.edit { it[Keys.SORT] = sort.name } }
+    suspend fun setShowUsername(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_USERNAME] = show } }
 
     suspend fun completeOnboarding(name: String) {
         context.settingsDataStore.edit {

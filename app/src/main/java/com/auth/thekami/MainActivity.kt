@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -78,6 +79,7 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             val config = settings
+            val screenState = rememberSaveableStateHolder()
             KamiAuthTheme(config?.theme) {
                 Surface(Modifier.fillMaxSize()) {
                     when {
@@ -85,8 +87,9 @@ class MainActivity : FragmentActivity() {
                             Text("Security settings cannot be read. Your vault has not been deleted.")
                         }
                         config == null -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        config.lockMethod == LockMethod.NONE || unlocked ->
+                        config.lockMethod == LockMethod.NONE || unlocked -> screenState.SaveableStateProvider("vault") {
                             KamiAuthNavGraph(config, shortcut) { shortcut = null }
+                        }
                         else -> LockScreen(config.lockMethod, methods, authBusy, authError, ::authenticate, ::checkPassword)
                     }
                 }

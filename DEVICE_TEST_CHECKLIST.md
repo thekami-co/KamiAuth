@@ -39,11 +39,25 @@ GitHub issue.
 - **Physical-device:** all steps above, including camera, actual third-party
   export files, Android Keystore, lock lifecycle, upgrade and airplane mode.
 
+For the redesign and migration changes, also test:
+
+- At large font sizes and in landscape, open search with the keyboard visible,
+  operate the FAB menu, scroll settings categories, and finish manual entry.
+  Controls should stay readable and reachable. Toggle light, dark and system
+  themes; check brand/fallback icons and text contrast in each.
+- In Ente, export TXT and encrypted JSON from the same test vault. With
+  airplane mode on, compare issuer, username, algorithm, digit count, period
+  and HOTP counter in the import review. Use a wrong password first for JSON;
+  expect no writes. A Steam row should be reported rather than silently lost.
+- Import password-protected Aegis, Proton and andOTP backups. Try the old
+  andOTP file with its explicit legacy option. Check export of standard OTP
+  URI text by importing it in another compatible authenticator.
+
 Import references: [OTP URI format](https://github.com/google/google-authenticator/wiki/Key-Uri-Format),
 [Aegis vault](https://github.com/beemdevelopment/Aegis/blob/master/docs/vault.md),
 [2FAS v4 envelope reference](https://github.com/beemdevelopment/Aegis/blob/master/app/src/main/java/com/beemdevelopment/aegis/importers/TwoFASImporter.java),
 and [Ente's newline-delimited OTP URI format](https://ente.com/help/auth/migration/import).
 KamiAuth JSON is the application's own `accounts` schema; arbitrary JSON/TXT,
-encrypted Aegis, older/newer 2FAS schemas and native Microsoft cloud backups
+  unsupported Aegis slots, older/newer 2FAS schemas and native Microsoft cloud backups
 are not supported. The tests do not certify compatibility with every version of
 another app.

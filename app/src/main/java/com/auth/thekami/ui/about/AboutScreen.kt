@@ -2,9 +2,17 @@ package com.auth.thekami.ui.about
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import com.auth.thekami.ui.components.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +38,7 @@ private data class AboutLink(val label: String, val url: String)
 
 private val ABOUT_LINKS = listOf(
     AboutLink("Website", "https://www.thekami.tech"),
-    AboutLink("GitHub", "https://github.com/thekami-dev"),
+    AboutLink("Project on GitHub", "https://github.com/thekami-co/KamiAuth"),
     AboutLink("LinkedIn", "https://www.linkedin.com/company/thekami"),
     AboutLink("Discord", "https://www.thekami.tech/discord/")
 )
@@ -40,24 +48,17 @@ private val ABOUT_LINKS = listOf(
 @Composable
 fun AboutScreen(onNavigateUp: () -> Unit) {
     val context = LocalContext.current
+    var notices by remember { mutableStateOf(false) }
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("About") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
+        topBar = { VaultBar("About", onNavigateUp) }
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp)
+                .widthIn(max = PageWidth).fillMaxSize()
+                .verticalScroll(rememberScrollState()).padding(PageGutter)
         ) {
             Text(
                 text = "KamiAuth",
@@ -65,12 +66,14 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "An on-device authenticator by TheKami",
+                text = "Version $version · TheKami",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            SectionHeading("Your privacy", "Codes are generated locally. No login or syncing is required. Files go to the document provider you select. A cloud provider may upload the file.")
+            TextButton({ notices = true }) { Text("Open-source notices") }
+            SectionHeading("Project links", "These links open outside KamiAuth.")
 
             ABOUT_LINKS.forEach { link ->
                 Text(
@@ -90,21 +93,13 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Powered by",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(" TheKami")
-            }
-            Spacer(modifier = Modifier.height(24.dp))
         }
+        }
+    }
+    if (notices) {
+        val text = remember { context.assets.open("third_party_notices.txt").bufferedReader().use { it.readText() } }
+        AlertDialog(onDismissRequest = { notices = false }, title = { Text("Open-source notices") },
+            text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton({ notices = false }) { Text("Done") } })
     }
 }

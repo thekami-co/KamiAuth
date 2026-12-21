@@ -1,6 +1,8 @@
 package com.auth.thekami.ui.otplist
 
 import androidx.lifecycle.ViewModel
+import com.auth.thekami.settings.AccountSort
+import com.auth.thekami.settings.AppSettingsRepository
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -13,14 +15,15 @@ import tech.thekami.kamiauth.storage.domain.StorageResult
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
 import javax.inject.Inject
 
-enum class AccountSort(val label: String) { MANUAL("Manual order"), ISSUER("Issuer"), ACCOUNT("Account name") }
 data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: Boolean = true,
                      val unreadable: Int = 0, val error: String? = null)
 
 @HiltViewModel
-class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator) : ViewModel() {
+class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator,
+    private val settings: AppSettingsRepository) : ViewModel() {
     val query = MutableStateFlow("")
-    val sort = MutableStateFlow(AccountSort.MANUAL)
+    val sort = settings.settings.map { it.sort }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), AccountSort.MANUAL)
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
     private val _busy = MutableStateFlow(false)
@@ -53,6 +56,12 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(0, replayExpirationMillis = 0), replay = 1)
 
     fun copyErrorCleared() { _message.value = null }
+    fun changeSort(order: AccountSort) {
+        viewModelScope.launch {
+            try { settings.setSort(order) }
+            catch (_: java.io.IOException) { _message.value = "Couldn't save sort preference" }
+        }
+    }
     fun delete(id: String, done: () -> Unit = {}) = mutate(done) { storage.deleteAccount(id) }
     fun update(id: String, entry: OtpAuthUri, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry) }
     fun advance(id: String) = mutate { storage.advanceCounter(id) }

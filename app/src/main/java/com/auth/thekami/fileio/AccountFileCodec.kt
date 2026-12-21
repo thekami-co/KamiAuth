@@ -22,13 +22,16 @@ data class DecodedAccounts(val format: String, val rows: List<ImportRow>) {
     val skipped: Int get() = rows.count { it.account == null }
 }
 class ImportFailure(message: String) : IllegalArgumentException(message)
-class BackupPasswordRequired internal constructor(internal val envelope: String) : IllegalArgumentException("2FAS backup password required")
+class BackupPasswordRequired internal constructor(internal val envelope: String, val vendor: BackupVendor = BackupVendor.TWO_FAS) :
+    IllegalArgumentException("Backup password required")
 
 class AccountFileCodec @Inject constructor(
     private val builder: OtpAuthUriBuilder,
     private val parser: OtpAuthUriParser
 ) {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    fun toUriText(entries: List<OtpAuthUri>): String = entries.joinToString("\n", transform = builder::build)
 
     fun toJson(entries: List<OtpAuthUri>): String = json.encodeToString(ExportedAccountsFile.serializer(),
         ExportedAccountsFile(accounts = entries.map {
@@ -38,13 +41,23 @@ class AccountFileCodec @Inject constructor(
 
     fun decode(content: String): DecodedAccounts {
         val text = content.removePrefix("\uFEFF")
-        if (!text.trimStart().startsWith("{")) return decodeText(text)
+        val first = text.trimStart().firstOrNull()
+        if (first != '{' && first != '[') {
+            return BitwardenCsv.decode(text)?.let { vaultUris("Bitwarden CSV", it) } ?: decodeText(text)
+        }
         return try {
-            val root = json.parseToJsonElement(text) as? JsonObject ?: throw ImportFailure(Unsupported)
+            val value = json.parseToJsonElement(text)
+            if (value is JsonArray) return andOtp(value)
+            val root = value as? JsonObject ?: throw ImportFailure(Unsupported)
             when {
+                "kdfParams" in root && "encryptedData" in root -> password(root, BackupVendor.ENTE)
                 "header" in root && "db" in root -> aegis(root)
                 "schemaVersion" in root && ("services" in root || "servicesEncrypted" in root) -> twoFas(root)
                 "accounts" in root -> nativeJson(root)
+                "tokens" in root -> freeOtpPlus(root)
+                "version" in root && "salt" in root && "content" in root -> password(root, BackupVendor.PROTON)
+                "version" in root && "entries" in root -> proton(root)
+                "items" in root -> bitwarden(root)
                 else -> throw ImportFailure(Unsupported)
             }
         } catch (e: ImportFailure) { throw e }
@@ -52,12 +65,40 @@ class AccountFileCodec @Inject constructor(
         catch (_: IllegalArgumentException) { throw ImportFailure("Invalid backup structure or fields") }
     }
 
+    internal fun decryptVendor(vendor: BackupVendor, envelope: String, password: CharArray): DecodedAccounts {
+        if (vendor == BackupVendor.TWO_FAS) return decodeEncryptedTwoFas(envelope, password)
+        val root = json.parseToJsonElement(envelope) as? JsonObject ?: throw ImportFailure("Invalid backup envelope")
+        val bytes = when (vendor) {
+            BackupVendor.ENTE -> VendorBackup.ente(root, password)
+            BackupVendor.AEGIS -> VendorBackup.aegis(root, password)
+            BackupVendor.PROTON -> VendorBackup.proton(root, password)
+            BackupVendor.TWO_FAS -> error("Handled above")
+        }
+        return try {
+            val text = bytes.decodeToString(throwOnInvalidSequence = true)
+            when (vendor) {
+                BackupVendor.ENTE -> decodeText(text).copy(format = "Ente Auth (encrypted JSON)")
+                BackupVendor.AEGIS -> aegisEntries(json.parseToJsonElement(text) as? JsonObject
+                    ?: throw ImportFailure("Invalid Aegis database"), "Aegis (encrypted JSON)")
+                BackupVendor.PROTON -> decode(text).copy(format = "Proton Authenticator (encrypted JSON)")
+                BackupVendor.TWO_FAS -> error("Handled above")
+            }
+        } finally { bytes.fill(0) }
+    }
+
+    private fun password(root: JsonObject, vendor: BackupVendor): Nothing {
+        if (root.number("version") != 1L) throw ImportFailure("Unsupported ${vendor.label} backup version")
+        throw BackupPasswordRequired(root.toString(), vendor)
+    }
+
     private fun decodeText(text: String): DecodedAccounts {
         val lines = text.lineSequence().withIndex().filter { it.value.isNotBlank() }.take(MaxImportEntries + 1).toList()
         if (lines.none { it.value.trim().startsWith("otpauth://", ignoreCase = true) }) throw ImportFailure(Unsupported)
         bounded(lines.size)
-        return DecodedAccounts("OTP URI text", lines.map { (index, line) ->
+        val format = if (lines.any { "codeDisplay=" in it.value }) "OTP URI text (Ente-compatible)" else "OTP URI text"
+        return DecodedAccounts(format, lines.map { (index, line) ->
             val source = "Line ${index + 1}"
+            if (line.trim().startsWith("otpauth://steam/", true)) return@map ImportRow(source, null, null, "Steam codes are not supported")
             when (val result = parser.parse(line.trim())) {
                 is OtpResult.Success -> prepared(source, result.value)
                 is OtpResult.Failure -> ImportRow(source, null, null, result.error.message)
@@ -78,18 +119,97 @@ class AccountFileCodec @Inject constructor(
         val db = when (val value = root["db"]) {
             is JsonObject -> value
             is JsonPrimitive -> if (value.isString) {
-                throw ImportFailure("Encrypted Aegis vaults are unsupported. Choose a plaintext Aegis export.")
+                val slots = (root.obj("header")["slots"] as? JsonArray).orEmpty()
+                if (slots.none { ((it as? JsonObject)?.get("type") as? JsonPrimitive)?.content == "1" }) {
+                    throw ImportFailure("This Aegis vault does not have a password slot. Export it from Aegis first.")
+                }
+                password(root, BackupVendor.AEGIS)
             } else throw ImportFailure("Invalid Aegis database")
             else -> throw ImportFailure("Invalid Aegis database")
         }
+        return aegisEntries(db, "Aegis plaintext")
+    }
+
+    private fun aegisEntries(db: JsonObject, format: String): DecodedAccounts {
         if (db.number("version") !in 1L..3L) throw ImportFailure("Unsupported Aegis database version")
-        return records("Aegis plaintext", db.array("entries"), { it.label("issuer", "name") }) { item ->
+        return records(format, db.array("entries"), { it.label("issuer", "name") }) { item ->
             val otp = item.obj("info")
             val type = item.required("type")
             entry(type, item.required("name"), item.text("issuer"), otp.required("secret"), otp.required("algo"),
                 otp.number("digits"), if (type.equals("totp", true)) otp.number("period") else 30,
                 if (type.equals("hotp", true)) otp.number("counter") else 0)
         }
+    }
+
+    private fun andOtp(rows: JsonArray): DecodedAccounts {
+        if (rows.none { it is JsonObject && "label" in it && "secret" in it && "type" in it }) throw ImportFailure(Unsupported)
+        return records("andOTP plaintext", rows, { it.label("issuer", "label") }) { item ->
+            val type = item.required("type")
+            val label = item.required("label")
+            val parts = if ("issuer" !in item) label.split(" - ", limit = 2) else listOf(label)
+            entry(type, parts.last(), item.text("issuer") ?: parts.firstOrNull()?.takeIf { parts.size == 2 },
+                item.required("secret"), item.required("algorithm"), item.number("digits"),
+                if (type.equals("totp", true)) item.number("period") else 30,
+                if (type.equals("hotp", true)) item.number("counter") else 0)
+        }
+    }
+
+    private fun freeOtpPlus(root: JsonObject) = records("FreeOTP+ JSON", root.array("tokens"), { it.label("issuerExt", "label") }) { item ->
+        val type = item.required("type")
+        val raw = item.array("secret")
+        if (raw.size !in 1..320) throw ImportFailure("Invalid secret length")
+        val bytes = ByteArray(raw.size) { index ->
+            val value = (raw[index] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()
+                ?.takeIf { it in -128..255 } ?: throw ImportFailure("Invalid byte in secret")
+            value.toByte()
+        }
+        val encoded = try { Base32.encode(bytes) } finally { bytes.fill(0) }
+        entry(type, item.required("label"), item.text("issuerExt"), encoded, item.text("algo") ?: "SHA1",
+            item.number("digits", 6), if (type.equals("totp", true)) item.number("period", 30) else 30,
+            if (type.equals("hotp", true)) item.number("counter") else 0)
+    }
+
+    private fun proton(root: JsonObject): DecodedAccounts {
+        if (root.number("version") != 1L) throw ImportFailure("Unsupported Proton Authenticator version")
+        return records("Proton Authenticator JSON", root.array("entries"), { (it["content"] as? JsonObject)?.safeText("name") }) { item ->
+            val content = item.obj("content")
+            val account = fromUri(content.required("uri"))
+            content.text("name")?.takeIf { it.isNotBlank() }?.let { account.copy(accountName = it) } ?: account
+        }
+    }
+
+    private fun bitwarden(root: JsonObject): DecodedAccounts {
+        if ((root["encrypted"] as? JsonPrimitive)?.content == "true") throw ImportFailure("Encrypted Bitwarden vaults are unsupported")
+        return records("Bitwarden password vault JSON", root.array("items"), { it.safeText("name") }) { item ->
+            val login = item["login"] as? JsonObject ?: throw ImportFailure("Not a login with an OTP")
+            bitwardenEntry(login.required("totp"), item.text("name"), login.text("username"))
+        }
+    }
+
+    private fun vaultUris(format: String, inputs: List<BitwardenCsv.Entry>): DecodedAccounts {
+        bounded(inputs.size)
+        if (inputs.isEmpty()) throw ImportFailure("This export contains no accounts")
+        return DecodedAccounts(format, inputs.map { item ->
+            val source = "Row ${item.row}"
+            val label = displayLabel(item.name, item.username)
+            try {
+                item.problem?.let { throw ImportFailure(it) }
+                val account = bitwardenEntry(item.otp, item.name, item.username)
+                prepared(source, account)
+            } catch (e: ImportFailure) { ImportRow(source, label, null, e.message) }
+        })
+    }
+
+    private fun bitwardenEntry(raw: String, name: String?, username: String?): OtpAuthUri {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) throw ImportFailure("No OTP configured")
+        if (trimmed.startsWith("otpauth://", true)) return fromUri(trimmed)
+        return entry("TOTP", username?.takeIf { it.isNotBlank() } ?: name.orEmpty(), name, trimmed, "SHA1", 6, 30, 0)
+    }
+
+    private fun fromUri(uri: String): OtpAuthUri = when (val result = parser.parse(uri)) {
+        is OtpResult.Success -> result.value
+        is OtpResult.Failure -> throw ImportFailure(result.error.message)
     }
 
     private fun twoFas(root: JsonObject): DecodedAccounts {
@@ -136,8 +256,7 @@ class AccountFileCodec @Inject constructor(
             val source = "Entry ${index + 1}"
             val item = raw as? JsonObject ?: return@mapIndexed ImportRow(source, null, null, "Expected an account object")
             try {
-                val account = parse(item)
-                ImportRow(source, displayLabel(account.issuer, account.accountName), account)
+                prepared(source, parse(item))
             } catch (e: ImportFailure) {
                 ImportRow(source, label(item), null, e.message)
             }
@@ -181,7 +300,7 @@ class AccountFileCodec @Inject constructor(
     private fun bounded(size: Int) { if (size > MaxImportEntries) throw ImportFailure("Too many accounts in one import") }
 
     private companion object {
-        const val Unsupported = "Unsupported format. Choose .kami, KamiAuth JSON, Aegis plaintext, 2FAS v4, or text with one OTP URI per line."
+        const val Unsupported = "Unrecognized export. Choose a supported authenticator backup or text with one OTP URI per line."
         fun displayLabel(issuer: String?, account: String?): String? = listOfNotNull(issuer, account)
             .map { it.filterNot(Char::isISOControl).trim().take(120) }.filter(String::isNotEmpty)
             .joinToString(" · ").ifEmpty { null }

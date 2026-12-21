@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.auth.thekami.lock.PasswordVerifier
 import com.auth.thekami.settings.AppSettingsRepository
 import com.auth.thekami.settings.AppTheme
+import com.auth.thekami.settings.AccountSort
 import com.auth.thekami.settings.AutoLockDuration
 import com.auth.thekami.settings.LockMethod
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,6 +27,8 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
     fun screenshots(allow: Boolean) = save { repository.setAllowScreenshots(allow) }
     fun duration(value: AutoLockDuration) = save { repository.setAutoLockDuration(value) }
     fun theme(value: AppTheme) = save { repository.setTheme(value) }
+    fun sort(value: AccountSort) = save { repository.setSort(value) }
+    fun showUsername(value: Boolean) = save { repository.setShowUsername(value) }
     fun finishOnboarding(name: String) = save { repository.completeOnboarding(name) }
 
     fun lock(currentVerifier: String?, currentPassword: String?, method: LockMethod, newPassword: String? = null) = save {

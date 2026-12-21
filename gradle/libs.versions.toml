@@ -31,6 +31,9 @@ mlkitBarcode = "17.3.0"
 biometric = "1.1.0"
 
 [libraries]
+bouncycastle = { module = "org.bouncycastle:bcprov-jdk15to18", version = "1.87" }
+lazysodium-android = { module = "com.goterl:lazysodium-android", version = "5.2.0" }
+jna-android = { module = "net.java.dev.jna:jna", version = "5.17.0" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }

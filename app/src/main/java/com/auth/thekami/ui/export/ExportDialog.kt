@@ -1,6 +1,8 @@
 package com.auth.thekami.ui.export
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,15 +40,15 @@ fun ExportDialog(
 ) {
     val currentQr = qrBatches.getOrNull(currentBatchIndex)
     var animated by remember { mutableStateOf(true) }
-    var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var bitmap by remember(currentQr) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(currentQr) {
         failed = false
         bitmap = currentQr?.let { withContext(Dispatchers.Default) { QrCodeGenerator.generate(it) } }
         failed = bitmap == null
     }
-    LaunchedEffect(animated, currentBatchIndex) {
-        if (animated && qrBatches.size > 1) {
+    LaunchedEffect(animated, currentBatchIndex, bitmap) {
+        if (animated && qrBatches.size > 1 && bitmap != null) {
             delay(700)
             onNext()
         }
@@ -54,11 +56,11 @@ fun ExportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export Accounts") },
+        title = { Text("Transfer by QR") },
         text = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             ) {
                 val image = bitmap
                 if (image != null) {

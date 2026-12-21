@@ -14,6 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.animation.AnimatedVisibility
+import com.auth.thekami.ui.components.SectionHeading
+import com.auth.thekami.ui.components.PageGutter
+import com.auth.thekami.ui.components.PageWidth
+import tech.thekami.kamiauth.otp.Base32
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -115,7 +122,8 @@ fun AddAccountScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        Column(modifier = Modifier.padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Column(modifier = Modifier.widthIn(max = PageWidth).fillMaxWidth()) {
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == TAB_SCAN,
@@ -151,7 +159,11 @@ fun AddAccountScreen(
             }
         }
     }
-    ImportPreviewDialog(transferState, transfer::reset, transfer::confirm)
+    }
+    ImportPreviewDialog(transferState, {
+        cameraActive = false
+        transfer.reset()
+    }, transfer::confirm)
 }
 
 private suspend fun coroutineScopeForScanError(host: SnackbarHostState) { host.showSnackbar("No readable QR code in this image") }
@@ -181,21 +193,20 @@ private fun ScanTabContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         if (hasCameraPermission && cameraActive) {
             if (enabled) QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
         } else {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
+                    .fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(PageGutter),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = if (hasCameraPermission) "Use your camera or choose a QR image" else "Allow camera access to scan a printed QR code, or choose an image.",
-                    style = MaterialTheme.typography.bodyLarge
-                )
+                SectionHeading("Scan an account", "Point the camera at a setup code or Google transfer QR. For a KamiAuth transfer, hold both devices steady until all frames arrive.")
+                if (!hasCameraPermission) Text("Camera access is optional. You can also choose a QR image.")
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(onClick = onRequestCamera) {
                     Text(if (hasCameraPermission) "Start camera" else "Enable camera")
@@ -203,11 +214,10 @@ private fun ScanTabContent(
             }
         }
 
+        }
         OutlinedButton(
             onClick = { galleryLauncher.launch("image/*") },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp)
+            modifier = Modifier.padding(horizontal = PageGutter, vertical = 12.dp).fillMaxWidth()
         ) {
             Text("Choose from Gallery")
         }
@@ -237,18 +247,23 @@ internal fun ManualEntryTabContent(
     var digits by remember { mutableIntStateOf(initial?.digits ?: 6) }
     var period by remember { mutableStateOf(initial?.period?.toString() ?: "30") }
     var counter by remember { mutableStateOf(initial?.counter?.toString() ?: "0") }
-    val validParameter = if (type == OtpType.TOTP) period.toLongOrNull()?.let { it > 0 } == true else counter.toLongOrNull() != null
+    val validParameter = if (type == OtpType.TOTP) period.toLongOrNull()?.let { it in 1L..86400L } == true else counter.toLongOrNull() != null
+    val validSecret = remember(secret) { Base32.isValidSecret(secret) }
+    var advanced by remember { mutableStateOf(initial != null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp)
+            .imePadding().verticalScroll(rememberScrollState())
+            .padding(PageGutter)
     ) {
+        SectionHeading("Account identity", "Use the service name and the username you sign in with.")
         OutlinedTextField(
             value = issuer,
             onValueChange = { issuer = it.take(512) },
             label = { Text("Issuer (optional)") },
+            singleLine = true,
+            isError = ':' in issuer,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -256,6 +271,7 @@ internal fun ManualEntryTabContent(
             value = accountName,
             onValueChange = { accountName = it.take(512) },
             label = { Text("Account name") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -263,13 +279,15 @@ internal fun ManualEntryTabContent(
             value = secret,
             onValueChange = { secret = it.take(512) },
             label = { Text("Secret key (Base32)") },
+            isError = secret.isNotEmpty() && !validSecret,
+            supportingText = { Text(if (secret.isNotEmpty() && !validSecret) "Check the Base32 setup key" else "Use the setup key provided by the service") },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(20.dp))
-        Text(text = "Type", style = MaterialTheme.typography.titleMedium)
+        SectionHeading("Code type", if (type == OtpType.TOTP) "Changes with time" else "Advances when you request the next code")
         Spacer(modifier = Modifier.height(8.dp))
         Row {
             FilterChip(
@@ -286,10 +304,15 @@ internal fun ManualEntryTabContent(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
-        AlgorithmDropdown(selected = algorithm, onSelect = { algorithm = it })
-
-        Spacer(modifier = Modifier.height(20.dp))
-        DigitsDropdown(selected = digits, onSelect = { digits = it })
+        OutlinedButton({ advanced = !advanced }, Modifier.fillMaxWidth()) {
+            Text(if (advanced) "Hide algorithm and digits" else "$algorithm · $digits digits · Change")
+        }
+        AnimatedVisibility(advanced) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AlgorithmDropdown(selected = algorithm, onSelect = { algorithm = it })
+                DigitsDropdown(selected = digits, onSelect = { digits = it })
+            }
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
         if (type == OtpType.TOTP) {
@@ -297,6 +320,8 @@ internal fun ManualEntryTabContent(
                 value = period,
                 onValueChange = { period = it.filter(Char::isDigit) },
                 label = { Text("Period (seconds)") },
+                isError = !validParameter,
+                supportingText = { Text("1 to 86400 seconds") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -325,7 +350,7 @@ internal fun ManualEntryTabContent(
                 )
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && accountName.isNotBlank() && secret.isNotBlank() && validParameter
+            enabled = !busy && accountName.isNotBlank() && ':' !in issuer && (issuer.isNotBlank() || ':' !in accountName) && validSecret && validParameter
         ) {
             Text(if (busy) "Saving…" else if (initial == null) "Add Account" else "Save changes")
         }

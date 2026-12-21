@@ -44,5 +44,6 @@ or this repository.
 - Do not promise third-party app interoperability from synthetic fixtures
   alone. The Google migration flow asks for user confirmation per QR;
   multi-QR Google exports are imported one QR at a time. Aegis and 2FAS imports preserve the
-  supported OTP fields, not third-party groups, notes or artwork. Encrypted
-  Aegis and native Microsoft Authenticator backups are not supported.
+  supported OTP fields, not third-party groups, notes or artwork. Aegis
+  encrypted vaults require a supported password slot. Native Microsoft
+  Authenticator backups are not supported. See [import details](IMPORT_COMPATIBILITY.md).

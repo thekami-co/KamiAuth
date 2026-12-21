@@ -44,7 +44,8 @@ class FileExportImportViewModel @Inject constructor(
     private val frames = KamiQrTransfer.Collector()
     private sealed interface EncryptedInput {
         data class Kami(val bytes: ByteArray) : EncryptedInput
-        data class TwoFas(val envelope: String) : EncryptedInput
+        data class AndOtp(val bytes: ByteArray, val legacy: Boolean) : EncryptedInput
+        data class External(val vendor: BackupVendor, val envelope: String) : EncryptedInput
     }
     private var encrypted: EncryptedInput? = null
 
@@ -87,18 +88,21 @@ class FileExportImportViewModel @Inject constructor(
         }
     }
 
-    fun open(uri: Uri) = runTransfer("Couldn't read the selected file") {
+    fun open(uri: Uri, andOtpLegacy: Boolean? = null) = runTransfer("Couldn't read the selected file") {
         clearEncrypted()
         val bytes = withContext(Dispatchers.IO) { readBounded(uri) }
-        if (KamiBackup.recognizes(bytes)) {
+        if (andOtpLegacy != null) {
+            encrypted = EncryptedInput.AndOtp(bytes, andOtpLegacy)
+            _state.update { it.copy(passwordFormat = if (andOtpLegacy) "Legacy andOTP" else "andOTP") }
+        } else if (KamiBackup.recognizes(bytes)) {
             if (bytes.size >= 5 && bytes[4] != 1.toByte()) throw ImportFailure("Unsupported .kami backup version")
             encrypted = EncryptedInput.Kami(bytes)
             _state.update { it.copy(passwordFormat = ".kami") }
         } else {
             try { prepare(withContext(Dispatchers.Default) { codec.decode(bytes.decodeToString(throwOnInvalidSequence = true)) }) }
             catch (e: BackupPasswordRequired) {
-                encrypted = EncryptedInput.TwoFas(e.envelope)
-                _state.update { it.copy(passwordFormat = "2FAS") }
+                encrypted = EncryptedInput.External(e.vendor, e.envelope)
+                _state.update { it.copy(passwordFormat = e.vendor.label) }
             }
             finally { bytes.fill(0) }
         }
@@ -115,7 +119,12 @@ class FileExportImportViewModel @Inject constructor(
                         try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted .kami backup") }
                         finally { plain.fill(0) }
                     }
-                    is EncryptedInput.TwoFas -> codec.decodeEncryptedTwoFas(input.envelope, chars)
+                    is EncryptedInput.External -> codec.decryptVendor(input.vendor, input.envelope, chars)
+                    is EncryptedInput.AndOtp -> {
+                        val plain = AndOtpBackup.decrypt(input.bytes, chars, input.legacy)
+                        try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted andOTP") }
+                        finally { plain.fill(0) }
+                    }
                 }
             } finally { chars.fill('\u0000') }
         }
@@ -148,13 +157,14 @@ class FileExportImportViewModel @Inject constructor(
         }
     }
 
-    fun export(uri: Uri, password: String?) = runTransfer("Couldn't write to the selected document") {
+    fun export(uri: Uri, password: String?, uriText: Boolean = false) = runTransfer("Couldn't write to the selected document") {
         val vault = storage.observeVault().first()
         if (vault.unreadableCount != 0) throw ImportFailure("Backup stopped: some accounts are unreadable")
         if (vault.accounts.isEmpty()) throw ImportFailure("There are no accounts to back up")
         if (vault.accounts.size > MaxImportEntries) throw ImportFailure("Too many accounts for this backup format")
         val data = withContext(Dispatchers.Default) {
-            val plain = codec.toJson(vault.accounts.map { it.otpAuthUri }).toByteArray(Charsets.UTF_8)
+            val entries = vault.accounts.map { it.otpAuthUri }
+            val plain = (if (uriText) codec.toUriText(entries) else codec.toJson(entries)).toByteArray(Charsets.UTF_8)
             if (password == null) plain else {
                 val chars = password.toCharArray()
                 try { KamiBackup.encrypt(plain, chars) }
@@ -200,6 +210,10 @@ class FileExportImportViewModel @Inject constructor(
         } finally { buffer.fill(0) }
     }
 
-    private fun clearEncrypted() { (encrypted as? EncryptedInput.Kami)?.bytes?.fill(0); encrypted = null }
+    private fun clearEncrypted() {
+        (encrypted as? EncryptedInput.Kami)?.bytes?.fill(0)
+        (encrypted as? EncryptedInput.AndOtp)?.bytes?.fill(0)
+        encrypted = null
+    }
     override fun onCleared() { clearEncrypted(); frames.clear() }
 }
