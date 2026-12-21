@@ -12,6 +12,7 @@ class ProtobufReader(private val bytes: ByteArray) {
     fun hasNext(): Boolean = pos < bytes.size
 
     private fun readByte(): Int {
+        require(pos < bytes.size)
         val b = bytes[pos].toInt() and 0xFF
         pos++
         return b
@@ -20,13 +21,14 @@ class ProtobufReader(private val bytes: ByteArray) {
     fun readVarint(): Long {
         var result = 0L
         var shift = 0
-        while (true) {
+        while (shift < 64) {
             val b = readByte()
+            require(shift < 63 || b <= 1)
             result = result or ((b.toLong() and 0x7F) shl shift)
-            if (b and 0x80 == 0) break
+            if (b and 0x80 == 0) return result
             shift += 7
         }
-        return result
+        throw IllegalArgumentException("Invalid varint")
     }
 
     /** Returns (fieldNumber, wireType) for the next tag. */
@@ -38,7 +40,9 @@ class ProtobufReader(private val bytes: ByteArray) {
     }
 
     fun readLengthDelimited(): ByteArray {
-        val length = readVarint().toInt()
+        val size = readVarint()
+        require(size in 0..(bytes.size - pos).toLong())
+        val length = size.toInt()
         val slice = bytes.copyOfRange(pos, pos + length)
         pos += length
         return slice

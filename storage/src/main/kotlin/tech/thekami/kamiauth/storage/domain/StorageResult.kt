@@ -12,4 +12,7 @@ sealed class StorageError(val message: String) {
     data object InvalidSecret : StorageError("Secret key is not valid Base32")
     data object InvalidAccountName : StorageError("Account name cannot be empty")
     data object AccountNotFound : StorageError("Account not found")
+    data object DuplicateAccount : StorageError("This account is already in your vault")
+    data object VaultUnavailable : StorageError("Some entries cannot be read. Your data has not been deleted.")
+    data object WriteFailed : StorageError("Couldn't update the local vault")
 }

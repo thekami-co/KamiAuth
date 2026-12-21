@@ -1,6 +1,6 @@
 package com.auth.thekami.migration
 
-import android.util.Base64
+import java.util.Base64
 import tech.thekami.kamiauth.otp.OtpAlgorithm
 import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.otp.OtpType
@@ -32,15 +32,23 @@ object GoogleAuthMigrationParser {
 
     fun canParse(uri: String): Boolean = uri.startsWith(MIGRATION_URI_PREFIX)
 
-    fun parse(uri: String): List<OtpAuthUri> {
-        if (!canParse(uri)) return emptyList()
+    fun parse(uri: String): List<OtpAuthUri> = parseRows(uri).filterNotNull()
+
+    fun parseRows(uri: String): List<OtpAuthUri?> = try {
+        parsePayload(uri)
+    } catch (_: IllegalArgumentException) {
+        emptyList()
+    }
+
+    private fun parsePayload(uri: String): List<OtpAuthUri?> {
+        if (!canParse(uri) || uri.length > 32_768 || !uri.startsWith("$MIGRATION_URI_PREFIX?")) return emptyList()
 
         val dataParam = Uri_getQueryParameter(uri, "data") ?: return emptyList()
         val payloadBytes = try {
-            Base64.decode(dataParam, Base64.URL_SAFE or Base64.NO_WRAP)
+            Base64.getUrlDecoder().decode(dataParam)
         } catch (e: IllegalArgumentException) {
             try {
-                Base64.decode(dataParam, Base64.DEFAULT)
+                Base64.getDecoder().decode(dataParam)
             } catch (e2: IllegalArgumentException) {
                 return emptyList()
             }
@@ -49,15 +57,15 @@ object GoogleAuthMigrationParser {
         return parseMigrationPayload(payloadBytes)
     }
 
-    private fun parseMigrationPayload(bytes: ByteArray): List<OtpAuthUri> {
+    private fun parseMigrationPayload(bytes: ByteArray): List<OtpAuthUri?> {
         val reader = ProtobufReader(bytes)
-        val entries = mutableListOf<OtpAuthUri>()
+        val entries = mutableListOf<OtpAuthUri?>()
 
         while (reader.hasNext()) {
             val (fieldNumber, wireType) = reader.readTag()
             if (fieldNumber == FIELD_OTP_PARAMETERS && wireType == 2) {
                 val entryBytes = reader.readLengthDelimited()
-                parseOtpParameters(entryBytes)?.let { entries.add(it) }
+                entries.add(try { parseOtpParameters(entryBytes) } catch (_: IllegalArgumentException) { null })
             } else {
                 reader.skipField(wireType)
             }
@@ -92,7 +100,8 @@ object GoogleAuthMigrationParser {
         }
 
         val secret = secretBytes ?: return null
-        if (name.isBlank()) return null
+        if (name.isBlank() || secret.isEmpty() || algorithmValue !in 0..3 || digitsValue !in 0..2 ||
+            typeValue !in 0..2 || counter < 0) return null
 
         return OtpAuthUri(
             type = if (typeValue == 1L) OtpType.HOTP else OtpType.TOTP,
@@ -140,6 +149,6 @@ object GoogleAuthMigrationParser {
             .map { it.split("=", limit = 2) }
             .firstOrNull { it.size == 2 && it[0] == key }
             ?.get(1)
-            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            ?.let { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }
     }
 }

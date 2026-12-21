@@ -52,9 +52,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.auth.thekami.fileio.FileExportImportViewModel
+import com.auth.thekami.fileio.ImportPreviewDialog
+import com.auth.thekami.fileio.TransferFeedback
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.OtpAlgorithm
 import tech.thekami.kamiauth.otp.OtpType
+import tech.thekami.kamiauth.otp.OtpAuthUri
 
 private const val TAB_SCAN = 0
 private const val TAB_MANUAL = 1
@@ -64,22 +70,26 @@ private const val TAB_MANUAL = 1
 fun AddAccountScreen(
     onAccountAdded: () -> Unit,
     onNavigateUp: () -> Unit,
-    viewModel: AddAccountViewModel = hiltViewModel()
+    manual: Boolean = false,
+    viewModel: AddAccountViewModel = hiltViewModel(),
+    transfer: FileExportImportViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var selectedTab by remember { mutableIntStateOf(TAB_SCAN) }
+    var selectedTab by remember { mutableIntStateOf(if (manual) TAB_MANUAL else TAB_SCAN) }
+    val transferState by transfer.state.collectAsStateWithLifecycle()
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var cameraActive by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> hasCameraPermission = granted }
+    ) { granted -> hasCameraPermission = granted; cameraActive = granted }
 
     LaunchedEffect(uiState.accountAdded) {
         if (uiState.accountAdded) onAccountAdded()
@@ -120,22 +130,40 @@ fun AddAccountScreen(
             }
 
             when (selectedTab) {
-                TAB_SCAN -> ScanTabContent(
+                TAB_SCAN -> Column {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        TransferFeedback(transferState)
+                        if (transferState.progress != null) OutlinedButton(transfer::reset) { Text("Reset transfer") }
+                    }
+                    ScanTabContent(
                     hasCameraPermission = hasCameraPermission,
-                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onQrCodeDetected = viewModel::onQrCodeScanned
-                )
-                else -> ManualEntryTabContent(onSubmit = viewModel::addManualAccount)
+                    cameraActive = cameraActive,
+                    onRequestCamera = {
+                        hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                        if (hasCameraPermission) cameraActive = true else permissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                    onQrCodeDetected = transfer::scan,
+                    enabled = transferState.preview == null,
+                    onImageError = { coroutineScopeForScanError(snackbarHostState) }
+                    )
+                }
+                else -> ManualEntryTabContent(onSubmit = viewModel::addManualAccount, busy = uiState.busy)
             }
         }
     }
+    ImportPreviewDialog(transferState, transfer::reset, transfer::confirm)
 }
+
+private suspend fun coroutineScopeForScanError(host: SnackbarHostState) { host.showSnackbar("No readable QR code in this image") }
 
 @Composable
 private fun ScanTabContent(
     hasCameraPermission: Boolean,
-    onRequestPermission: () -> Unit,
-    onQrCodeDetected: (String) -> Unit
+    cameraActive: Boolean,
+    onRequestCamera: () -> Unit,
+    onQrCodeDetected: (String) -> Unit,
+    enabled: Boolean,
+    onImageError: suspend () -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -148,14 +176,14 @@ private fun ScanTabContent(
                 val decoded = GalleryQrDecoder.decode(context, uri)
                 if (decoded != null) {
                     onQrCodeDetected(decoded)
-                }
+                } else onImageError()
             }
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (hasCameraPermission) {
-            QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
+        if (hasCameraPermission && cameraActive) {
+            if (enabled) QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
         } else {
             Column(
                 modifier = Modifier
@@ -165,12 +193,12 @@ private fun ScanTabContent(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "Camera access is needed to scan QR codes",
+                    text = if (hasCameraPermission) "Use your camera or choose a QR image" else "Allow camera access to scan a printed QR code, or choose an image.",
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = onRequestPermission) {
-                    Text("Grant Camera Permission")
+                Button(onClick = onRequestCamera) {
+                    Text(if (hasCameraPermission) "Start camera" else "Enable camera")
                 }
             }
         }
@@ -187,7 +215,9 @@ private fun ScanTabContent(
 }
 
 @Composable
-private fun ManualEntryTabContent(
+internal fun ManualEntryTabContent(
+    initial: OtpAuthUri? = null,
+    busy: Boolean = false,
     onSubmit: (
         issuer: String,
         accountName: String,
@@ -199,14 +229,15 @@ private fun ManualEntryTabContent(
         counter: Long
     ) -> Unit
 ) {
-    var issuer by remember { mutableStateOf("") }
-    var accountName by remember { mutableStateOf("") }
-    var secret by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(OtpType.TOTP) }
-    var algorithm by remember { mutableStateOf(OtpAlgorithm.SHA1) }
-    var digits by remember { mutableIntStateOf(6) }
-    var period by remember { mutableStateOf("30") }
-    var counter by remember { mutableStateOf("0") }
+    var issuer by remember { mutableStateOf(initial?.issuer.orEmpty()) }
+    var accountName by remember { mutableStateOf(initial?.accountName.orEmpty()) }
+    var secret by remember { mutableStateOf(initial?.secret.orEmpty()) }
+    var type by remember { mutableStateOf(initial?.type ?: OtpType.TOTP) }
+    var algorithm by remember { mutableStateOf(initial?.algorithm ?: OtpAlgorithm.SHA1) }
+    var digits by remember { mutableIntStateOf(initial?.digits ?: 6) }
+    var period by remember { mutableStateOf(initial?.period?.toString() ?: "30") }
+    var counter by remember { mutableStateOf(initial?.counter?.toString() ?: "0") }
+    val validParameter = if (type == OtpType.TOTP) period.toLongOrNull()?.let { it > 0 } == true else counter.toLongOrNull() != null
 
     Column(
         modifier = Modifier
@@ -216,22 +247,24 @@ private fun ManualEntryTabContent(
     ) {
         OutlinedTextField(
             value = issuer,
-            onValueChange = { issuer = it },
+            onValueChange = { issuer = it.take(512) },
             label = { Text("Issuer (optional)") },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = accountName,
-            onValueChange = { accountName = it },
+            onValueChange = { accountName = it.take(512) },
             label = { Text("Account name") },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = secret,
-            onValueChange = { secret = it },
+            onValueChange = { secret = it.take(512) },
             label = { Text("Secret key (Base32)") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -292,9 +325,9 @@ private fun ManualEntryTabContent(
                 )
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = accountName.isNotBlank() && secret.isNotBlank()
+            enabled = !busy && accountName.isNotBlank() && secret.isNotBlank() && validParameter
         ) {
-            Text("Add Account")
+            Text(if (busy) "Saving…" else if (initial == null) "Add Account" else "Save changes")
         }
     }
 }
@@ -332,7 +365,7 @@ private fun AlgorithmDropdown(selected: OtpAlgorithm, onSelect: (OtpAlgorithm) -
 @Composable
 private fun DigitsDropdown(selected: Int, onSelect: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val options = listOf(6, 7, 8)
+    val options = (6..10).toList()
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = selected.toString(),

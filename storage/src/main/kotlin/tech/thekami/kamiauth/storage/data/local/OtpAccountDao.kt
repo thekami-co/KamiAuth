@@ -9,8 +9,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface OtpAccountDao {
 
-    @Query("SELECT * FROM otp_accounts ORDER BY pinned DESC, displayOrder ASC, createdAt ASC")
+    @Query("SELECT * FROM otp_accounts ORDER BY pinned DESC, displayOrder ASC, createdAt ASC, id ASC")
     fun observeAll(): Flow<List<OtpAccountEntity>>
+
+    @Query("SELECT * FROM otp_accounts ORDER BY pinned DESC, displayOrder ASC, createdAt ASC, id ASC")
+    suspend fun all(): List<OtpAccountEntity>
+
+    @Query("UPDATE otp_accounts SET displayOrder = :position WHERE id = :id")
+    suspend fun setOrder(id: String, position: Int)
 
     @Query("SELECT COUNT(*) FROM otp_accounts")
     suspend fun count(): Int

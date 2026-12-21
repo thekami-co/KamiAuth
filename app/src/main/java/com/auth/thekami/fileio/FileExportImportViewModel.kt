@@ -1,108 +1,205 @@
 package com.auth.thekami.fileio
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.auth.thekami.migration.GoogleAuthMigrationParser
+import com.auth.thekami.migration.KamiQrTransfer
+import com.auth.thekami.settings.AppSettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import tech.thekami.kamiauth.otp.OtpAuthUriBuilder
+import kotlinx.coroutines.withContext
+import tech.thekami.kamiauth.storage.domain.ImportWrite
+import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 import tech.thekami.kamiauth.storage.domain.StorageResult
-import tech.thekami.kamiauth.storage.domain.usecase.AddOtpAccountFromUriUseCase
-import tech.thekami.kamiauth.storage.domain.usecase.ObserveOtpAccountsUseCase
+import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 
-data class FileExportImportUiState(
-    val isLoading: Boolean = false,
-    val exportContent: String? = null,
-    val exportMimeType: String = "text/plain",
+data class TransferState(
+    val busy: Boolean = false,
+    val preview: ImportReview? = null,
+    val passwordFormat: String? = null,
+    val progress: String? = null,
     val message: String? = null,
-    val isError: Boolean = false
+    val error: Boolean = false
 )
 
 @HiltViewModel
 class FileExportImportViewModel @Inject constructor(
-    private val observeOtpAccountsUseCase: ObserveOtpAccountsUseCase,
-    private val addOtpAccountFromUriUseCase: AddOtpAccountFromUriUseCase,
+    @ApplicationContext private val context: Context,
     private val codec: AccountFileCodec,
-    private val otpAuthUriBuilder: OtpAuthUriBuilder
+    private val storage: OtpAccountRepository,
+    private val settings: AppSettingsRepository
 ) : ViewModel() {
+    private val _state = MutableStateFlow(TransferState())
+    val state = _state.asStateFlow()
+    private val frames = KamiQrTransfer.Collector()
+    private sealed interface EncryptedInput {
+        data class Kami(val bytes: ByteArray) : EncryptedInput
+        data class TwoFas(val envelope: String) : EncryptedInput
+    }
+    private var encrypted: EncryptedInput? = null
 
-    private val _uiState = MutableStateFlow(FileExportImportUiState())
-    val uiState: StateFlow<FileExportImportUiState> = _uiState.asStateFlow()
-
-    fun prepareTextExport() {
-        viewModelScope.launch {
-            val accounts = observeOtpAccountsUseCase().first()
-            if (accounts.isEmpty()) {
-                _uiState.update { it.copy(message = "You have no accounts to export", isError = true) }
-                return@launch
-            }
-            val content = codec.toPlainText(accounts.map { it.otpAuthUri })
-            _uiState.update {
-                it.copy(exportContent = content, exportMimeType = "text/plain", message = null, isError = false)
-            }
-        }
+    fun reset() {
+        if (_state.value.busy) return
+        clearEncrypted()
+        frames.clear()
+        _state.value = TransferState()
     }
 
-    fun prepareJsonExport() {
-        viewModelScope.launch {
-            val accounts = observeOtpAccountsUseCase().first()
-            if (accounts.isEmpty()) {
-                _uiState.update { it.copy(message = "You have no accounts to export", isError = true) }
-                return@launch
-            }
-            val content = codec.toJson(accounts.map { it.otpAuthUri })
-            _uiState.update {
-                it.copy(exportContent = content, exportMimeType = "application/json", message = null, isError = false)
-            }
-        }
-    }
-
-    fun clearExportContent() {
-        _uiState.update { it.copy(exportContent = null) }
-    }
-
-    fun importFromFileContent(content: String, isJson: Boolean) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, message = null, isError = false) }
-
-            val rawUris: List<String> = if (isJson) {
-                codec.fromJson(content).map { uri ->
-                    // Re-serialize through the builder so downstream parsing stays uniform.
-                    otpAuthUriBuilder.build(uri)
+    fun scan(raw: String) {
+        if (_state.value.preview != null || _state.value.passwordFormat != null) return
+        runTransfer("Couldn't read that QR code") {
+            val decoded = withContext(Dispatchers.Default) {
+                when {
+                    raw.startsWith(KamiQrTransfer.Prefix) -> {
+                        val progress = frames.accept(raw)
+                        val complete = progress.message
+                        if (complete == null) {
+                            _state.update { it.copy(progress = "Received ${progress.received} of ${progress.total} frames") }
+                            null
+                        } else codec.decode(complete.text).also {
+                            if (it.entries.size != complete.accounts || it.skipped != 0) throw ImportFailure("QR account count doesn't match")
+                        }
+                    }
+                    GoogleAuthMigrationParser.canParse(raw) -> {
+                        val entries = GoogleAuthMigrationParser.parseRows(raw)
+                        if (entries.isEmpty()) throw ImportFailure("No supported accounts in this Google transfer QR")
+                        DecodedAccounts("Google Authenticator QR (one batch)", entries.mapIndexed { index, entry ->
+                            val source = "Entry ${index + 1}"
+                            if (entry == null) ImportRow(source, null, null, "Invalid or unsupported Google OTP fields")
+                            else codec.prepared(source, entry)
+                        })
+                    }
+                    raw.startsWith("otpauth://", ignoreCase = true) -> codec.decode(raw)
+                    else -> throw ImportFailure("This is not a supported account QR code")
                 }
-            } else {
-                codec.fromPlainText(content)
             }
+            if (decoded != null) prepare(decoded)
+        }
+    }
 
-            if (rawUris.isEmpty()) {
-                _uiState.update {
-                    it.copy(isLoading = false, message = "No valid accounts found in this file", isError = true)
+    fun open(uri: Uri) = runTransfer("Couldn't read the selected file") {
+        clearEncrypted()
+        val bytes = withContext(Dispatchers.IO) { readBounded(uri) }
+        if (KamiBackup.recognizes(bytes)) {
+            if (bytes.size >= 5 && bytes[4] != 1.toByte()) throw ImportFailure("Unsupported .kami backup version")
+            encrypted = EncryptedInput.Kami(bytes)
+            _state.update { it.copy(passwordFormat = ".kami") }
+        } else {
+            try { prepare(withContext(Dispatchers.Default) { codec.decode(bytes.decodeToString(throwOnInvalidSequence = true)) }) }
+            catch (e: BackupPasswordRequired) {
+                encrypted = EncryptedInput.TwoFas(e.envelope)
+                _state.update { it.copy(passwordFormat = "2FAS") }
+            }
+            finally { bytes.fill(0) }
+        }
+    }
+
+    fun decrypt(password: String) = runTransfer("Wrong backup password or damaged backup") {
+        val input = encrypted ?: return@runTransfer
+        val decoded = withContext(Dispatchers.Default) {
+            val chars = password.toCharArray()
+            try {
+                when (input) {
+                    is EncryptedInput.Kami -> {
+                        val plain = KamiBackup.decrypt(input.bytes, chars)
+                        try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted .kami backup") }
+                        finally { plain.fill(0) }
+                    }
+                    is EncryptedInput.TwoFas -> codec.decodeEncryptedTwoFas(input.envelope, chars)
                 }
-                return@launch
-            }
+            } finally { chars.fill('\u0000') }
+        }
+        prepare(decoded)
+        clearEncrypted()
+    }
 
-            var successCount = 0
-            for (rawUri in rawUris) {
-                val result = addOtpAccountFromUriUseCase(rawUri)
-                if (result is StorageResult.Success) successCount++
-            }
+    private suspend fun prepare(decoded: DecodedAccounts) {
+        val vault = storage.observeVault().first()
+        val preview = withContext(Dispatchers.Default) {
+            val review = ImportReview.prepare(decoded, vault.accounts.map { it.otpAuthUri })
+            if (vault.unreadableCount > 0) review.failed("The vault contains unreadable accounts. No entries were saved.") else review
+        }
+        _state.update { it.copy(preview = preview, passwordFormat = null, progress = null) }
+    }
 
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    message = "Imported $successCount of ${rawUris.size} account(s)",
-                    isError = successCount == 0
-                )
+    fun confirm() = runTransfer("Couldn't save the imported accounts") {
+        val preview = _state.value.preview ?: return@runTransfer
+        if (preview.completed) return@runTransfer
+        val pending = preview.pendingAccounts
+        if (pending.isEmpty()) return@runTransfer
+        when (val result = storage.importAccounts(pending)) {
+            is StorageResult.Failure -> _state.update {
+                it.copy(preview = preview.failed(result.error.message), error = true, message = "No accounts were saved")
+            }
+            is StorageResult.Success -> _state.update {
+                val finished = preview.finish(result.value.map { outcome -> outcome == ImportWrite.IMPORTED })
+                it.copy(preview = finished, message = "Imported ${result.value.count { outcome -> outcome == ImportWrite.IMPORTED }} account(s)")
             }
         }
     }
 
-    fun dismissMessage() {
-        _uiState.update { it.copy(message = null) }
+    fun export(uri: Uri, password: String?) = runTransfer("Couldn't write to the selected document") {
+        val vault = storage.observeVault().first()
+        if (vault.unreadableCount != 0) throw ImportFailure("Backup stopped: some accounts are unreadable")
+        if (vault.accounts.isEmpty()) throw ImportFailure("There are no accounts to back up")
+        if (vault.accounts.size > MaxImportEntries) throw ImportFailure("Too many accounts for this backup format")
+        val data = withContext(Dispatchers.Default) {
+            val plain = codec.toJson(vault.accounts.map { it.otpAuthUri }).toByteArray(Charsets.UTF_8)
+            if (password == null) plain else {
+                val chars = password.toCharArray()
+                try { KamiBackup.encrypt(plain, chars) }
+                finally { chars.fill('\u0000'); plain.fill(0) }
+            }
+        }
+        try {
+            if (data.size > KamiBackup.MaxBytes) throw ImportFailure("Backup exceeds the file size limit")
+            withContext(Dispatchers.IO) {
+                val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("No document stream")
+                stream.use { it.write(data) }
+            }
+        } finally { data.fill(0) }
+        val reminderSaved = if (password != null) try {
+            settings.recordBackup(); true
+        } catch (e: CancellationException) { throw e } catch (_: java.io.IOException) { false } else true
+        _state.update { it.copy(message = if (reminderSaved) "File saved" else "File saved; reminder could not be updated") }
     }
+
+    private fun runTransfer(fallback: String, block: suspend () -> Unit) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = false, message = null) }
+        viewModelScope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (e: ImportFailure) { _state.update { it.copy(error = true, message = e.message) } }
+            catch (_: Exception) { _state.update { it.copy(error = true, message = fallback) } }
+            finally { _state.update { it.copy(busy = false) } }
+        }
+    }
+
+    private fun readBounded(uri: Uri): ByteArray = checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        try {
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                if (out.size() + n > KamiBackup.MaxBytes) throw ImportFailure("The selected file exceeds 4 MiB")
+                out.write(buffer, 0, n)
+            }
+            out.toByteArray()
+        } finally { buffer.fill(0) }
+    }
+
+    private fun clearEncrypted() { (encrypted as? EncryptedInput.Kami)?.bytes?.fill(0); encrypted = null }
+    override fun onCleared() { clearEncrypted(); frames.clear() }
 }

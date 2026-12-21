@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 
 private data class AboutLink(val label: String, val url: String)
 
@@ -36,7 +35,6 @@ private val ABOUT_LINKS = listOf(
     AboutLink("Discord", "https://www.thekami.tech/discord/")
 )
 
-private const val THEKAMI_LOGO_URL = "https://www.thekami.tech/logo.png"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +65,7 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "A production-grade authenticator by TheKami",
+                text = "An on-device authenticator by TheKami",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -82,7 +80,11 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url)))
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url)))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(context, "No browser available", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                         .padding(vertical = 12.dp)
                 )
@@ -100,12 +102,7 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.padding(start = 8.dp))
-                AsyncImage(
-                    model = THEKAMI_LOGO_URL,
-                    contentDescription = "TheKami logo",
-                    modifier = Modifier.height(20.dp)
-                )
+                Text(" TheKami")
             }
             Spacer(modifier = Modifier.height(24.dp))
         }

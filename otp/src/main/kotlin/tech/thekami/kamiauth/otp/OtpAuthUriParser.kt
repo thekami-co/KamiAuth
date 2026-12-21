@@ -10,7 +10,14 @@ import javax.inject.Inject
  */
 class OtpAuthUriParser @Inject constructor() {
 
-    fun parse(uri: String): OtpResult<OtpAuthUri> {
+    fun parse(uri: String, legacy: Boolean = false): OtpResult<OtpAuthUri> = try {
+        parseUri(uri, legacy)
+    } catch (_: IllegalArgumentException) {
+        OtpResult.Failure(OtpError.InvalidUri)
+    }
+
+    private fun parseUri(uri: String, legacy: Boolean): OtpResult<OtpAuthUri> {
+        if (uri.length > 16_384) return OtpResult.Failure(OtpError.InvalidUri)
         val parsed = try {
             URI(uri)
         } catch (e: Exception) {
@@ -20,11 +27,14 @@ class OtpAuthUriParser @Inject constructor() {
         if (!parsed.scheme.equals("otpauth", ignoreCase = true)) {
             return OtpResult.Failure(OtpError.InvalidUri)
         }
+        if (!legacy && (parsed.fragment != null || parsed.userInfo != null || parsed.port != -1)) {
+            return OtpResult.Failure(OtpError.InvalidUri)
+        }
 
         val type = OtpType.fromString(parsed.host) ?: return OtpResult.Failure(OtpError.InvalidUri)
 
-        val rawLabel = parsed.path?.removePrefix("/")?.let {
-            URLDecoder.decode(it, "UTF-8")
+        val rawLabel = parsed.rawPath?.removePrefix("/")?.let {
+            decode(it)
         } ?: return OtpResult.Failure(OtpError.InvalidUri)
 
         val separatorIndex = rawLabel.indexOf(':')
@@ -36,15 +46,24 @@ class OtpAuthUriParser @Inject constructor() {
         }
         if (accountName.isEmpty()) return OtpResult.Failure(OtpError.InvalidUri)
 
-        val params = parseQuery(parsed.query)
+        val params = parseQuery(parsed.rawQuery, legacy)
+        if (!legacy && "encoder" in params) return OtpResult.Failure(OtpError.InvalidUri)
 
         val secret = params["secret"] ?: return OtpResult.Failure(OtpError.MissingSecret)
         val normalizedSecret = secret.trim().uppercase().replace(" ", "")
-        if (!Base32.isValid(normalizedSecret)) return OtpResult.Failure(OtpError.InvalidSecret)
+        if (!(if (legacy) Base32.isValid(normalizedSecret) else Base32.isValidSecret(normalizedSecret))) {
+            return OtpResult.Failure(OtpError.InvalidSecret)
+        }
 
+        if (!legacy && (params["digits"]?.toIntOrNull() == null && "digits" in params)) {
+            return OtpResult.Failure(OtpError.InvalidDigits)
+        }
         val digits = params["digits"]?.toIntOrNull() ?: 6
         if (digits !in 6..10) return OtpResult.Failure(OtpError.InvalidDigits)
 
+        if (!legacy && (params["period"]?.toLongOrNull() == null && "period" in params)) {
+            return OtpResult.Failure(OtpError.InvalidPeriod)
+        }
         val period = params["period"]?.toLongOrNull() ?: 30L
         if (period <= 0) return OtpResult.Failure(OtpError.InvalidPeriod)
 
@@ -52,6 +71,11 @@ class OtpAuthUriParser @Inject constructor() {
             params["counter"]?.toLongOrNull() ?: return OtpResult.Failure(OtpError.MissingCounter)
         } else {
             0L
+        }
+        if (!legacy && counter < 0L) return OtpResult.Failure(OtpError.InvalidUri)
+        val algorithm = params["algorithm"]?.trim()?.uppercase()
+        if (!legacy && algorithm != null && OtpAlgorithm.entries.none { it.name == algorithm }) {
+            return OtpResult.Failure(OtpError.InvalidUri)
         }
 
         return OtpResult.Success(
@@ -68,17 +92,20 @@ class OtpAuthUriParser @Inject constructor() {
         )
     }
 
-    private fun parseQuery(query: String?): Map<String, String> {
+    private fun parseQuery(query: String?, legacy: Boolean): Map<String, String> {
         if (query.isNullOrBlank()) return emptyMap()
-        return query.split("&")
+        val fields = query.split("&")
             .filter { it.isNotBlank() }
             .mapNotNull { pair ->
                 val idx = pair.indexOf('=')
                 if (idx < 0) return@mapNotNull null
-                val key = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-                val value = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+                val key = decode(pair.substring(0, idx))
+                val value = decode(pair.substring(idx + 1))
                 key to value
             }
-            .toMap()
+        if (!legacy) require(fields.map { it.first }.distinct().size == fields.size)
+        return fields.toMap()
     }
+
+    private fun decode(value: String): String = URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
 }

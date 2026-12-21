@@ -1,63 +1,60 @@
 package com.auth.thekami.ui.settings
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.auth.thekami.settings.AppSettings
+import com.auth.thekami.lock.PasswordVerifier
 import com.auth.thekami.settings.AppSettingsRepository
+import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AutoLockDuration
-import com.auth.thekami.settings.LocalModeRepository
+import com.auth.thekami.settings.LockMethod
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import tech.thekami.kamiauth.auth.domain.AuthResult
-import tech.thekami.kamiauth.auth.domain.usecase.SignOutUseCase
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(
-    @ApplicationContext private val appContext: Context,
-    private val settingsRepository: AppSettingsRepository,
-    private val signOutUseCase: SignOutUseCase,
-    private val localModeRepository: LocalModeRepository
-) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val repository: AppSettingsRepository) : ViewModel() {
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy = _busy.asStateFlow()
 
-    val settings: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AppSettings()
-    )
+    fun screenshots(allow: Boolean) = save { repository.setAllowScreenshots(allow) }
+    fun duration(value: AutoLockDuration) = save { repository.setAutoLockDuration(value) }
+    fun theme(value: AppTheme) = save { repository.setTheme(value) }
+    fun finishOnboarding(name: String) = save { repository.completeOnboarding(name) }
 
-    private val _isSignedOut = MutableStateFlow(false)
-    val isSignedOut: StateFlow<Boolean> = _isSignedOut.asStateFlow()
-
-    fun setAllowScreenshots(allowed: Boolean) {
-        viewModelScope.launch { settingsRepository.setAllowScreenshots(allowed) }
-    }
-
-    fun setBiometricLockEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setBiometricLockEnabled(enabled) }
-    }
-
-    fun setAutoLockDuration(duration: AutoLockDuration) {
-        viewModelScope.launch { settingsRepository.setAutoLockDuration(duration) }
-    }
-
-    fun signOut() {
-        viewModelScope.launch {
-            when (signOutUseCase(appContext)) {
-                is AuthResult.Success -> {
-                    localModeRepository.setEnabled(false)
-                    _isSignedOut.update { true }
-                }
-                is AuthResult.Failure -> Unit
+    fun lock(currentVerifier: String?, currentPassword: String?, method: LockMethod, newPassword: String? = null) = save {
+        val verifier = withContext(Dispatchers.Default) {
+            if (currentVerifier != null) {
+                val supplied = currentPassword.orEmpty().toCharArray()
+                try {
+                    if (!PasswordVerifier.matches(supplied, currentVerifier)) throw InvalidPassword()
+                } finally { supplied.fill('\u0000') }
             }
+            if (method != LockMethod.PASSWORD) null else {
+                val chars = newPassword.orEmpty().toCharArray()
+                try { PasswordVerifier.create(chars) } finally { chars.fill('\u0000') }
+            }
+        }
+        repository.setLock(method, verifier)
+    }
+
+    private class InvalidPassword : RuntimeException()
+    private fun save(block: suspend () -> Unit) {
+        if (_busy.value) return
+        _busy.value = true
+        _error.value = null
+        viewModelScope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (_: InvalidPassword) { _error.value = "Incorrect current app password" }
+            catch (_: Exception) { _error.value = "Couldn't save settings" }
+            finally { _busy.value = false }
         }
     }
 }

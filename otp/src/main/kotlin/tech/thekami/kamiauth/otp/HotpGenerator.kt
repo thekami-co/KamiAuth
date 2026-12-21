@@ -4,7 +4,6 @@ import java.nio.ByteBuffer
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
-import kotlin.math.pow
 
 /**
  * RFC 4226 HOTP: HOTP(K,C) = Truncate(HMAC(K,C)) mod 10^Digits.
@@ -33,7 +32,8 @@ class HotpGenerator @Inject constructor() {
                 ((hash[offset + 2].toInt() and 0xFF) shl 8) or
                 (hash[offset + 3].toInt() and 0xFF)
 
-            val modulus = 10.0.pow(digits).toInt()
+            var modulus = 1L
+            repeat(digits) { modulus *= 10 }
             val code = (binary % modulus).toString().padStart(digits, '0')
             OtpResult.Success(code)
         } catch (e: Exception) {

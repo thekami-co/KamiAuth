@@ -15,7 +15,7 @@ class OtpAuthUriBuilder @Inject constructor() {
         val encodedLabel = encode(label)
 
         val params = buildString {
-            append("secret=${entry.secret}")
+            append("secret=${encode(entry.secret)}")
             entry.issuer?.let { append("&issuer=${encode(it)}") }
             append("&algorithm=${entry.algorithm.name}")
             append("&digits=${entry.digits}")

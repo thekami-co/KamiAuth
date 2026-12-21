@@ -8,7 +8,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
-    alias(libs.plugins.google.services)
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -80,8 +79,6 @@ android {
 dependencies {
     implementation(project(":core:crypto"))
     implementation(project(":otp"))
-    implementation(project(":auth"))
-    implementation(project(":backup"))
     implementation(project(":storage"))
 
     implementation(libs.androidx.core.ktx)
@@ -105,9 +102,6 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
 
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.firestore)
-
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
@@ -117,12 +111,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
-    implementation(libs.coil.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
-    implementation(libs.protobuf.javalite)
-    implementation(libs.androidx.concurrent.futures)
-    implementation(libs.guava)
 
     androidTestImplementation(libs.androidx.espresso.core)
 }

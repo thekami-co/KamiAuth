@@ -1,0 +1,49 @@
+# KamiAuth physical-device checklist
+
+Run this after **Offline app checks** passes. On the GitHub Actions run, download
+`kamiauth-offline-debug`, extract the APK and install it. The CI debug signing
+key may differ from the key on your personal build. If Android refuses the
+upgrade, **do not uninstall the personal build or clear its storage**. Use a
+different test device/profile for the fresh-install checks, or arrange an APK
+signed with the original key for the in-place test. Use synthetic entries first;
+never attach real export files, seeds, passwords, or screenshots of codes to a
+GitHub issue.
+
+| # | What to do | Expected result |
+|---|---|---|
+| 1 | Install the debug APK in a clean profile and launch it. | Welcome appears without a login prompt, network request prerequisite, or camera permission prompt. |
+| 2 | Continue through Welcome and skip import, preferred name, app lock, and backup; tap **Go to home**. | Home shows an empty vault. Relaunch does not repeat onboarding. |
+| 3 | Tap **+ → Enter manually**; add issuer `Test`, name `fixture`, seed `GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ`, SHA1, six digits, 30 seconds. Try a bad seed or zero period first. | Invalid input is rejected. The valid entry appears exactly once with the expected issuer and name. |
+| 4 | Set automatic device time. Configure the same synthetic entry in a known-good authenticator and compare across two boundaries. Tap the code. Add the same seed as HOTP, counter zero, and advance once. | TOTP values match; the countdown resets with the code, and copying shows feedback. HOTP starts at `755224`, then `287082`; it does not count down. |
+| 5 | From another app, export a plaintext Aegis JSON or a 2FAS v4 backup with synthetic entries. In **Settings → Backup and transfer → Import or restore from file**, select it. Review, then confirm. | The format and account labels appear before writes. An encrypted 2FAS v4 file asks for its password. Results identify each imported, duplicate, or rejected row. Compare supported OTP fields to the source. |
+| 6 | Select a UTF-8 `.txt` file with `otpauth://totp/Example:TextTest?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example` on line 1, a blank line, and a second distinct valid URI on line 3. Cancel once, then reselect and confirm. | Preview references lines 1 and 3. Cancel changes nothing. On confirmation both new accounts are listed in the results. |
+| 7 | Try unrelated JSON and a malformed JSON file. Then add a bad-secret line to the valid TXT file and import it. | Unsupported or malformed files show specific errors, with no writes. The mixed TXT preview identifies the bad line; the result does not count it as imported. |
+| 8 | Repeat an exact account in a TXT file and include an account that already exists in the vault. Import it twice. | Preview distinguishes an existing account from another copy in the same file. A second import adds no copies. |
+| 9 | Open **+ → Scan QR**, tap **Start camera**, and try a standard QR and a Google transfer QR. Open an account’s QR and scan it in another authenticator. With a second KamiAuth installation, scan a bulk transfer large enough for multiple frames. | Scanning needs your action; previews precede saves. The individual QR provisions the same account. Bulk transfer shows frame progress and only offers import after complete reassembly. |
+| 10 | Create a `.kami` backup using the Android document picker. In a clean test vault, open it, try a wrong password, then the correct one and confirm. Also try document picking with **Immediately** lock enabled. | The wrong password adds nothing. The correct one leads to review and matching OTPs after confirmation. Returning from the picker must not bypass app lock; report any interrupted or lost picker result. |
+| 11 | In **Settings**, test an offered biometric option, device credential, and a custom app password. Set **Immediately**, send the app to the background, then return. | Only supported methods appear. Incorrect or cancelled authentication keeps the vault locked. Successful authentication unlocks it. The custom password cannot be reset from the lock screen. |
+| 12 | Turn on screenshot protection. Attempt a screenshot on Home and inspect the recent-app preview; turn it off and repeat. | Android blocks or blanks supported captures when protection is enabled; turning it off allows ordinary capture where the OS permits it. |
+| 13 | In system Quick Settings edit mode, add **Add New Account** and **Scan QR**. Tap each with KamiAuth backgrounded, then repeat with its app lock active. | The correct screen opens after any required unlock. Scan does not start the camera until you tap its control. |
+| 14 | Search by issuer, username/email and OTP type. Open **Details**, edit the name, reorder an entry, then try deletion: cancel once and confirm once. | Matching and sorting work; edits and manual order persist. Cancel saves the entry; confirm removes only the chosen one. |
+| 15 | Enable airplane mode and turn Wi-Fi off. Relaunch and repeat local creation, OTP, local document import, and local `.kami` export. | Core functions work with no connectivity. A remote document provider may be unavailable; choose local storage. |
+| 16 | Force stop and reopen the app, then reboot the phone and reopen. For a separately prepared, same-signature test installation, also upgrade in place over the prior build. | Existing accounts still generate the same codes at the same time/counter, and lock settings persist. The in-place upgrade retains readable existing accounts. Unreadable rows are reported, not erased. |
+
+## Evidence boundaries
+
+- **Local automated:** OTP vectors, import/validation fixtures, per-row review
+  and result mapping, password checks, encrypted backup, animated QR integrity.
+  These are JVM tests with synthetic data, not device tests.
+- **GitHub Actions:** check the run itself for app compile, unit-test and APK
+  artifact results. The separate `CI` workflow runs Keystore instrumentation on
+  an API 29 emulator. A successful build is not a physical-device result.
+- **Physical-device:** all steps above, including camera, actual third-party
+  export files, Android Keystore, lock lifecycle, upgrade and airplane mode.
+
+Import references: [OTP URI format](https://github.com/google/google-authenticator/wiki/Key-Uri-Format),
+[Aegis vault](https://github.com/beemdevelopment/Aegis/blob/master/docs/vault.md),
+[2FAS v4 envelope reference](https://github.com/beemdevelopment/Aegis/blob/master/app/src/main/java/com/beemdevelopment/aegis/importers/TwoFASImporter.java),
+and [Ente's newline-delimited OTP URI format](https://ente.com/help/auth/migration/import).
+KamiAuth JSON is the application's own `accounts` schema; arbitrary JSON/TXT,
+encrypted Aegis, older/newer 2FAS schemas and native Microsoft cloud backups
+are not supported. The tests do not certify compatibility with every version of
+another app.

@@ -10,6 +10,7 @@ class TotpGenerator @Inject constructor(
     private val hotpGenerator: HotpGenerator,
     private val timeProvider: TimeProvider
 ) {
+    fun currentTimeSeconds(): Long = timeProvider.currentTimeSeconds()
 
     fun generate(
         secret: ByteArray,
@@ -26,7 +27,7 @@ class TotpGenerator @Inject constructor(
     /** Seconds until the current code expires — drives the UI countdown ring. */
     fun secondsRemaining(period: Long, timestampSeconds: Long = timeProvider.currentTimeSeconds()): Int {
         if (period <= 0) return 0
-        val elapsed = (timestampSeconds % period).toInt()
-        return (period - elapsed).toInt()
+        val elapsed = Math.floorMod(timestampSeconds, period)
+        return (period - elapsed).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 }

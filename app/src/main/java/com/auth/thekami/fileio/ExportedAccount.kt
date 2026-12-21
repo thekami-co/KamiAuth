@@ -2,11 +2,7 @@ package com.auth.thekami.fileio
 
 import kotlinx.serialization.Serializable
 
-/**
- * JSON export shape, deliberately similar to Ente Auth's export format so
- * files exported here (and vice versa) are recognizable and portable
- * between authenticator apps that support plain otpauth-style JSON.
- */
+/** Versioned KamiAuth transfer schema, also used inside encrypted backups. */
 @Serializable
 data class ExportedAccount(
     val issuer: String? = null,

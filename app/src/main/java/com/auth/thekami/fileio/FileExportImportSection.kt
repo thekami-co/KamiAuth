@@ -1,160 +1,134 @@
 package com.auth.thekami.fileio
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import kotlinx.coroutines.launch
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.auth.thekami.ui.export.ExportDialog
+import com.auth.thekami.ui.export.ExportViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BackupScreen(onBack: () -> Unit, viewModel: FileExportImportViewModel = hiltViewModel(),
+                 qrViewModel: ExportViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val qr by qrViewModel.uiState.collectAsStateWithLifecycle()
+    var createPassword by remember { mutableStateOf(false) }
+    var plaintextWarning by remember { mutableStateOf(false) }
+    var pendingPassword by remember { mutableStateOf<String?>(null) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::open) }
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val password = pendingPassword
+        pendingPassword = null
+        if (uri != null && password != null) viewModel.export(uri, password)
+    }
+    val plain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.export(uri, null)
+    }
+
+    Scaffold(topBar = { TopAppBar(title = { Text("Backup and transfer") }, navigationIcon = { TextButton(onBack) { Text("Back") } }) }) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Encrypted backup", style = MaterialTheme.typography.titleLarge)
+            Text("Save a password-protected .kami file to a document provider you choose. KamiAuth never uploads it. Keep the password separately: there’s no password reset.")
+            Button({ createPassword = true }, enabled = !state.busy) { Text("Create encrypted backup") }
+            OutlinedButton({ open.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("Import or restore from file") }
+            Text("Supported: .kami, KamiAuth JSON, OTP URI text, plaintext Aegis, and 2FAS v4.")
+            HorizontalDivider()
+            Text("Device-to-device", style = MaterialTheme.typography.titleLarge)
+            Text("Scan the animated QR sequence using a compatible KamiAuth installation. Only display it in private.")
+            OutlinedButton(qrViewModel::generateExportQr, enabled = !qr.isLoading && !state.busy) { Text("Show animated transfer QR") }
+            qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            TextButton({ plaintextWarning = true }, enabled = !state.busy) { Text("Advanced: plaintext JSON export") }
+            TransferFeedback(state)
+        }
+    }
+    if (createPassword) PasswordDialog("Protect your backup", true, { createPassword = false }) {
+        createPassword = false
+        pendingPassword = it
+        create.launch("KamiAuth.kami")
+    }
+    if (plaintextWarning) AlertDialog(onDismissRequest = { plaintextWarning = false },
+        title = { Text("Export without encryption?") },
+        text = { Text("This file exposes every OTP seed. Do not store it in cloud storage. Use an encrypted .kami backup for normal recovery.") },
+        confirmButton = { TextButton({ plaintextWarning = false; plain.launch("KamiAuth.json") }) { Text("Export plaintext") } },
+        dismissButton = { TextButton({ plaintextWarning = false }) { Text("Cancel") } })
+    state.passwordFormat?.let { format -> PasswordDialog("$format backup password", false, viewModel::reset,
+        state.busy, state.message, viewModel::decrypt) }
+    ImportPreviewDialog(state, viewModel::reset, viewModel::confirm)
+    qr.qrBatches?.let { ExportDialog(it, qr.currentBatchIndex, qrViewModel::nextBatch, qrViewModel::previousBatch, qrViewModel::dismiss) }
+}
 
 @Composable
-fun FileExportImportSection(
-    viewModel: FileExportImportViewModel = hiltViewModel()
-) {
-    val uiState by viewModel.uiState.collectAsState()
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+internal fun TransferFeedback(state: TransferState) {
+    if (state.busy) LinearProgressIndicator()
+    state.progress?.let { Text(it) }
+    state.message?.let { Text(it, color = if (state.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+}
 
-    val textSaveLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri: Uri? ->
-        writeExportToUri(context, uri, uiState.exportContent)
-        viewModel.clearExportContent()
-    }
-
-    val jsonSaveLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        writeExportToUri(context, uri, uiState.exportContent)
-        viewModel.clearExportContent()
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val content = readUriContent(context, uri)
-                if (content != null) {
-                    val isJson = content.trim().startsWith("{")
-                    viewModel.importFromFileContent(content, isJson)
+@Composable
+internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confirm: () -> Unit) {
+    val preview = state.preview ?: return
+    AlertDialog(onDismissRequest = { if (!state.busy) cancel() },
+        title = { Text(if (preview.completed) "Import results" else "Review ${preview.format}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(preview.rows.groupingBy { it.status }.eachCount().entries.joinToString(" · ") { "${it.value} ${it.key.label.lowercase()}" })
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 360.dp)) {
+                    items(preview.rows, key = { it.row.source }) { item ->
+                        ListItem(headlineContent = { Text(item.row.label ?: item.row.source) },
+                            supportingContent = {
+                                Text(listOfNotNull(item.row.source.takeIf { item.row.label != null },
+                                    item.status.label, item.detail).joinToString(" · "))
+                            })
+                    }
                 }
+                TransferFeedback(state)
             }
-        }
-    }
-
-    LaunchedEffect(uiState.exportContent, uiState.exportMimeType) {
-        val content = uiState.exportContent ?: return@LaunchedEffect
-        val suggestedName = if (uiState.exportMimeType == "application/json") {
-            "kamiauth_export.json"
-        } else {
-            "kamiauth_export.txt"
-        }
-        if (uiState.exportMimeType == "application/json") {
-            jsonSaveLauncher.launch(suggestedName)
-        } else {
-            textSaveLauncher.launch(suggestedName)
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Export or import your accounts as a plain text or JSON file, " +
-                "compatible with Ente Auth and similar apps.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = viewModel::prepareTextExport,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Export .txt")
+        },
+        confirmButton = {
+            if (!preview.completed && preview.rows.any { it.status == ImportStatus.READY }) {
+                TextButton(confirm, enabled = !state.busy) { Text("Import accounts") }
             }
-            Spacer(modifier = Modifier.padding(start = 8.dp))
-            OutlinedButton(
-                onClick = viewModel::prepareJsonExport,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Export .json")
-            }
-        }
-
-        Spacer(modifier = Modifier.padding(top = 8.dp))
-
-        OutlinedButton(
-            onClick = { importLauncher.launch("*/*") },
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Import from File (.txt / .json)")
-        }
-
-        uiState.message?.let { message ->
-            Spacer(modifier = Modifier.padding(top = 8.dp))
-            Text(
-                text = message,
-                color = if (uiState.isError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-    }
+        },
+        dismissButton = { TextButton(cancel, enabled = !state.busy) { Text("Close") } })
 }
 
-private fun writeExportToUri(context: android.content.Context, uri: Uri?, content: String?) {
-    if (uri == null || content == null) return
-    try {
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
-            OutputStreamWriter(stream).use { writer ->
-                writer.write(content)
+@Composable
+internal fun PasswordDialog(title: String, confirmPassword: Boolean, cancel: () -> Unit,
+                            busy: Boolean = false, error: String? = null, submit: (String) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { if (!busy) cancel() }, title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (confirmPassword) Text("Use at least 8 characters. There is no password reset.")
+                OutlinedTextField(password, { if (it.length <= 256) password = it }, label = { Text("Password") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                if (confirmPassword) OutlinedTextField(repeat, { if (it.length <= 256) repeat = it },
+                    label = { Text("Confirm password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                if (busy) LinearProgressIndicator()
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
             }
-        }
-    } catch (e: Exception) {
-        // Best-effort — a failed save leaves the user's accounts untouched either way.
-    }
-}
-
-private fun readUriContent(context: android.content.Context, uri: Uri): String? {
-    return try {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BufferedReader(InputStreamReader(stream)).use { reader ->
-                reader.readText()
+        },
+        confirmButton = {
+            TextButton({ val value = password; password = ""; repeat = ""; submit(value) },
+                enabled = !busy && if (confirmPassword) password.isNotBlank() && password.length >= 8 && password == repeat else password.isNotEmpty()) {
+                Text("Continue")
             }
-        }
-    } catch (e: Exception) {
-        null
-    }
+        }, dismissButton = { TextButton(cancel, enabled = !busy) { Text("Cancel") } })
 }

@@ -17,13 +17,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -40,7 +45,10 @@ fun QrScannerView(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val onDetected by rememberUpdatedState(onQrCodeDetected)
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val previewView = remember(context) { PreviewView(context) }
+    var error by remember { mutableStateOf(false) }
 
     val scanner = remember {
         val options = BarcodeScannerOptions.Builder()
@@ -49,16 +57,16 @@ fun QrScannerView(
         BarcodeScanning.getClient(options)
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val previewView = PreviewView(ctx)
-                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                var hasDetected = false
+    DisposableEffect(previewView, lifecycleOwner) {
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+                var disposed = false
+                var lastValue: String? = null
+                var lastTime = 0L
+                var unbind: (() -> Unit)? = null
 
                 cameraProviderFuture.addListener({
-                    val cameraProvider = cameraProviderFuture.get()
+                    if (disposed) return@addListener
+                    val cameraProvider = try { cameraProviderFuture.get() } catch (_: Exception) { error = true; return@addListener }
 
                     val preview = Preview.Builder().build().also {
                         it.surfaceProvider = previewView.surfaceProvider
@@ -71,7 +79,7 @@ fun QrScannerView(
 
                     imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         val mediaImage = imageProxy.image
-                        if (mediaImage != null && !hasDetected) {
+                        if (mediaImage != null) {
                             val inputImage = InputImage.fromMediaImage(
                                 mediaImage,
                                 imageProxy.imageInfo.rotationDegrees
@@ -79,9 +87,11 @@ fun QrScannerView(
                             scanner.process(inputImage)
                                 .addOnSuccessListener { barcodes ->
                                     val value = barcodes.firstOrNull()?.rawValue
-                                    if (value != null && !hasDetected) {
-                                        hasDetected = true
-                                        onQrCodeDetected(value)
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    if (!disposed && value != null && (value != lastValue || now - lastTime > 1_500L)) {
+                                        lastValue = value
+                                        lastTime = now
+                                        onDetected(value)
                                     }
                                 }
                                 .addOnCompleteListener { imageProxy.close() }
@@ -91,22 +101,22 @@ fun QrScannerView(
                     }
 
                     try {
-                        cameraProvider.unbindAll()
                         cameraProvider.bindToLifecycle(
                             lifecycleOwner,
                             CameraSelector.DEFAULT_BACK_CAMERA,
                             preview,
                             imageAnalysis
                         )
+                        unbind = { imageAnalysis.clearAnalyzer(); cameraProvider.unbind(preview, imageAnalysis) }
                     } catch (e: Exception) {
-                        // Binding failed (e.g. no camera hardware); manual entry
-                        // tab remains available as a fallback.
+                        error = true
                     }
-                }, ContextCompat.getMainExecutor(ctx))
+                }, ContextCompat.getMainExecutor(context))
+                onDispose { disposed = true; unbind?.invoke(); scanner.close(); cameraExecutor.shutdown() }
+    }
 
-                previewView
-            }
-        )
+    Box(modifier = modifier.fillMaxSize()) {
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
 
         ScanFrameOverlay()
 
@@ -118,7 +128,7 @@ fun QrScannerView(
             verticalArrangement = Arrangement.Bottom
         ) {
             Text(
-                text = "Align the QR code within the frame",
+                text = if (error) "Camera unavailable. Try the gallery or manual entry." else "Align the QR code within the frame",
                 color = Color.White,
                 style = MaterialTheme.typography.bodyLarge
             )

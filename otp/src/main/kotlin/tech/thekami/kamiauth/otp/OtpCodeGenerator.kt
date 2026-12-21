@@ -11,7 +11,7 @@ class OtpCodeGenerator @Inject constructor(
     private val totpGenerator: TotpGenerator
 ) {
 
-    fun generate(entry: OtpAuthUri): OtpResult<OtpCode> {
+    fun generate(entry: OtpAuthUri, timestampSeconds: Long = totpGenerator.currentTimeSeconds()): OtpResult<OtpCode> {
         val secretBytes = try {
             Base32.decode(entry.secret)
         } catch (e: Exception) {
@@ -19,16 +19,17 @@ class OtpCodeGenerator @Inject constructor(
         }
         if (secretBytes.isEmpty()) return OtpResult.Failure(OtpError.InvalidSecret)
 
-        return when (entry.type) {
+        return try { when (entry.type) {
             OtpType.TOTP -> totpGenerator.generate(
                 secret = secretBytes,
                 period = entry.period,
                 digits = entry.digits,
-                algorithm = entry.algorithm
+                algorithm = entry.algorithm,
+                timestampSeconds = timestampSeconds
             ).map { code ->
                 OtpCode(
                     value = code,
-                    secondsRemaining = totpGenerator.secondsRemaining(entry.period),
+                    secondsRemaining = totpGenerator.secondsRemaining(entry.period, timestampSeconds),
                     period = entry.period
                 )
             }
@@ -41,6 +42,6 @@ class OtpCodeGenerator @Inject constructor(
             ).map { code ->
                 OtpCode(value = code, secondsRemaining = null, period = null)
             }
-        }
+        } } finally { secretBytes.fill(0) }
     }
 }

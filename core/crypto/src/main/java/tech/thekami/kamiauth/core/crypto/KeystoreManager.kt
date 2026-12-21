@@ -1,5 +1,6 @@
 package tech.thekami.kamiauth.core.crypto
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
@@ -13,7 +14,8 @@ private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 private const val MASTER_KEY_ALIAS = "kamiauth_master_key_v1"
 
 /**
- * Owns the lifecycle of the app's hardware-backed master key.
+ * Owns the lifecycle of the app's master key. StrongBox is preferred where
+ * available; fallback does not imply a particular hardware security level.
  *
  * The key is generated once inside the Android Keystore with
  * [KeyProperties.PURPOSE_ENCRYPT] and [KeyProperties.PURPOSE_DECRYPT] and is
@@ -26,10 +28,18 @@ private const val MASTER_KEY_ALIAS = "kamiauth_master_key_v1"
 @Singleton
 class KeystoreManager @Inject constructor() {
 
-    private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+    private val keyStore: KeyStore by lazy { KeyStore.getInstance(ANDROID_KEYSTORE).apply {
         load(null)
+    } }
+
+    fun getMasterKey(): CryptoResult<SecretKey> = try {
+        val key = keyStore.getKey(MASTER_KEY_ALIAS, null) as? SecretKey
+        if (key == null) CryptoResult.Failure(CryptoError.KeyNotFound) else CryptoResult.Success(key)
+    } catch (_: Exception) {
+        CryptoResult.Failure(CryptoError.KeyGenerationFailed)
     }
 
+    @Synchronized
     fun getOrCreateMasterKey(): CryptoResult<SecretKey> {
         return try {
             val existing = keyStore.getKey(MASTER_KEY_ALIAS, null) as? SecretKey
@@ -52,7 +62,7 @@ class KeystoreManager @Inject constructor() {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
-            .setIsStrongBoxBacked(strongBoxBacked)
+            .apply { if (Build.VERSION.SDK_INT >= 28 && strongBoxBacked) setIsStrongBoxBacked(true) }
             .build()
 
     private fun generateMasterKey(): SecretKey {

@@ -28,7 +28,7 @@ class AddManualOtpAccountUseCase @Inject constructor(
         }
 
         val normalizedSecret = secret.trim().uppercase().replace(" ", "")
-        if (!Base32.isValid(normalizedSecret)) {
+        if (!Base32.isValidSecret(normalizedSecret)) {
             return StorageResult.Failure(StorageError.InvalidSecret)
         }
 

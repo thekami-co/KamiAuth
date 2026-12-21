@@ -1,102 +1,56 @@
 package com.auth.thekami.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.auth.thekami.MainActivity
+import com.auth.thekami.fileio.BackupScreen
+import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.ui.about.AboutScreen
 import com.auth.thekami.ui.addaccount.AddAccountScreen
-import com.auth.thekami.ui.login.LoginScreen
+import com.auth.thekami.ui.onboarding.OnboardingScreen
+import com.auth.thekami.ui.otplist.AccountDetailScreen
 import com.auth.thekami.ui.otplist.OtpListScreen
 import com.auth.thekami.ui.settings.SettingsScreen
-import com.auth.thekami.ui.signup.SignUpScreen
-import com.auth.thekami.ui.splash.AuthStartState
-import com.auth.thekami.ui.splash.AuthStateViewModel
 
 @Composable
-fun KamiAuthNavGraph(
-    navController: NavHostController = rememberNavController(),
-    authStateViewModel: AuthStateViewModel = hiltViewModel()
-) {
-    val startState by authStateViewModel.startState.collectAsState()
-
-    if (startState == AuthStartState.Loading) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-        }
-        return
-    }
-
-    // Fixed once, so a later state change never rebuilds the graph.
-    val startDestination = remember {
-        if (startState == AuthStartState.SignedOut) Screen.Login.route
-        else Screen.OtpList.route
-    }
-
-    val goToOtpList: () -> Unit = {
-        navController.navigate(Screen.OtpList.route) {
-            popUpTo(0) { inclusive = true }
-        }
-    }
-
-    NavHost(navController = navController, startDestination = startDestination) {
-        composable(Screen.Login.route) {
-            LoginScreen(
-                onSignInSuccess = goToOtpList,
-                onNavigateToSignUp = { navController.navigate(Screen.SignUp.route) },
-                onContinueLocally = {
-                    authStateViewModel.enterLocalMode()
-                    goToOtpList()
-                }
-            )
-        }
-
-        composable(Screen.SignUp.route) {
-            SignUpScreen(
-                onSignUpSuccess = goToOtpList,
-                onNavigateToLogin = { navController.popBackStack() }
-            )
-        }
-
+fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: () -> Unit) {
+    val nav = rememberNavController()
+    val start = remember { if (settings.onboardingDone) Screen.OtpList.route else Screen.Welcome.route }
+    val back: () -> Unit = { nav.popBackStack() }
+    val manual: () -> Unit = { nav.navigate(Screen.Manual.route) { launchSingleTop = true } }
+    val scan: () -> Unit = { nav.navigate(Screen.AddAccount.route) { launchSingleTop = true } }
+    val openSettings: () -> Unit = { nav.navigate(Screen.Settings.route) }
+    val backup: () -> Unit = { nav.navigate(Screen.Backup.route) }
+    NavHost(nav, startDestination = start) {
+        composable(Screen.Welcome.route) { OnboardingScreen(manual, scan, backup, openSettings) }
         composable(Screen.Settings.route) {
-            SettingsScreen(
-                onNavigateUp = { navController.popBackStack() },
-                onSignedOut = {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                },
-                onNavigateToAbout = { navController.navigate(Screen.About.route) },
-                onNavigateToImport = { navController.navigate(Screen.AddAccount.route) }
-            )
+            SettingsScreen(settings, back, { nav.navigate(Screen.About.route) }, backup)
         }
-
-        composable(Screen.About.route) {
-            AboutScreen(onNavigateUp = { navController.popBackStack() })
+        composable(Screen.About.route) { AboutScreen(back) }
+        composable(Screen.Backup.route) { BackupScreen(back) }
+        composable(Screen.AddAccount.route) { AddAccountScreen(back, back) }
+        composable(Screen.Manual.route) { AddAccountScreen(back, back, manual = true) }
+        composable(Screen.Detail.route) { entry ->
+            AccountDetailScreen(entry.arguments?.getString("id").orEmpty(), back)
         }
-
-        composable(Screen.AddAccount.route) {
-            AddAccountScreen(
-                onAccountAdded = { navController.popBackStack() },
-                onNavigateUp = { navController.popBackStack() }
-            )
-        }
-
         composable(Screen.OtpList.route) {
-            OtpListScreen(
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToAddAccount = { navController.navigate(Screen.AddAccount.route) }
-            )
+            val shouldRemind = settings.lastBackup == 0L || System.currentTimeMillis() - settings.lastBackup > 30L * 86_400_000L
+            OtpListScreen(openSettings, manual, scan, { nav.navigate("account/$it") }, backup, shouldRemind, settings.preferredName)
+        }
+    }
+    LaunchedEffect(settings.onboardingDone) {
+        if (settings.onboardingDone && nav.currentDestination?.route == Screen.Welcome.route) {
+            nav.navigate(Screen.OtpList.route) { popUpTo(Screen.Welcome.route) { inclusive = true } }
+        }
+    }
+    LaunchedEffect(shortcut) {
+        when (shortcut) {
+            MainActivity.ACTION_ADD -> { manual(); consumeShortcut() }
+            MainActivity.ACTION_SCAN -> { scan(); consumeShortcut() }
         }
     }
 }

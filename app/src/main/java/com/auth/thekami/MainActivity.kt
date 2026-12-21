@@ -1,114 +1,184 @@
 package com.auth.thekami
 
+import android.app.KeyguardManager
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.auth.thekami.lock.AppLockState
-import com.auth.thekami.lock.BiometricAuthResult
 import com.auth.thekami.lock.BiometricAuthenticator
+import com.auth.thekami.lock.PasswordVerifier
 import com.auth.thekami.navigation.KamiAuthNavGraph
+import com.auth.thekami.settings.AppSettings
+import com.auth.thekami.settings.AppSettingsRepository
+import com.auth.thekami.settings.LockMethod
 import com.auth.thekami.ui.lock.LockScreen
-import com.auth.thekami.ui.settings.SettingsViewModel
 import com.auth.thekami.ui.theme.KamiAuthTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
+    @Inject lateinit var appLock: AppLockState
+    @Inject lateinit var repository: AppSettingsRepository
+    private var settings by mutableStateOf<AppSettings?>(null)
+    private var settingsFailed by mutableStateOf(false)
+    private var foreground by mutableStateOf(false)
+    private var unlocked by mutableStateOf(false)
+    private var authError by mutableStateOf<String?>(null)
+    private var authBusy by mutableStateOf(false)
+    private var methods by mutableStateOf(emptySet<LockMethod>())
+    private var shortcut by mutableStateOf<String?>(null)
 
-    @Inject
-    lateinit var appLockState: AppLockState
+    private val credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        // Never accept a credential result for a different configured policy.
+        if (result.resultCode == RESULT_OK && settings?.lockMethod in setOf(LockMethod.DEVICE, LockMethod.SYSTEM)) {
+            unlock()
+        }
+        authBusy = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) appLock.invalidate()
+        applyProtection(true)
         enableEdgeToEdge()
+        shortcut = shortcutOf(intent)
+        lifecycleScope.launch {
+            repository.settings.catch { settingsFailed = true; settings = null; applyProtection(true) }
+                .collect { next ->
+                    if (settings == null && foreground) appLock.foreground(next.autoLockDuration)
+                    if (settings?.let { it.lockMethod != next.lockMethod || it.passwordVerifier != next.passwordVerifier } == true) {
+                        appLock.invalidate()
+                    }
+                    unlocked = appLock.isUnlocked()
+                    settings = next
+                    updateProtection()
+                }
+        }
         setContent {
-            KamiAuthTheme {
-                val settingsViewModel: SettingsViewModel = hiltViewModel()
-                val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
-
-                LaunchedEffect(settings.allowScreenshots) {
-                    if (settings.allowScreenshots) {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    } else {
-                        window.setFlags(
-                            WindowManager.LayoutParams.FLAG_SECURE,
-                            WindowManager.LayoutParams.FLAG_SECURE
-                        )
-                    }
-                }
-
-                var isLocked by remember {
-                    mutableStateOf(
-                        appLockState.shouldRequireUnlock(
-                            settings.biometricLockEnabled,
-                            settings.autoLockDuration
-                        )
-                    )
-                }
-                var lockError by remember { mutableStateOf<String?>(null) }
-
-                LaunchedEffect(settings.biometricLockEnabled) {
-                    if (!settings.biometricLockEnabled) {
-                        isLocked = false
-                    } else {
-                        isLocked = appLockState.shouldRequireUnlock(
-                            settings.biometricLockEnabled,
-                            settings.autoLockDuration
-                        )
-                    }
-                }
-
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    if (isLocked) {
-                        LockScreen(
-                            errorMessage = lockError,
-                            onUnlockClick = {
-                                lockError = null
-                                BiometricAuthenticator.authenticate(this@MainActivity) { result ->
-                                    when (result) {
-                                        is BiometricAuthResult.Success -> {
-                                            appLockState.markUnlocked()
-                                            isLocked = false
-                                        }
-                                        is BiometricAuthResult.Cancelled -> Unit
-                                        is BiometricAuthResult.Failed -> {
-                                            lockError = result.message
-                                        }
-                                        is BiometricAuthResult.NoHardwareOrNotEnrolled -> {
-                                            lockError = "No biometric method available on this device"
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                    } else {
-                        KamiAuthNavGraph()
+            val config = settings
+            KamiAuthTheme(config?.theme) {
+                Surface(Modifier.fillMaxSize()) {
+                    when {
+                        settingsFailed -> Box(contentAlignment = Alignment.Center) {
+                            Text("Security settings cannot be read. Your vault has not been deleted.")
+                        }
+                        config == null -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        config.lockMethod == LockMethod.NONE || unlocked ->
+                            KamiAuthNavGraph(config, shortcut) { shortcut = null }
+                        else -> LockScreen(config.lockMethod, methods, authBusy, authError, ::authenticate, ::checkPassword)
                     }
                 }
             }
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        appLockState.onAppBackgrounded()
-    }
-
     override fun onStart() {
         super.onStart()
-        appLockState.onAppForegrounded()
+        settings?.let { appLock.foreground(it.autoLockDuration) }
+        unlocked = appLock.isUnlocked()
+        methods = BiometricAuthenticator.available(this)
+        foreground = true
+        updateProtection()
+    }
+
+    override fun onStop() {
+        foreground = false
+        if (settings?.lockMethod != LockMethod.NONE) applyProtection(true)
+        if (!isChangingConfigurations) appLock.background()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        shortcut = shortcutOf(intent)
+    }
+
+    private fun shortcutOf(intent: Intent?): String? = intent?.action?.takeIf { it == ACTION_ADD || it == ACTION_SCAN }
+
+    private fun applyProtection(protect: Boolean) {
+        if (protect) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!protect)
+    }
+
+    private fun updateProtection() {
+        val config = settings
+        applyProtection(config == null || !config.allowScreenshots ||
+            (config.lockMethod != LockMethod.NONE && (!unlocked || !foreground)))
+    }
+
+    private fun unlock() {
+        appLock.markUnlocked()
+        unlocked = true
+        authError = null
+        updateProtection()
+    }
+
+    private fun authenticate(method: LockMethod) {
+        if (authBusy) return
+        methods = BiometricAuthenticator.available(this)
+        val configured = settings?.lockMethod ?: return
+        if (method !in methods || (configured != method && configured != LockMethod.SYSTEM)) return
+        authBusy = true
+        authError = null
+        if (method == LockMethod.DEVICE && Build.VERSION.SDK_INT < 30) {
+            @Suppress("DEPRECATION")
+            val prompt = getSystemService(KeyguardManager::class.java)
+                ?.createConfirmDeviceCredentialIntent("Unlock KamiAuth", null)
+            if (prompt != null) {
+                try { credentialLauncher.launch(prompt); return } catch (_: android.content.ActivityNotFoundException) { }
+            }
+            authBusy = false
+            authError = "Device credentials are unavailable"
+        } else BiometricAuthenticator.prompt(this, method) { success, message ->
+            authBusy = false
+            if (success && settings?.lockMethod == configured) unlock() else authError = message
+        }
+    }
+
+    private fun checkPassword(value: String) {
+        val verifier = settings?.passwordVerifier ?: return
+        if (authBusy || settings?.lockMethod != LockMethod.PASSWORD) return
+        if (!appLock.canAttemptPassword()) { authError = "Wait before trying again"; return }
+        authBusy = true
+        lifecycleScope.launch {
+            val correct = withContext(Dispatchers.Default) {
+                val password = value.toCharArray()
+                try { PasswordVerifier.matches(password, verifier) }
+                catch (_: java.security.GeneralSecurityException) { false }
+                finally { password.fill('\u0000') }
+            }
+            authBusy = false
+            if (correct && settings?.passwordVerifier == verifier && foreground) unlock()
+            else if (!correct) { appLock.recordIncorrectPassword(); authError = "Incorrect app password" }
+        }
+    }
+
+    companion object {
+        const val ACTION_ADD = "com.auth.thekami.ADD_ACCOUNT"
+        const val ACTION_SCAN = "com.auth.thekami.SCAN_ACCOUNT"
     }
 }

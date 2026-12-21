@@ -4,88 +4,71 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import tech.thekami.kamiauth.otp.OtpAuthUriBuilder
+import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.otp.OtpCodeGenerator
-import tech.thekami.kamiauth.otp.OtpResult
-import tech.thekami.kamiauth.otp.OtpType
+import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
+import tech.thekami.kamiauth.storage.domain.StorageResult
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
-import tech.thekami.kamiauth.storage.domain.usecase.DeleteOtpAccountUseCase
-import tech.thekami.kamiauth.storage.domain.usecase.IncrementHotpCounterUseCase
-import tech.thekami.kamiauth.storage.domain.usecase.ObserveOtpAccountsUseCase
-import tech.thekami.kamiauth.storage.domain.usecase.TogglePinOtpAccountUseCase
 import javax.inject.Inject
 
-data class OtpListItem(
-    val id: String,
-    val issuer: String?,
-    val accountName: String,
-    val code: String,
-    val secondsRemaining: Int?,
-    val period: Long?,
-    val type: OtpType,
-    val pinned: Boolean,
-    val otpAuthUriString: String
-)
+enum class AccountSort(val label: String) { MANUAL("Manual order"), ISSUER("Issuer"), ACCOUNT("Account name") }
+data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: Boolean = true,
+                     val unreadable: Int = 0, val error: String? = null)
 
 @HiltViewModel
-class OtpListViewModel @Inject constructor(
-    observeOtpAccountsUseCase: ObserveOtpAccountsUseCase,
-    private val deleteOtpAccountUseCase: DeleteOtpAccountUseCase,
-    private val togglePinOtpAccountUseCase: TogglePinOtpAccountUseCase,
-    private val incrementHotpCounterUseCase: IncrementHotpCounterUseCase,
-    private val otpCodeGenerator: OtpCodeGenerator,
-    private val otpAuthUriBuilder: OtpAuthUriBuilder
-) : ViewModel() {
+class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator) : ViewModel() {
+    val query = MutableStateFlow("")
+    val sort = MutableStateFlow(AccountSort.MANUAL)
+    private val _message = MutableStateFlow<String?>(null)
+    val message = _message.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy = _busy.asStateFlow()
 
-    private val accounts: StateFlow<List<OtpAccount>> = observeOtpAccountsUseCase()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** Ticks every second so TOTP codes and countdown rings stay live without polling. */
-    private val ticker: Flow<Unit> = flow {
-        while (true) {
-            emit(Unit)
-            delay(1_000)
+    val vault = storage.observeVault().map { HomeState(it.accounts, false, it.unreadableCount) }
+        .catch { emit(HomeState(loading = false, error = "The local vault couldn't be read")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), HomeState())
+    val displayed = combine(vault, query, sort) { state, term, order ->
+        val words = term.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val matches = state.accounts.filter { account ->
+            val otp = account.otpAuthUri
+            val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period}".lowercase()
+            words.all { it in search }
         }
-    }
+        when (order) {
+            AccountSort.MANUAL -> matches
+            AccountSort.ISSUER -> matches.sortedBy { (it.otpAuthUri.issuer ?: it.otpAuthUri.accountName).lowercase() }
+            AccountSort.ACCOUNT -> matches.sortedBy { it.otpAuthUri.accountName.lowercase() }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
 
-    val items: StateFlow<List<OtpListItem>> = combine(accounts, ticker) { accountList, _ ->
-        accountList.mapNotNull { it.toListItem() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // Visible TOTP cards share one wall-clock ticker. There is no tick on an empty/HOTP-only screen.
+    val seconds = flow {
+        while (true) {
+            val millis = System.currentTimeMillis()
+            emit(millis / 1000L)
+            delay(1000L - Math.floorMod(millis, 1000L))
+        }
+    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(0, replayExpirationMillis = 0), replay = 1)
 
-    private fun OtpAccount.toListItem(): OtpListItem? {
-        val result = otpCodeGenerator.generate(otpAuthUri)
-        if (result is OtpResult.Failure) return null
-        val code = (result as OtpResult.Success).value
-        return OtpListItem(
-            id = id,
-            issuer = otpAuthUri.issuer,
-            accountName = otpAuthUri.accountName,
-            code = code.value,
-            secondsRemaining = code.secondsRemaining,
-            period = code.period,
-            type = otpAuthUri.type,
-            pinned = pinned,
-            otpAuthUriString = otpAuthUriBuilder.build(otpAuthUri)
-        )
-    }
+    fun copyErrorCleared() { _message.value = null }
+    fun delete(id: String, done: () -> Unit = {}) = mutate(done) { storage.deleteAccount(id) }
+    fun update(id: String, entry: OtpAuthUri, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry) }
+    fun advance(id: String) = mutate { storage.advanceCounter(id) }
+    fun move(id: String, offset: Int) = mutate { storage.moveAccount(id, offset) }
 
-    fun deleteAccount(id: String) {
-        viewModelScope.launch { deleteOtpAccountUseCase(id) }
-    }
-
-    fun togglePin(id: String, pinned: Boolean) {
-        viewModelScope.launch { togglePinOtpAccountUseCase(id, pinned) }
-    }
-
-    fun generateNextHotpCode(id: String) {
-        val account = accounts.value.firstOrNull { it.id == id } ?: return
-        viewModelScope.launch { incrementHotpCounterUseCase(account) }
+    private fun mutate(done: () -> Unit = {}, operation: suspend () -> StorageResult<Unit>) {
+        if (_busy.value) return
+        _busy.value = true
+        _message.value = null
+        viewModelScope.launch {
+            try {
+                when (val result = operation()) {
+                    is StorageResult.Success -> done()
+                    is StorageResult.Failure -> _message.value = result.error.message
+                }
+            } finally { _busy.value = false }
+        }
     }
 }

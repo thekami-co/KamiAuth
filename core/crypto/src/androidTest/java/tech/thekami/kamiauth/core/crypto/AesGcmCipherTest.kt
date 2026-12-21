@@ -55,6 +55,13 @@ class AesGcmCipherTest {
     }
 
     @Test
+    fun decrypt_withChangedTag_returnsFailure() {
+        val payload = (cipher.encrypt("fixture".toByteArray()) as CryptoResult.Success).value
+        payload[payload.lastIndex] = (payload.last().toInt() xor 1).toByte()
+        assertTrue(cipher.decrypt(payload) is CryptoResult.Failure)
+    }
+
+    @Test
     fun masterKey_isStoredInAndroidKeystore_notExtractable() {
         cipher.encrypt("trigger-key-creation".toByteArray())
 

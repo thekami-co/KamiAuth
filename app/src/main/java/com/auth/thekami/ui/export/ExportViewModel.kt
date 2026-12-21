@@ -2,7 +2,8 @@ package com.auth.thekami.ui.export
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.auth.thekami.migration.GoogleAuthMigrationBuilder
+import com.auth.thekami.migration.KamiQrTransfer
+import com.auth.thekami.fileio.AccountFileCodec
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,7 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import tech.thekami.kamiauth.storage.domain.usecase.ObserveOtpAccountsUseCase
+import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class ExportUiState(
@@ -22,7 +26,8 @@ data class ExportUiState(
 
 @HiltViewModel
 class ExportViewModel @Inject constructor(
-    private val observeOtpAccountsUseCase: ObserveOtpAccountsUseCase
+    private val storage: OtpAccountRepository,
+    private val codec: AccountFileCodec
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExportUiState())
@@ -34,24 +39,29 @@ class ExportViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
-            val accounts = observeOtpAccountsUseCase().first()
-            if (accounts.isEmpty()) {
-                _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "You have no accounts to export")
+            try {
+                val vault = storage.observeVault().first()
+                val reason = when {
+                    vault.unreadableCount > 0 -> "Some accounts cannot be read"
+                    vault.accounts.isEmpty() -> "You have no accounts to export"
+                    else -> null
                 }
-                return@launch
-            }
-
-            val batches = GoogleAuthMigrationBuilder.buildBatches(accounts.map { it.otpAuthUri })
-            _uiState.update {
-                it.copy(isLoading = false, qrBatches = batches, currentBatchIndex = 0)
-            }
+                if (reason != null) {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = reason) }
+                    return@launch
+                }
+                val batches = withContext(Dispatchers.Default) {
+                    KamiQrTransfer.frames(codec.toJson(vault.accounts.map { it.otpAuthUri }), vault.accounts.size)
+                }
+                _uiState.update { it.copy(isLoading = false, qrBatches = batches, currentBatchIndex = 0) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _uiState.update { it.copy(isLoading = false, errorMessage = "Cannot transfer this vault by QR. Try an encrypted backup.") } }
         }
     }
 
     fun nextBatch() {
         val batches = _uiState.value.qrBatches ?: return
-        val next = (_uiState.value.currentBatchIndex + 1).coerceAtMost(batches.size - 1)
+        val next = (_uiState.value.currentBatchIndex + 1) % batches.size
         _uiState.update { it.copy(currentBatchIndex = next) }
     }
 

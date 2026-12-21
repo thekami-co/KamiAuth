@@ -13,6 +13,18 @@ object Base32 {
         return sanitized.all { ALPHABET.indexOf(it) >= 0 }
     }
 
+    /** Require a nonempty canonical byte encoding, while accepting unpadded display forms. */
+    fun isValidSecret(input: String): Boolean {
+        val normalized = input.trim().uppercase().replace(" ", "").replace("-", "")
+        val unpadded = normalized.trimEnd('=')
+        if (unpadded.isEmpty() || unpadded.any { it !in ALPHABET }) return false
+        val bytes = decode(unpadded)
+        return try {
+            val canonical = encode(bytes)
+            bytes.isNotEmpty() && (normalized == canonical || normalized == canonical.trimEnd('='))
+        } finally { bytes.fill(0) }
+    }
+
     fun decode(input: String): ByteArray {
         val sanitized = sanitize(input)
         if (sanitized.isEmpty()) return ByteArray(0)

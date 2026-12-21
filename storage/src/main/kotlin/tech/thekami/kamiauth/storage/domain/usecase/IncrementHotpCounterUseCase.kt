@@ -9,7 +9,6 @@ class IncrementHotpCounterUseCase @Inject constructor(
     private val repository: OtpAccountRepository
 ) {
     suspend operator fun invoke(account: OtpAccount): StorageResult<Unit> {
-        val updated = account.otpAuthUri.copy(counter = account.otpAuthUri.counter + 1)
-        return repository.updateAccount(account.id, updated)
+        return repository.advanceCounter(account.id)
     }
 }

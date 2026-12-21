@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +20,7 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 )
 
 enum class AutoLockDuration(val minutes: Int, val label: String) {
+    ON_LAUNCH(-2, "On launch only"),
     IMMEDIATELY(0, "Immediately"),
     THIRTY_SECONDS(-1, "30 seconds"), // encoded as -1 since it's sub-minute; handled specially
     ONE_MINUTE(1, "1 minute"),
@@ -29,10 +32,22 @@ enum class AutoLockDuration(val minutes: Int, val label: String) {
     }
 }
 
+enum class LockMethod(val label: String) {
+    NONE("No app lock"), BIOMETRIC("Biometrics"), DEVICE("Device PIN, pattern or password"),
+    SYSTEM("Biometrics or device credential"), PASSWORD("App password")
+}
+
+enum class AppTheme { SYSTEM, LIGHT, DARK }
+
 data class AppSettings(
-    val allowScreenshots: Boolean = true,
-    val biometricLockEnabled: Boolean = false,
-    val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE
+    val allowScreenshots: Boolean = false,
+    val lockMethod: LockMethod = LockMethod.NONE,
+    val passwordVerifier: String? = null,
+    val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE,
+    val theme: AppTheme = AppTheme.SYSTEM,
+    val onboardingDone: Boolean = false,
+    val preferredName: String = "",
+    val lastBackup: Long = 0L
 )
 
 @Singleton
@@ -43,15 +58,27 @@ class AppSettingsRepository @Inject constructor(
         val ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
         val AUTO_LOCK_MINUTES = intPreferencesKey("auto_lock_minutes")
+        val LOCK = stringPreferencesKey("lock_method")
+        val PASSWORD = stringPreferencesKey("password_verifier")
+        val THEME = stringPreferencesKey("theme")
+        val ONBOARDING = booleanPreferencesKey("onboarding_done")
+        val NAME = stringPreferencesKey("preferred_name")
+        val LAST_BACKUP = longPreferencesKey("last_backup")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
-            allowScreenshots = prefs[Keys.ALLOW_SCREENSHOTS] ?: true,
-            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
+            allowScreenshots = prefs[Keys.ALLOW_SCREENSHOTS] ?: false,
+            lockMethod = prefs[Keys.LOCK]?.let { value -> LockMethod.entries.find { it.name == value } ?: LockMethod.PASSWORD }
+                ?: if (prefs[Keys.BIOMETRIC_LOCK_ENABLED] == true) LockMethod.SYSTEM else LockMethod.NONE,
+            passwordVerifier = prefs[Keys.PASSWORD],
             autoLockDuration = AutoLockDuration.fromStoredValue(
                 prefs[Keys.AUTO_LOCK_MINUTES] ?: AutoLockDuration.ONE_MINUTE.minutes
-            )
+            ),
+            theme = AppTheme.entries.find { it.name == prefs[Keys.THEME] } ?: AppTheme.SYSTEM,
+            onboardingDone = prefs[Keys.ONBOARDING] ?: false,
+            preferredName = prefs[Keys.NAME].orEmpty(),
+            lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L
         )
     }
 
@@ -59,11 +86,27 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit { it[Keys.ALLOW_SCREENSHOTS] = allowed }
     }
 
-    suspend fun setBiometricLockEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.BIOMETRIC_LOCK_ENABLED] = enabled }
+    suspend fun setLock(method: LockMethod, verifier: String? = null) {
+        require((method == LockMethod.PASSWORD) == (verifier != null))
+        context.settingsDataStore.edit {
+            it[Keys.LOCK] = method.name
+            if (verifier == null) it.remove(Keys.PASSWORD) else it[Keys.PASSWORD] = verifier
+            it.remove(Keys.BIOMETRIC_LOCK_ENABLED)
+        }
     }
 
     suspend fun setAutoLockDuration(duration: AutoLockDuration) {
         context.settingsDataStore.edit { it[Keys.AUTO_LOCK_MINUTES] = duration.minutes }
     }
+
+    suspend fun setTheme(theme: AppTheme) { context.settingsDataStore.edit { it[Keys.THEME] = theme.name } }
+
+    suspend fun completeOnboarding(name: String) {
+        context.settingsDataStore.edit {
+            it[Keys.NAME] = name.trim().take(64)
+            it[Keys.ONBOARDING] = true
+        }
+    }
+
+    suspend fun recordBackup() { context.settingsDataStore.edit { it[Keys.LAST_BACKUP] = System.currentTimeMillis() } }
 }
