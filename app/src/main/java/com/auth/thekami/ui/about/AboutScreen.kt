@@ -40,7 +40,9 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply { if (target != null) setPackage(target) })
         true
     } catch (_: ActivityNotFoundException) { false }
-    fun project() { if (!open(ProjectUrl)) Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show() }
+    fun openExternal(url: String) {
+        if (!open(url)) Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+    }
 
     VaultPage("About KamiAuth", onNavigateUp) {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -55,12 +57,24 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
                 }
             }
         }
-        SectionHeading("Project and privacy")
-        ActionRow("Privacy information", "How the local vault and exports handle your data", Icons.Default.Lock) { dialog = "Privacy information" }
-        ActionRow("Third-party licenses and credits", "Open-source acknowledgements", Icons.Default.Info) { dialog = "Third-party licenses and credits" }
-        ActionRow("GitHub project", "Source code, releases and community feedback", Icons.Default.Info, action = ::project)
-        if (playInstall) ActionRow("Rate on Google Play", "Opens the Play Store listing", null) {
-            if (!open("market://details?id=${context.packageName}", "com.android.vending")) project()
+        PreferenceGroup("Project and privacy") {
+            PreferenceLink("Privacy information", "How the vault and exports handle data", icon = { Icon(Icons.Default.Lock, null) }) { dialog = "Privacy information" }
+            PreferenceDivider()
+            PreferenceLink("Third-party licenses and credits", "Open-source acknowledgements") { dialog = "Third-party licenses and credits" }
+            PreferenceDivider()
+            PreferenceLink("KamiAuth on GitHub", "Source code, releases and issues", icon = { Icon(Icons.Default.Info, null) }) { openExternal(ProjectUrl) }
+            if (playInstall) {
+                PreferenceDivider()
+                PreferenceLink("Rate on Google Play", "Open the Play Store listing") {
+                    if (!open("market://details?id=${context.packageName}", "com.android.vending")) openExternal(ProjectUrl)
+                }
+            }
+        }
+        PreferenceGroup("Find TheKami online", "Links open outside KamiAuth.") {
+            TheKamiSocialLinks.forEachIndexed { index, link ->
+                if (index > 0) PreferenceDivider()
+                PreferenceLink(link.label, link.handle) { openExternal(link.url) }
+            }
         }
     }
     dialog?.let { title ->

@@ -6,24 +6,39 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import com.auth.thekami.ui.components.ActionRow
-import com.auth.thekami.ui.components.SectionHeading
+import com.auth.thekami.ui.components.PreferenceDivider
+import com.auth.thekami.ui.components.PreferenceGroup
+import com.auth.thekami.ui.components.PreferenceLink
 import com.auth.thekami.ui.components.VaultPage
-
-internal const val ProjectUrl = "https://github.com/thekami-co/KamiAuth"
 
 @Composable
 internal fun SupportScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     fun open(url: String) {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (_: ActivityNotFoundException) { Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show() }
+        catch (_: ActivityNotFoundException) { Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show() }
+    }
+    fun email(address: String) {
+        try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null))) }
+        catch (_: ActivityNotFoundException) { Toast.makeText(context, "No email app available", Toast.LENGTH_SHORT).show() }
     }
     VaultPage("Support", onBack) {
-        SectionHeading("Project help", "Never include OTP codes, setup keys, or vault exports in a public issue.")
-        ActionRow("Issues and suggestions", "Search or open an issue on GitHub", Icons.Default.Info) { open("$ProjectUrl/issues") }
-        ActionRow("GitHub repository", "View the project and its documentation", null) { open(ProjectUrl) }
+        PreferenceGroup("Project help") {
+            PreferenceLink("Issues and suggestions", "Search or open an issue on GitHub", icon = { Icon(Icons.Default.Info, null) }) {
+                open("$ProjectUrl/issues")
+            }
+            PreferenceDivider()
+            PreferenceLink("GitHub repository", "Project source and documentation") { open(ProjectUrl) }
+            PreferenceDivider()
+            PreferenceLink("Discord community", "Join TheKami’s community") { open(DiscordUrl) }
+        }
+        PreferenceGroup("Email TheKami", "Never share OTP codes, setup keys, or vault exports when asking for help.") {
+            PreferenceLink("Android support", "android@thekami.tech") { email("android@thekami.tech") }
+            PreferenceDivider()
+            PreferenceLink("General inquiries", "info@thekami.tech") { email("info@thekami.tech") }
+        }
     }
 }

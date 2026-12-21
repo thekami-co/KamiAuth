@@ -68,10 +68,10 @@ internal fun AccountCard(entry: OtpAuthUri, viewModel: OtpListViewModel, appeara
             }
         }
     }
-    val spacing = when (appearance.density) {
-        AccountDensity.COMPACT -> 10.dp
-        AccountDensity.COMFORTABLE -> 16.dp
-        AccountDensity.SPACIOUS -> 22.dp
+    val (verticalPadding, minimumHeight) = when (appearance.density) {
+        AccountDensity.COMPACT -> 12.dp to 100.dp
+        AccountDensity.COMFORTABLE -> 17.dp to 122.dp
+        AccountDensity.SPACIOUS -> 23.dp to 140.dp
     }
     val shape = MaterialTheme.shapes.large
     Surface(Modifier.fillMaxWidth().clip(shape).combinedClickable(
@@ -80,7 +80,8 @@ internal fun AccountCard(entry: OtpAuthUri, viewModel: OtpListViewModel, appeara
     ), shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Box {
             if (window != null) CycleEdge(window.nextTimestamp, entry.period, now)
-            Row(Modifier.fillMaxWidth().padding(spacing), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = minimumHeight)
+                .padding(horizontal = 16.dp, vertical = verticalPadding), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val title = if (appearance.identity == AccountIdentity.LOGO && showUsername) entry.accountName else entry.issuer ?: entry.accountName

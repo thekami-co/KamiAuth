@@ -116,7 +116,7 @@ fun QrScannerView(
                 onDispose { disposed = true; unbind?.invoke(); scanner.close(); cameraExecutor.shutdown() }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
 
         ScanFrameOverlay()
@@ -130,8 +130,8 @@ fun QrScannerView(
         ) {
             Text(
                 text = if (error) "Camera unavailable. Try the gallery or manual entry." else "Align the QR code within the frame",
-                color = Color.White,
-                modifier = Modifier.background(Color.Black, MaterialTheme.shapes.small).padding(8.dp),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small).padding(8.dp),
                 style = MaterialTheme.typography.bodyLarge
             )
         }

@@ -2,11 +2,21 @@ package com.auth.thekami.ui.otplist
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -14,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -21,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.R
@@ -65,7 +77,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit, onAppe
             HomeToolbar(search, query, { viewModel.query.value = it.take(256) }, closeSearch,
                 { scope.launch { drawer.open() } }, { menu = false; search = true })
         }) { insets ->
-            Box(Modifier.fillMaxSize().padding(insets).imePadding()) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(insets).imePadding()) {
                 BoxWithConstraints(Modifier.align(Alignment.TopCenter).widthIn(max = VaultMaximumWidth).fillMaxSize()) {
                     val fontScale = LocalDensity.current.fontScale
                     val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
@@ -101,22 +113,64 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit, onAppe
                     }
                 }
                 if (!search) {
-                    FloatingActionButton({ menu = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                        Icon(Icons.Default.Add, stringResource(R.string.add_account))
+                    if (menu) {
+                        Box(Modifier.matchParentSize().clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = "Close add options",
+                            onClick = { menu = false },
+                        ))
                     }
+                    AddAccountMenu(
+                        expanded = menu,
+                        onToggle = { menu = !menu },
+                        onScan = { menu = false; onScan() },
+                        onGallery = { menu = false; onGallery() },
+                        onManual = { menu = false; onManual() },
+                        maxMenuHeight = (maxHeight - 96.dp).coerceAtLeast(48.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    )
                 }
             }
         }
-    }
-    if (menu) VaultSheet("Add an account", { menu = false }) {
-        ActionRow("Scan QR code", "Use the camera to read a setup or transfer code", iconContent = { Icon(painterResource(R.drawable.ic_quick_scan), null) }) { menu = false; onScan() }
-        ActionRow("Import QR from gallery", "Choose an image containing a QR code", iconContent = { Icon(painterResource(R.drawable.ic_gallery), null) }) { menu = false; onGallery() }
-        ActionRow("Enter manually", "Use the setup key from your service", Icons.Default.Edit) { menu = false; onManual() }
     }
     val selected = vault.accounts.find { it.id == selectedId }
     if (selected != null) AccountActions(selected, { selectedId = null }) { action ->
         selectedId = null
         onDetails(selected.id, action)
+    }
+}
+
+@Composable
+private fun AddAccountMenu(expanded: Boolean, onToggle: () -> Unit, onScan: () -> Unit,
+                           onGallery: () -> Unit, onManual: () -> Unit, maxMenuHeight: Dp, modifier: Modifier = Modifier) {
+    val rotation by animateFloatAsState(if (expanded) 45f else 0f, tween(180), label = "Add icon")
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = slideInVertically(tween(210)) { it / 5 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(150)) { it / 5 } + fadeOut(tween(140)),
+        ) {
+            Column(Modifier.padding(bottom = 12.dp).heightIn(max = maxMenuHeight).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AddOption("Scan QR code", expanded, { Icon(painterResource(R.drawable.ic_quick_scan), null) }, onScan)
+                AddOption("From gallery", expanded, { Icon(painterResource(R.drawable.ic_gallery), null) }, onGallery)
+                AddOption("Enter manually", expanded, { Icon(Icons.Default.Edit, null) }, onManual)
+            }
+        }
+        FloatingActionButton(onToggle) {
+            Icon(Icons.Default.Add, if (expanded) "Close add options" else stringResource(R.string.add_account),
+                Modifier.rotate(rotation))
+        }
+    }
+}
+
+@Composable
+private fun AddOption(label: String, enabled: Boolean, icon: @Composable () -> Unit, onClick: () -> Unit) {
+    FilledTonalButton(onClick, Modifier.heightIn(min = 48.dp), enabled = enabled) {
+        icon()
+        Spacer(Modifier.width(8.dp))
+        Text(label)
     }
 }
 

@@ -37,7 +37,20 @@ enum class LockMethod(val label: String) {
     SYSTEM("Biometrics or device credential"), PASSWORD("App password")
 }
 
-enum class AppTheme { SYSTEM, LIGHT, DARK }
+// Keep LIGHT, DARK and SYSTEM as stable keys for existing installations.
+enum class AppTheme(val label: String) {
+    DARK("TheKami Dark"), LIGHT("TheKami Light"), TOKYO_NIGHT("Tokyo Night"),
+    CAPPADOCIA("Cappadocia"), MIDNIGHT_OCEAN("Midnight Ocean"), SYSTEM("Follow system");
+
+    fun resolve(systemDark: Boolean): AppTheme = when (this) {
+        SYSTEM -> if (systemDark) DARK else LIGHT
+        else -> this
+    }
+
+    companion object {
+        fun fromStored(value: String?): AppTheme = entries.firstOrNull { it.name == value } ?: SYSTEM
+    }
+}
 enum class AccountSort(val label: String) {
     MANUAL("Custom"), ISSUER("Issuer"), ACCOUNT("Account name"), FREQUENT("Frequently used"), RECENT("Recently used"), NEWEST("Newest first")
 }
@@ -59,7 +72,7 @@ data class AppSettings(
     val passwordVerifier: String? = null,
     val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE,
     val theme: AppTheme = AppTheme.SYSTEM,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val accountAppearance: AccountAppearance = AccountAppearance(),
     val sort: AccountSort = AccountSort.MANUAL,
     val showUsername: Boolean = true,
@@ -104,8 +117,8 @@ class AppSettingsRepository @Inject constructor(
             autoLockDuration = AutoLockDuration.fromStoredValue(
                 prefs[Keys.AUTO_LOCK_MINUTES] ?: AutoLockDuration.ONE_MINUTE.minutes
             ),
-            theme = AppTheme.entries.find { it.name == prefs[Keys.THEME] } ?: AppTheme.SYSTEM,
-            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
+            theme = AppTheme.fromStored(prefs[Keys.THEME]),
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             accountAppearance = AccountAppearance(
                 identity = AccountIdentity.entries.find { it.name == prefs[Keys.IDENTITY] } ?: AccountIdentity.LOGO,
                 density = AccountDensity.entries.find { it.name == prefs[Keys.DENSITY] } ?: AccountDensity.COMFORTABLE,

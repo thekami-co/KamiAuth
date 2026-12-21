@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import com.auth.thekami.lock.BiometricAuthenticator
 import com.auth.thekami.lock.ProtectedPasswordVerifier
 import com.auth.thekami.navigation.KamiAuthNavGraph
 import com.auth.thekami.settings.AppSettings
+import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AppSettingsRepository
 import com.auth.thekami.settings.LockMethod
 import com.auth.thekami.ui.lock.LockScreen
@@ -86,8 +88,8 @@ class MainActivity : FragmentActivity() {
         setContent {
             val config = settings
             val screenState = rememberSaveableStateHolder()
-            KamiAuthTheme(config?.theme, config?.dynamicColor ?: true) {
-                Surface(Modifier.fillMaxSize()) {
+            KamiAuthTheme(config?.theme ?: AppTheme.SYSTEM, config?.dynamicColor ?: false) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
                         settingsFailed -> Box(contentAlignment = Alignment.Center) {
                             Text("Security settings cannot be read. Your vault has not been deleted.")

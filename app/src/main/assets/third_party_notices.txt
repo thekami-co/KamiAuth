@@ -1,9 +1,12 @@
-Google, Microsoft and Instagram monochrome brand icons: Font Awesome Free
+Instagram monochrome brand icon: Font Awesome Free
 6.7.2 by Fonticons, Inc. Copyright 2024 Fonticons, Inc.
 https://github.com/FortAwesome/Font-Awesome/tree/6.7.2/svgs/brands
 Converted from SVG to Android vectors; centered and tinted for contrast.
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Trademarks belong to their respective owners; no endorsement is implied.
+
+Google G and Microsoft four-square marks identify account issuers. These
+trademarks belong to Google LLC and Microsoft Corporation respectively.
 
 GitHub Octicons — mark-github-24, https://github.com/github/octicons
 Copyright (c) 2026 GitHub Inc.

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
@@ -53,14 +54,15 @@ internal fun VaultPage(title: String, onBack: () -> Unit, modifier: Modifier = M
                        actions: @Composable RowScope.() -> Unit = {},
                        snackbar: @Composable () -> Unit = {},
                        content: @Composable ColumnScope.() -> Unit) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(modifier.nestedScroll(scrollBehavior.nestedScrollConnection), snackbarHost = snackbar, topBar = {
-        LargeTopAppBar(title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
+        TopAppBar(title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         }, actions = actions, scrollBehavior = scrollBehavior)
     }) { insets ->
         Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = PageWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(PageGutter),
+            Column(Modifier.widthIn(max = PageWidth).fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = PageGutter, end = PageGutter, top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(SectionSpacing), content = content)
         }
     }
@@ -100,11 +102,14 @@ internal fun IssuerIcon(issuer: String?, modifier: Modifier = Modifier) {
         "microsoft", "microsoft.com", "microsoft account" -> R.drawable.ic_brand_microsoft
         else -> null
     }
-    Surface(modifier.size(42.dp), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        Box(contentAlignment = Alignment.Center) {
-            if (brand != null) Icon(painterResource(brand), null, Modifier.size(23.dp))
-            else Icon(Icons.Default.Lock, null, Modifier.size(21.dp))
+    if (brand != null) {
+        val tint = when (brand) {
+            R.drawable.ic_brand_google, R.drawable.ic_brand_microsoft -> Color.Unspecified
+            else -> MaterialTheme.colorScheme.onSurface
         }
+        Icon(painterResource(brand), contentDescription = null, modifier = modifier.size(32.dp), tint = tint)
+    } else {
+        Icon(Icons.Default.Lock, contentDescription = null, modifier = modifier.size(28.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
