@@ -12,6 +12,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 import com.auth.thekami.settings.AppTheme
+import android.app.Activity
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -33,16 +36,24 @@ private val VaultLight = lightColorScheme(
 )
 
 @Composable
-fun KamiAuthTheme(theme: AppTheme? = AppTheme.SYSTEM, content: @Composable () -> Unit) {
+fun KamiAuthTheme(theme: AppTheme? = AppTheme.SYSTEM, dynamicColor: Boolean = true, content: @Composable () -> Unit) {
     val dark = when (theme) {
         AppTheme.DARK -> true
         AppTheme.LIGHT -> false
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val scheme = if (Build.VERSION.SDK_INT >= 31 && (theme == AppTheme.SYSTEM || theme == null)) {
+    val scheme = if (Build.VERSION.SDK_INT >= 31 && dynamicColor) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (dark) VaultDark else VaultLight
+    SideEffect {
+        (context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     MaterialTheme(
         colorScheme = scheme,
         typography = KamiAuthTypography,

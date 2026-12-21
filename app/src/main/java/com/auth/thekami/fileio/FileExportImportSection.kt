@@ -31,7 +31,7 @@ import com.auth.thekami.ui.export.ExportViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackupScreen(onBack: () -> Unit, viewModel: FileExportImportViewModel = hiltViewModel(),
+fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, viewModel: FileExportImportViewModel = hiltViewModel(),
                  qrViewModel: ExportViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val qr by qrViewModel.uiState.collectAsStateWithLifecycle()
@@ -39,6 +39,7 @@ fun BackupScreen(onBack: () -> Unit, viewModel: FileExportImportViewModel = hilt
     var exportText by remember { mutableStateOf(false) }
     var backupDestination by rememberSaveable { mutableStateOf<String?>(null) }
     var andOtpChoice by remember { mutableStateOf(false) }
+    var pasteUri by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it) } }
     val andOtp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, false) } }
     val legacy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, true) } }
@@ -58,8 +59,9 @@ fun BackupScreen(onBack: () -> Unit, viewModel: FileExportImportViewModel = hilt
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionHeading("Bring your accounts", "Choose an export from your authenticator. Review each account before saving it on this device.")
                 Button({ open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Import or restore from file") }
+                TextButton({ pasteUri = true }, enabled = !state.busy) { Text("Enter an OTP setup link") }
                 TransferFeedback(state)
-                Text("Ente Auth TXT or encrypted JSON, Aegis, 2FAS v4, Proton Authenticator v1, andOTP and FreeOTP+ JSON, Bitwarden vault JSON or CSV, OTP URI lists and KamiAuth backups.",
+                Text("Choose Ente Auth TXT, HTML or encrypted JSON; Aegis, 2FAS v4, Proton v1, andOTP or FreeOTP+; Bitwarden JSON or CSV; or a standard OTP URI list.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton({ andOtpChoice = true }, enabled = !state.busy) { Text("Open encrypted andOTP file") }
                 HorizontalDivider()
@@ -78,6 +80,10 @@ fun BackupScreen(onBack: () -> Unit, viewModel: FileExportImportViewModel = hilt
             }
         }
     }
+    if (pasteUri) PasteOtpDialog(onDismiss = { pasteUri = false }, onSubmit = {
+        pasteUri = false
+        viewModel.scan(it)
+    })
     if (andOtpChoice) ModalBottomSheet(onDismissRequest = { andOtpChoice = false }) {
         Column(Modifier.padding(PageGutter)) {
             SectionHeading("Encrypted andOTP", "These files have no format marker. Choose the version used by the exporter.")
@@ -105,8 +111,21 @@ fun BackupScreen(onBack: () -> Unit, viewModel: FileExportImportViewModel = hilt
         dismissButton = { TextButton({ plaintextWarning = false }) { Text("Cancel") } })
     state.passwordFormat?.let { format -> PasswordDialog("$format backup password", false, viewModel::reset,
         state.busy, state.message, viewModel::decrypt) }
-    ImportPreviewDialog(state, viewModel::reset, viewModel::confirm)
+    ImportPreviewDialog(state, viewModel::reset, viewModel::confirm, onImported)
     qr.qrBatches?.let { ExportDialog(it, qr.currentBatchIndex, qrViewModel::nextBatch, qrViewModel::previousBatch, qrViewModel::dismiss) }
+}
+
+@Composable
+private fun PasteOtpDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    // Never persist pasted setup links in Android saved instance state.
+    var uri by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Enter an OTP setup link") },
+        text = {
+            OutlinedTextField(uri, { uri = it.take(8192) }, label = { Text("otpauth:// link") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        },
+        confirmButton = { TextButton({ onSubmit(uri.trim()) }, enabled = uri.isNotBlank()) { Text("Review account") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -117,7 +136,8 @@ internal fun TransferFeedback(state: TransferState) {
 }
 
 @Composable
-internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confirm: () -> Unit) {
+internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confirm: () -> Unit,
+                                 onImported: (() -> Unit)? = null) {
     val preview = state.preview ?: return
     AlertDialog(onDismissRequest = { if (!state.busy) cancel() },
         title = { Text(if (preview.completed) "Import results" else "Review ${preview.format}") },
@@ -139,6 +159,8 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
         confirmButton = {
             if (!preview.completed && preview.rows.any { it.status == ImportStatus.READY }) {
                 TextButton(confirm, enabled = !state.busy) { Text("Import accounts") }
+            } else if (onImported != null && preview.rows.any { it.status == ImportStatus.IMPORTED }) {
+                TextButton(onImported, enabled = !state.busy) { Text("Go to Home") }
             }
         },
         dismissButton = { TextButton(cancel, enabled = !state.busy) { Text("Close") } })

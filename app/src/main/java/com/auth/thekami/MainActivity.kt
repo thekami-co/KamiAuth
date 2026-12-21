@@ -80,7 +80,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val config = settings
             val screenState = rememberSaveableStateHolder()
-            KamiAuthTheme(config?.theme) {
+            KamiAuthTheme(config?.theme, config?.dynamicColor ?: true) {
                 Surface(Modifier.fillMaxSize()) {
                     when {
                         settingsFailed -> Box(contentAlignment = Alignment.Center) {

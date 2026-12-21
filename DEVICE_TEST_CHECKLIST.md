@@ -41,6 +41,17 @@ GitHub issue.
 
 For the redesign and migration changes, also test:
 
+- Resize the app around the 680 dp content breakpoint: verify one column on
+  compact widths and two on larger windows. Enter and exit toolbar search with
+  Back, rotate, and make sure drawer destinations and FAB actions work.
+- Compare a visible next code to the current code at the very next boundary.
+  Verify HOTP doesn't preview or advance when copied. Test code visibility,
+  spacing, identity and wallpaper color controls in Settings.
+- Export Ente's printable HTML and import it through the file picker. Verify
+  that each embedded QR produces a review row, a broken PNG is reported, and
+  unsupported Steam entries do not appear as imported. Confirm the HTML is
+  never displayed in a browser.
+
 - At large font sizes and in landscape, open search with the keyboard visible,
   operate the FAB menu, scroll settings categories, and finish manual entry.
   Controls should stay readable and reachable. Toggle light, dark and system

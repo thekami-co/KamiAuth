@@ -16,12 +16,14 @@ import javax.inject.Inject
 
 internal const val MaxImportEntries = 2_000
 
-data class ImportRow(val source: String, val label: String?, val account: OtpAuthUri?, val problem: String? = null)
+data class ImportRow(val source: String, val label: String?, val account: OtpAuthUri?, val problem: String? = null,
+                     val unsupported: Boolean = false)
 data class DecodedAccounts(val format: String, val rows: List<ImportRow>) {
     val entries: List<OtpAuthUri> get() = rows.mapNotNull { it.account }
     val skipped: Int get() = rows.count { it.account == null }
 }
-class ImportFailure(message: String) : IllegalArgumentException(message)
+open class ImportFailure(message: String) : IllegalArgumentException(message)
+private class UnsupportedOtp(message: String) : ImportFailure(message)
 class BackupPasswordRequired internal constructor(internal val envelope: String, val vendor: BackupVendor = BackupVendor.TWO_FAS) :
     IllegalArgumentException("Backup password required")
 
@@ -32,6 +34,16 @@ class AccountFileCodec @Inject constructor(
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     fun toUriText(entries: List<OtpAuthUri>): String = entries.joinToString("\n", transform = builder::build)
+
+    internal fun qrRow(source: String, uri: String): ImportRow {
+        if (uri.startsWith("otpauth://steam/", true)) {
+            return ImportRow(source, null, null, "Steam codes are not supported", unsupported = true)
+        }
+        return when (val result = parser.parse(uri)) {
+            is OtpResult.Success -> prepared(source, result.value)
+            is OtpResult.Failure -> ImportRow(source, null, null, result.error.message)
+        }
+    }
 
     fun toJson(entries: List<OtpAuthUri>): String = json.encodeToString(ExportedAccountsFile.serializer(),
         ExportedAccountsFile(accounts = entries.map {
@@ -98,11 +110,7 @@ class AccountFileCodec @Inject constructor(
         val format = if (lines.any { "codeDisplay=" in it.value }) "OTP URI text (Ente-compatible)" else "OTP URI text"
         return DecodedAccounts(format, lines.map { (index, line) ->
             val source = "Line ${index + 1}"
-            if (line.trim().startsWith("otpauth://steam/", true)) return@map ImportRow(source, null, null, "Steam codes are not supported")
-            when (val result = parser.parse(line.trim())) {
-                is OtpResult.Success -> prepared(source, result.value)
-                is OtpResult.Failure -> ImportRow(source, null, null, result.error.message)
-            }
+            qrRow(source, line.trim())
         })
     }
 
@@ -245,7 +253,7 @@ class AccountFileCodec @Inject constructor(
             account.algorithm.name, account.digits.toLong(), account.period, account.counter)
         ImportRow(source, displayLabel(safe.issuer, safe.accountName), safe)
     } catch (e: ImportFailure) {
-        ImportRow(source, displayLabel(account.issuer, account.accountName), null, e.message)
+        ImportRow(source, displayLabel(account.issuer, account.accountName), null, e.message, e is UnsupportedOtp)
     }
 
     private fun records(format: String, rows: JsonArray, label: (JsonObject) -> String?,
@@ -258,16 +266,16 @@ class AccountFileCodec @Inject constructor(
             try {
                 prepared(source, parse(item))
             } catch (e: ImportFailure) {
-                ImportRow(source, label(item), null, e.message)
+                ImportRow(source, label(item), null, e.message, e is UnsupportedOtp)
             }
         })
     }
 
     private fun entry(type: String, name: String, issuer: String?, secret: String, algo: String,
                       digits: Long, period: Long, counter: Long): OtpAuthUri {
-        val otpType = OtpType.fromString(type) ?: throw ImportFailure("Unsupported OTP type")
+        val otpType = OtpType.fromString(type) ?: throw UnsupportedOtp("Unsupported OTP type")
         val algorithm = OtpAlgorithm.entries.find { it.name.equals(algo.trim(), ignoreCase = true) }
-            ?: throw ImportFailure("Unsupported OTP algorithm")
+            ?: throw UnsupportedOtp("Unsupported OTP algorithm")
         if (name.isBlank() || name.length > 512 || name.any(Char::isISOControl)) throw ImportFailure("Invalid account name")
         if (issuer != null && (issuer.length > 512 || issuer.any(Char::isISOControl) || ':' in issuer)) throw ImportFailure("Invalid issuer")
         if (secret.length > 512 || !Base32.isValidSecret(secret)) throw ImportFailure("Invalid Base32 secret")

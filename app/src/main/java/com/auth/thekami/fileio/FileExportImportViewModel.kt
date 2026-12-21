@@ -99,7 +99,14 @@ class FileExportImportViewModel @Inject constructor(
             encrypted = EncryptedInput.Kami(bytes)
             _state.update { it.copy(passwordFormat = ".kami") }
         } else {
-            try { prepare(withContext(Dispatchers.Default) { codec.decode(bytes.decodeToString(throwOnInvalidSequence = true)) }) }
+            try {
+                val decoded = withContext(Dispatchers.Default) {
+                    val text = bytes.decodeToString(throwOnInvalidSequence = true)
+                    if (EnteHtmlExport.recognizes(text)) EnteHtmlExport.decode(text, EmbeddedQrReader::read, codec::qrRow)
+                    else codec.decode(text)
+                }
+                prepare(decoded)
+            }
             catch (e: BackupPasswordRequired) {
                 encrypted = EncryptedInput.External(e.vendor, e.envelope)
                 _state.update { it.copy(passwordFormat = e.vendor.label) }

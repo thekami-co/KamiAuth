@@ -77,6 +77,7 @@ private const val TAB_MANUAL = 1
 fun AddAccountScreen(
     onAccountAdded: () -> Unit,
     onNavigateUp: () -> Unit,
+    onImported: (() -> Unit)? = null,
     manual: Boolean = false,
     viewModel: AddAccountViewModel = hiltViewModel(),
     transfer: FileExportImportViewModel = hiltViewModel()
@@ -163,7 +164,7 @@ fun AddAccountScreen(
     ImportPreviewDialog(transferState, {
         cameraActive = false
         transfer.reset()
-    }, transfer::confirm)
+    }, transfer::confirm, onImported)
 }
 
 private suspend fun coroutineScopeForScanError(host: SnackbarHostState) { host.showSnackbar("No readable QR code in this image") }

@@ -55,13 +55,6 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
         }
     }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(0, replayExpirationMillis = 0), replay = 1)
 
-    fun copyErrorCleared() { _message.value = null }
-    fun changeSort(order: AccountSort) {
-        viewModelScope.launch {
-            try { settings.setSort(order) }
-            catch (_: java.io.IOException) { _message.value = "Couldn't save sort preference" }
-        }
-    }
     fun delete(id: String, done: () -> Unit = {}) = mutate(done) { storage.deleteAccount(id) }
     fun update(id: String, entry: OtpAuthUri, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry) }
     fun advance(id: String) = mutate { storage.advanceCounter(id) }

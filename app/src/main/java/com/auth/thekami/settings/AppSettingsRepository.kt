@@ -39,6 +39,15 @@ enum class LockMethod(val label: String) {
 
 enum class AppTheme { SYSTEM, LIGHT, DARK }
 enum class AccountSort(val label: String) { MANUAL("Manual order"), ISSUER("Issuer"), ACCOUNT("Account name") }
+enum class AccountIdentity { LOGO, NAME, LOGO_AND_NAME }
+enum class AccountDensity { COMFORTABLE, COMPACT }
+
+data class AccountAppearance(
+    val identity: AccountIdentity = AccountIdentity.LOGO,
+    val density: AccountDensity = AccountDensity.COMFORTABLE,
+    val showCurrent: Boolean = true,
+    val showNext: Boolean = true
+)
 
 data class AppSettings(
     val allowScreenshots: Boolean = false,
@@ -46,6 +55,8 @@ data class AppSettings(
     val passwordVerifier: String? = null,
     val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE,
     val theme: AppTheme = AppTheme.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val accountAppearance: AccountAppearance = AccountAppearance(),
     val sort: AccountSort = AccountSort.MANUAL,
     val showUsername: Boolean = true,
     val onboardingDone: Boolean = false,
@@ -64,6 +75,11 @@ class AppSettingsRepository @Inject constructor(
         val LOCK = stringPreferencesKey("lock_method")
         val PASSWORD = stringPreferencesKey("password_verifier")
         val THEME = stringPreferencesKey("theme")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val IDENTITY = stringPreferencesKey("account_identity")
+        val DENSITY = stringPreferencesKey("account_density")
+        val SHOW_CURRENT = booleanPreferencesKey("show_current_code")
+        val SHOW_NEXT = booleanPreferencesKey("show_next_code")
         val SORT = stringPreferencesKey("default_sort")
         val SHOW_USERNAME = booleanPreferencesKey("show_username")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
@@ -81,6 +97,13 @@ class AppSettingsRepository @Inject constructor(
                 prefs[Keys.AUTO_LOCK_MINUTES] ?: AutoLockDuration.ONE_MINUTE.minutes
             ),
             theme = AppTheme.entries.find { it.name == prefs[Keys.THEME] } ?: AppTheme.SYSTEM,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
+            accountAppearance = AccountAppearance(
+                identity = AccountIdentity.entries.find { it.name == prefs[Keys.IDENTITY] } ?: AccountIdentity.LOGO,
+                density = AccountDensity.entries.find { it.name == prefs[Keys.DENSITY] } ?: AccountDensity.COMFORTABLE,
+                showCurrent = prefs[Keys.SHOW_CURRENT] ?: true,
+                showNext = prefs[Keys.SHOW_NEXT] ?: true
+            ),
             sort = AccountSort.entries.find { it.name == prefs[Keys.SORT] } ?: AccountSort.MANUAL,
             showUsername = prefs[Keys.SHOW_USERNAME] ?: true,
             onboardingDone = prefs[Keys.ONBOARDING] ?: false,
@@ -107,6 +130,11 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setTheme(theme: AppTheme) { context.settingsDataStore.edit { it[Keys.THEME] = theme.name } }
+    suspend fun setDynamicColor(enabled: Boolean) { context.settingsDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled } }
+    suspend fun setIdentity(identity: AccountIdentity) { context.settingsDataStore.edit { it[Keys.IDENTITY] = identity.name } }
+    suspend fun setDensity(density: AccountDensity) { context.settingsDataStore.edit { it[Keys.DENSITY] = density.name } }
+    suspend fun setShowCurrent(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_CURRENT] = show } }
+    suspend fun setShowNext(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_NEXT] = show } }
     suspend fun setSort(sort: AccountSort) { context.settingsDataStore.edit { it[Keys.SORT] = sort.name } }
     suspend fun setShowUsername(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_USERNAME] = show } }
 
