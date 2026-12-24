@@ -35,6 +35,16 @@ Discord, GitLab, Dropbox, Twitch, Proton and Bitwarden marks use SVG paths
 from Simple Icons v14.15.0, converted to colored Android vectors.
 https://github.com/simple-icons/simple-icons/tree/14.15.0 (CC0 1.0 project).
 Marks remain subject to their owners' trademark terms.
+
+Font Awesome Free 7.2.0 by Fonticons, Inc. (copyright 2026), CC BY 4.0:
+https://github.com/FortAwesome/Font-Awesome/tree/7.2.0/svgs/brands
+https://creativecommons.org/licenses/by/4.0/
+Facebook (facebook.svg), LinkedIn (linkedin.svg), Amazon (amazon.svg),
+Amazon Web Services (aws.svg), Notion (notion.svg), Cloudflare (cloudflare.svg),
+Firefox (firefox-browser.svg), and Reddit (reddit.svg). Source paths retained;
+converted to Android vectors, centered and tinted. Marks identify issuers
+only; their owners' trademark terms apply and no endorsement is implied.
+
 Other notices: AndroidX/Compose https://source.android.com/license;
 Bouncy Castle https://www.bouncycastle.org/licence.html;
 Lazysodium https://github.com/terl/lazysodium-android (MPL-2.0);

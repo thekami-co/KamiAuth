@@ -88,7 +88,11 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit, onAppe
                 BoxWithConstraints(Modifier.align(Alignment.TopCenter).widthIn(max = VaultMaximumWidth).fillMaxSize()) {
                     val fontScale = LocalDensity.current.fontScale
                     val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
-                    val gap = if (settings.accountAppearance.density == AccountDensity.COMPACT) 8.dp else 12.dp
+                    val gap = when (settings.accountAppearance.density) {
+                        AccountDensity.COMPACT -> 6.dp
+                        AccountDensity.COMFORTABLE -> 8.dp
+                        AccountDensity.SPACIOUS -> 12.dp
+                    }
                     LazyVerticalGrid(columns = GridCells.Fixed(columns),
                         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp,
                             bottom = bottomInset + if (search) 20.dp else 100.dp),

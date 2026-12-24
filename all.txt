@@ -1,0 +1,1450 @@
+KAMIAUTH — COMPLETE SOURCE GUIDE
+Checkout: a3028d38b8f390dee28acfc99d8ad51fc1d86a00
+
+This describes the checked-out source, not an installed APK or a particular release.
+UNVERIFIED means source alone does not establish the actual result. The app was
+not built or run. The report contains no OTP seeds, codes, passwords, signing
+material, or sample credentials. The words used to label those fields are listed.
+
+Contents: 1. Project map; 2. Screens, controls and flows; 3. Internal behavior;
+4. Design; 5. Gaps and documentation differences; 6. Shorter text suggestions;
+7. Exact app text by screen; 8. Tracked-file coverage checklist.
+
+1. PROJECT MAP
+
+KamiAuth is an Android authenticator. It stores accounts locally and generates
+TOTP (time-based) and HOTP (counter-based) codes without a KamiAuth login or server.
+It can read a setup QR or supported export, take manual entries, copy OTPs,
+transfer accounts, and create a password-protected file for recovery. The app
+does not sync the vault. An Android document provider can sync a file you put
+there, and support, email, and share actions launch other apps.
+
+The app ID is com.auth.thekami. Minimum Android 8.0/API 26; compile and target
+SDK 35. Kotlin 2.0.21, Gradle wrapper 8.10.2, AGP 8.6.0, Java 17, Compose BOM
+2024.12.01 with Material 3, Navigation Compose 2.8.5, Lifecycle, Hilt and KSP,
+Coroutines/Flow, DataStore 1.1.1 and Room 2.6.1. Add uses CameraX 1.4.1,
+bundled ML Kit barcode scanning 17.3.0, and ZXing 3.5.3 for QR generation/embedded
+QR handling. Uses Kotlin serialization for file data, AndroidX Biometric for
+device auth, and vendor-format crypto libraries for documented import formats.
+Check app/build.gradle.kts, settings.gradle.kts and gradle/libs.versions.toml.
+
+  app/            Android entry point, UI, settings, app lock, shortcuts,
+                  import/export, migration codecs, QR, and resources.
+  otp/            Kotlin OTP types, Base32, URI parser/builder, generators,
+                  clock/window, and provisioning identity comparisons.
+  storage/        Room schema, migration, DAO, repository and storage use cases.
+  core/crypto/    Android Keystore access and local AES-GCM wrapper.
+  auth/           Legacy Firebase auth, email validation and credential/sign-in
+                  use cases. A Gradle module, not linked into the Android app.
+  backup/         Legacy Firestore backup data layer and recovery helpers.
+                  A Gradle module, not linked into the Android app.
+  .github/       CI/release scripts/tests, workflow and funding metadata.
+  gradle/         Version catalog and wrapper; root build and settings wire modules.
+  docs/, README   Human docs; they are not runtime behavior. See section 5.
+
+Main app source is under app/src/main/java/com/auth/thekami/ (called APP below).
+`ui/` contains about, addaccount, components, export, lock, onboarding, otplist,
+settings and theme. `fileio/` handles documents and review; `migration/` handles QR
+transport and Google payloads; `qr/` draws bitmaps. `res/` contains app/icon assets,
+fonts, strings, window theme and backup rules; `assets/` contains credits.
+`src/test` and `src/androidTest` hold test code, not app screens. Tests cover OTP
+vectors/validation, vendor and transfer samples, theme and issuer lookup, native
+Ente and embedded QR, password verification, Room migration and Keystore behavior.
+Legacy module tests and release-policy tests are separate. No results were gathered.
+
+2. SCREENS, CONTROLS AND FLOWS
+
+In this section, paths without a repo prefix are relative to APP. Shared Back
+arrows pop or navigate up according to the caller. Platform controls can vary.
+
+2.1 Launch and first setup — MainActivity.kt:onCreate;
+navigation/KamiAuthNavGraph.kt:KamiAuthNavGraph;
+ui/onboarding/OnboardingScreen.kt:OnboardingScreen, BrandIntro.
+1. Start the app. It applies screen protection and loads settings. A centered
+   spinner is shown while waiting; if the settings cannot be read, a warning
+   replaces it and no retry button is drawn. A configured lock gates the vault.
+2. New users see a short logo/name reveal; then the optional preferred-name
+   text field and Continue. Input is limited to 64 characters. Continue works
+   without a name. Next come privacy and backup explanations, each with Continue
+   and Back. The preferred name is stored but no screen uses it after setup.
+3. The last step shows Import accounts (opens setup Data & Backup), Scan QR
+   (opens setup Add Account), Start fresh (completes setup), and Back. System Back
+   goes to the previous step after step one when not busy. Completion can show
+   progress/error. Saving a single scanned/manual QR-form account or continuing
+   from bulk import results finishes setup; merely opening the picker does not.
+   Successful completion replaces setup with Home. Returning users go to Home
+   after successful unlock if needed.
+
+2.2 Home, account copy, search and quick add — ui/otplist/OtpListScreen.kt:
+OtpListScreen, HomeToolbar, AddAccountMenu, AddOption, AccountActions;
+AccountCard.kt:AccountCard, CycleEdge; VaultDrawer.kt:VaultDrawer, DrawerLink.
+Top: hamburger, centered app name, Search accounts. Body: loading/error or
+unreadable warning, then the keyed scrolling cards; an entirely empty vault
+shows No accounts yet, a hint and Import accounts. Under a nonempty list a
+Plan for recovery button opens Data & Backup when the last encrypted save is
+missing or more than 30 days old. Bottom: +. Launch the drawer with the menu
+or an edge gesture when enabled. From top: KamiAuth, Home (closes drawer),
+Settings, Data & Backup, Security, Appearance, Support, About KamiAuth, divider,
+version/credit. Drawer links close it before navigation. There is no nav bar.
+
+Copy: find the issuer/account label; tap its card. The exact current code shown
+for that window (not Next) is copied without grouping spaces. Android clipboard
+is marked sensitive, a Code copied toast appears, and copy haptics can be on.
+Usage is recorded; with Recent/Frequent sort the row can move. Masking replaces
+digits with bullets but copy still works. TOTP can show the next code separately
+and a top countdown line; HOTP has no time bar and copying does not advance it.
+If generation fails the card says Code unavailable. Unreadable vault rows are
+not shown as cards. Logo mode can still display labels; details below.
+
+Search: tap magnifier, type into focused field, use Clear to empty it, or Close
+/Back to leave and clear the query. Search ignores case and requires every word
+to match issuer, name, type, algorithm, digits, period or tags. It does not
+search notes or setup keys. Empty results have their own hint. FAB and backup
+reminder are hidden while searching. Drawer gestures are disabled while search
+or quick-add is open.
+
+Quick add: tap + to open Scan QR code, From gallery, Enter manually above it.
+They open scanner, scanner with auto image picker, or the manual form respectively.
+Tap + again, tap outside, or use Back to close. Long-press a card instead to
+open a scrollable sheet: title is issuer or account, then account label when
+issuer exists, Edit account, Share, Show QR code, Delete, Account details,
+Cancel. Choosing an action closes the sheet and opens its detail route; Cancel
+closes only the sheet. Share and Delete show confirmation; QR shows a code dialog.
+
+2.3 Scanner and gallery — ui/addaccount/AddAccountScreen.kt:AddAccountScreen,
+ScanTabContent; QrScannerView.kt:QrScannerView, ScanFrameOverlay;
+GalleryQrDecoder.kt:decode; fileio/FileExportImportSection.kt:TransferFeedback,
+ImportPreviewDialog. Get here from +, setup Scan QR, Data & Backup's QR import,
+or the Android Scan QR tile. Top: Add Account with Back, Scan QR and Manual
+Entry tabs. Under the tabs are transfer progress/error and Reset transfer
+when a multi-frame transfer is active. The inactive body explains scanning;
+camera access is optional. Start camera activates it; Enable camera requests
+Android permission and starts it on grant. Live mode shows rear-camera preview,
+white guide and alignment or camera-unavailable caption. The guide is visual,
+not a crop. No torch or camera switch is drawn. Bottom: Choose from Gallery
+opens an Android GetContent image picker; selecting an image tries its first
+QR result. No readable QR produces a snackbar; cancel returns without import.
+
+QR flow: point the camera at a supported QR or choose a QR image. A valid
+single setup URI stops the active camera and opens the editable prefilled
+form; review it, then Add Account. Google transfer QR opens a review for one
+batch; repeat for other batches. A KamiAuth QR may require multiple frames;
+hold steady, wait for the count, then review and import. Reset clears the
+transfer, and unrelated codes during an active KamiAuth transfer are rejected.
+Camera view is not rendered while a bulk preview is present. Back from single
+prefill returns to the scanner; Back from scanner returns to the prior screen.
+
+2.4 Manual, QR prefill, edit — ui/addaccount/AddAccountScreen.kt:
+ManualEntryTabContent, AlgorithmDropdown, DigitsDropdown; AddAccountViewModel.kt;
+ui/otplist/AccountDetailScreen.kt:AccountDetailScreen for edit. Select Enter
+manually, the Manual Entry tab, a valid single QR, or Edit account from Details
+or the card sheet. Enter Account Details (add), or Edit Account (edit):
+  a. Account identity heading/hint, then Issuer and Account fields. New manual
+     wants an issuer; an existing/prefilled issuer-less account can use a name.
+     If account text is blank, submit uses issuer. Colons are rejected in issuer,
+     or in account name when saving without issuer.
+  b. Masked Secret key with Show/Hide and Base32 validation/help. Private notes
+     and comma-separated tags are optional. Notes are not searched; tags are.
+  c. Advanced Options summarizes type/digits. Tap to expand or hide. TOTP and
+     HOTP chips change the type. Tapping the read-only Algorithm or Digits field
+     opens a dropdown; choose SHA1/SHA256/SHA512 or 6/7/8/9/10. TOTP shows Period
+     (1–86,400 seconds in this form); HOTP shows Initial counter (nonnegative).
+     New entries start with TOTP, SHA1, 6 digits, 30 seconds and counter 0.
+  d. Add Account or Save Changes checks validation and busy state. The button
+     becomes Saving… while active. Errors are a snackbar on Add and inline on
+     Edit. Successful edit returns to Details or back to Home, depending on entry.
+     Back from the form opened by the scanner tab returns to Scan; there is no
+     tab bar while editing, and no discard dialog. Most draft fields use `remember`.
+
+2.5 Details, reorder, advance, share and removal —
+ui/otplist/AccountDetailScreen.kt:AccountDetailScreen, AccountQrDialog.
+Open through Home long-press > Account details or a duplicate entry. The header
+has Back. Above the content: error if present; loading or Account unavailable
+if no usable row. Then: same copy card with logo-and-name and alternate label
+enabled; configuration shows type/algorithm/digits; TOTP period or HOTP counter;
+Advance counter for HOTP, Edit account, Show account QR; Custom order explanation,
+Move up/Move down (enabled only within available same-pin neighbors), and Delete
+account. Move affects Home under Custom sorting. Notes/tags are in Edit only.
+Advance updates the stored HOTP counter and refreshes the card. It is not copy.
+
+Show account QR opens a dialog with warning, QR image or loading/generation
+failure, and Close. This QR contains a setup secret, not just one code. Share in
+the Home sheet opens an explicit warning, Continue to Share and Cancel; continue
+sends a setup URI via Android chooser, or shows a toast if no handler. Delete
+in either place opens a reversible Trash dialog: warning, Move to Trash, Cancel.
+On a successful move the account leaves Home and the detail route closes.
+
+2.6 Duplicates and Recently Deleted — ui/otplist/AccountManagementScreen.kt:
+AccountManagementScreen, AccountManagementViewModel. From Data & Backup or
+settings search. Duplicate Accounts: error if needed, explanatory heading,
+loading/unreadable/no-match states, then groups of matching rows with identity
+and creation date. Tap a row for Details; per-row Move to Trash opens reversible
+confirmation. Nothing is merged automatically. Recently Deleted: retention
+message, loading/empty/error, Empty Trash if nonempty, then identity, deletion
+date/days left, Restore and Permanently delete for each row. Unreadable rows
+cannot be restored. Restore is immediate if valid and not a duplicate; the row
+returns to the active list. Permanent delete and Empty Trash require a dialog
+with Cancel and Delete permanently. No codes are displayed here.
+
+2.7 Settings and search — ui/settings/SettingsScreen.kt:SettingsScreen,
+PreferenceAnchor, Toggle; ui/components/PreferenceComponents.kt:
+PreferenceGroup, PreferenceLink, PreferenceChoice; VaultComponents.kt:VaultPage,
+VaultSheet. Open drawer > Settings. The top bar has Back and a search icon.
+Preferences lists Data & Backup (opens destination), Security, Appearance,
+General; Help and information lists Support and About KamiAuth (destinations).
+Search replaces the index with a focused field, help or results. It uses a
+fixed list of labels/keywords, not full-text indexing. Clear empties a nonblank
+query or closes search when blank. Tap a result to open a page and scroll to
+a highlighted preference, or open Data & Backup/Trash/Duplicates. It filters
+out some unavailable rows. Back closes search, goes up in settings, or pops
+direct routes. Some page branches are local state, not independent routes.
+
+Appearance (also direct drawer link): Theme group has Color theme; Wallpaper
+colors switch is only shown on Android 12+ with Follow system. ThemePreference
+and ThemeSelector in ui/settings/ThemeSelector.kt render a radio sheet with
+five named swatches and Follow system text. Tap selects and closes; swipe/outside
+or Back can dismiss. Account cards group: Account identity (Logo/Name/Logo and
+name) and Card spacing (Comfortable/Compact/Spacious). Code visibility: separate
+Show current OTP and Show next time-based OTP switches; a hidden current code
+can be copied. Generic choice sheets show title, radio rows and Done. Selecting
+a row closes and writes the choice if changed; Done closes without a new choice.
+
+General: account list group has Default sorting (Custom, Issuer, Account name,
+Frequently used, Recently used, Newest first) and Show usernames below issuers.
+Interaction has Haptic feedback on copy and Quick Settings shortcuts. That
+instruction page shows Available tiles with Add New Account and Scan QR info;
+it does not install them. Edit Android Quick Settings to add a tile. The tile
+opens the appropriate Add surface after any required device/app unlock; Scan
+does not immediately enable the camera. See shortcuts/VaultTiles.kt and manifest.
+
+2.8 Security settings and unlock — ui/settings/SettingsScreen.kt; SettingsViewModel.kt;
+ui/lock/LockScreen.kt:LockScreen; MainActivity.kt:authenticate, checkPassword;
+lock/BiometricAuthenticator.kt; fileio/FileExportImportSection.kt:PasswordDialog.
+Security (also direct drawer link): App lock group explains storage protection,
+then Unlock method choice. Available choices are No app lock, enrolled Android
+capabilities (Biometrics, Device PIN/pattern/password or combined where offered)
+and App password. If enabled, Lock after leaving opens On launch only,
+Immediately, 30 seconds, 1 minute or 5 minutes; Change app password is available
+for the password method. Screen privacy group has Screenshot protection and an
+API 33+ Recents control that is disabled if screenshot protection already hides
+the preview. Switch rows toggle the whole row; progress/error appear below.
+
+Set app password: choose the method, type and confirm at least 8 characters,
+Continue to save, or Cancel. Changing/leaving app-password mode first opens
+Confirm current app password; changing the password next opens Set app password.
+The unlock session invalidates on method/verifier change. On a later launch or
+return after the chosen timeout, the vault is replaced by Unlock KamiAuth:
+lock icon, title, description, password field and Unlock (or available device
+auth buttons), explanatory help, then inline error. App password input clears
+when submitted; wrong password/too-early retry display messages. Device auth
+invokes AndroidX BiometricPrompt or the pre-30 credentials activity; cancel
+does not unlock. Missing enrollment advises Android settings. No app password
+reset is available. Backup password is separate. Platform prompt wording other
+than app-provided title/Cancel and Android's returned error is UNVERIFIED.
+
+2.9 Data & Backup and its sheets/dialogs — fileio/FileExportImportSection.kt:
+BackupScreen, BackupGroup, BackupRow, PasteOtpDialog, PasswordDialog,
+ImportPreviewDialog, TransferFeedback; FileExportImportViewModel.kt;
+ui/export/ExportDialog.kt:ExportDialog; ExportViewModel.kt.
+Open from drawer, Settings, Home empty/reminder, setup import, or settings search.
+Top is Back with Data & Backup. Body starts with busy/progress/success/error.
+Then Backup (Create encrypted backup with date or no backup; Restore backup);
+Import accounts (Import from a file, Import from QR when wired, More import
+options); Export accounts (plaintext, Transfer by QR); Manage accounts (Duplicate
+accounts, Recently deleted, when wired). Main file/QR operations are disabled
+while busy. The setup file route omits the dedicated QR row and management rows.
+
+Import a file: tap Import from a file; Android OpenDocument lets you choose a
+file. Restore backup uses the same picker/decoder. For encrypted files, enter
+the correct backup password in the password dialog, Continue or Cancel; an
+incorrect password or unusable file shows feedback and does not import.
+More import options opens a sheet containing:
+  • Enter an OTP setup link → dialog with masked link field, Review account,
+    Cancel. Review parses the link through the shared scanner import logic.
+  • Open encrypted andOTP file → second sheet explaining format, then
+    Password-protected backup or Legacy encrypted backup; opens the matching
+    file variant picker. It cannot infer that variant from a format marker.
+  • Supported file formats → scrollable list/description and Done.
+Close any sheet with Back/dismiss. Android picker text comes from the provider.
+
+Review and commit: top says Review plus format, or Import results after save.
+Below are counts by status, scrollable rows with source, label and detail; then
+progress/message. Import accounts saves ready entries together, with no per-row
+checkbox. Duplicates, invalid and unsupported rows are not imported; existing
+accounts are not replaced. Close dismisses when not busy. Successful onboarding
+review offers Go to Home. Standard clipboard/QR and provider actions do not need
+a server. Exact format boundaries are in section 3.
+
+Encrypted backup: Create encrypted backup → Protect your backup, password,
+confirmation and Continue/Cancel → Android CreateDocument with suggested filename
+KamiAuth.kami → write encrypted file → status/date. Dialog displays the minimum
+and no-reset warning; passwords must match. Save the file separately, and verify
+restore before removing the old vault. The app only records its save, not a
+provider sync guarantee. Restore: pick the .kami file, unlock the file with its
+backup password, review, tap Import accounts, then Close (or Go to Home in setup).
+It adds missing active accounts, retaining notes/tags where stored.
+
+Plaintext export: Export to a plaintext file → sheet with warning and format
+rows OTP URI text or KamiAuth JSON → Export without encryption? warning →
+Export plaintext or Cancel → Android CreateDocument with suggested filename
+OTP-accounts.txt or KamiAuth.json. This exports reusable setup data, not a safe
+backup. The write path rejects empty/unreadable vaults and file-size overflows.
+
+Transfer by QR: tap the row, wait for preparation, scan on another KamiAuth
+device. Dialog top title, QR image/preparation or failure message, multi-frame
+Pause/Resume and Previous / number / Next, security warning, Done. Multi-frame
+playback advances after about 700 ms per ready frame and loops; manual controls
+stop at boundaries. The QR contains unencrypted setup data. Done/Back closes.
+
+2.10 Support and About — ui/about/SupportScreen.kt:SupportScreen;
+AboutScreen.kt:AboutScreen; TheKamiLinks.kt. Drawer or Settings routes.
+Support: Back; Project help with Issues and suggestions (GitHub Issues), GitHub
+repository, Discord community; Email TheKami with privacy warning and Android
+support/general contact rows (mail app); Support development with Support This
+App (SupportKori) and More Ways to Support TheKami (blog). All open externally;
+no donation checkout in the app. Missing handlers trigger toasts.
+About: Back; brand tile, app name, version/build and credit; Privacy information
+and Third-party licenses and credits open scrollable dialogs with Done;
+KamiAuth on GitHub opens the repo; Rate on Google Play only if the installer
+is detected as Play, with repo fallback. Find TheKami online opens GitHub,
+Discord, YouTube, X, Instagram and Facebook from labeled rows. Neither the
+conditional rate link nor the source proves a Play listing exists (UNVERIFIED).
+
+3. WHAT HAPPENS INSIDE
+
+OTP: OTP module decodes Base32 and uses HMAC SHA1, SHA256 or SHA512. HOTP uses
+the stored counter and standard truncation and pads the requested digits.
+TOTP uses Unix wall-clock seconds divided by the entry's period in place of the
+counter. Cards share a wall-clock tick, cache code generation by slot, and
+compute the optional next code and progress from the same sampled window.
+Clock accuracy matters. The standard URI parser recognizes TOTP/HOTP, rejects
+malformed input in new flows and has a legacy path for old data. Import and form
+validation have extra bounds. No Steam algorithm, push approval or passkeys.
+
+Vault: storage creates/observes Room v2 rows. The v1→v2 migration adds use count,
+last-used time and deletion time; it does not replace the encrypted payload.
+Per-account payload is a provisioning URI, or JSON wrapping the URI, notes and
+tags. Only the payload is encrypted; ID, order, use/deletion timestamps and pin
+state are metadata columns. Android Keystore protects the AES-256-GCM key;
+StrongBox is preferred where supported with fallback. Data is not stored in a
+cloud account. Missing/unreadable entries are reported, not silently erased.
+Writes use transactions. Duplicate identity ignores case/whitespace of labels,
+Base32 cosmetic formatting and HOTP progress; it includes the actual normalized
+setup data. Restore checks duplicates again and appends to order. Trash keeps
+entries up to 30 days; a foreground job purges expired rows about once a minute.
+Trash dates use wall clock. Manual move is within the existing pin grouping.
+
+Settings/auth: preferences persist in DataStore. Defaults include no app lock,
+screenshot protection on, one-minute timeout when enabled, Follow system,
+wallpaper colors off, Logo, Comfortable, current and next visible, Custom
+sorting, usernames on and copy haptics off. MainActivity keeps unlock state
+in memory; background timing uses elapsed time and rechecks on return. It uses
+FLAG_SECURE and supported Recents controls. App password uses a salted password
+verifier; newly set/changed verifiers are protected by Keystore-backed encryption,
+and a legacy verifier is readable. Retry delay is local and short; no claim of
+remote authentication. Portable .kami uses a separate password-derived key
+(PBKDF2-HMAC-SHA256) and AES-GCM with its own random salt/nonce. A file backup
+does not need the old device's Keystore key; it needs the backup password.
+
+Files/QR: app uses Android document providers, dispatches IO and heavy parsing
+or bitmap/crypto work away from the UI, and recognizes supported formats by
+content. Limits include 4 MiB input files and up to 2,000 entries. Encrypted Ente
+uses the supplied password and file parameters with an on-device memory budget;
+availability for a given native device or export is UNVERIFIED. Embedded Ente
+HTML is parsed for the supported QR image layout without a WebView/remote fetch.
+Native JSON v1 and .kami v1 are supported. Import readers also cover OTP URI text;
+Aegis v1 with supported DB versions and password slots or plaintext; 2FAS v4 plain
+or encrypted; Ente Auth TXT, printable HTML or encrypted JSON v1; Proton v1 plain
+or encrypted; andOTP plain and current/legacy password binary; FreeOTP+ JSON;
+and OTP fields from Bitwarden plaintext password vault JSON/CSV. Vendor metadata
+is not universally preserved. No direct Microsoft Authenticator/Authy vault
+reader, encrypted Bitwarden vault import, standard FreeOTP native reader, or
+generic OpenPGP import found. Format/OS variations beyond the code are UNVERIFIED.
+KamiAuth's QR transport reassembles numbered chunks, including out of order,
+and checks the full payload digest for corruption (not sender authentication).
+Google migration QR is read in batches; the active export does not produce
+Google-format QR. Plaintext file and QR exports omit private notes/tags;
+encrypted backup keeps them, but not the Trash, preferences or usage history.
+
+Navigation: single Hilt FragmentActivity hosts Compose. When unlock state allows,
+the saveable-state holder contains a linearly stacked NavHost. Source routes:
+welcome, setup_file, setup_scan, otp_list, add_account, add_gallery, manual,
+settings, appearance, security, support, about, backup, backup/{target},
+duplicates, trash, account/{id}, account/{id}/{action}. Most settings subpages
+are local enum state. Modal UI uses local state rather than routes; a sheet can
+route into a detail action. Quick Settings intents are consumed after navigation.
+No external OTP deep-link intent filter in the manifest; the user can paste
+the setup URI in the app. App and Android provider back stacks are distinct.
+
+Build/release: the workflow defines JVM and Android emulator checks. A successful
+main push can build, verify and publish a signed APK and AAB as separate assets;
+PR/manual runs validate, no Play upload step. The local source version fallback
+is not proof of a public version. CI/build/device results are UNVERIFIED here.
+
+4. THEME AND LAYOUT
+
+ui/theme/Color.kt sets these base roles (HEX in row order: background, surface,
+brand/swatch, actual primary, main text, muted text, outline):
+  TheKami Dark   #100A09 #211F1D #C1FF72 #C1FF72 #F5EDE8 #C9C0B8 #928A82
+  TheKami Light  #FFFFFF #F5F5F5 #719F37 #42651A #20251D #4E5848 #687361
+  Tokyo Night   #1A1B2E #24283B #BB9AF7 #BB9AF7 #F0ECFA #CBC3DB #9D91B3
+  Cappadocia    #E9DCC9 #F5EBDD #A65D42 #783A27 #322319 #594337 #836755
+  Midnight Ocean #101E2B #1A3040 #5EEAD4 #5EEAD4 #EAF8FA #B8D1D8 #82A5AF
+Dark error/onError/container/onContainer: #FFB4AB/#561712/#681E1B/#FFDAD4.
+Light: #8B241B/#FFFFFF/#FFDBD5/#3C0A05. Inverse surface/text are #F5F1E8/#332B27
+in dark and #302820/#FFF3E7 in light. Secondary/tertiary and tonal containers
+use theme roles and mixes from Color.kt. Follow system selects TheKami Light/Dark
+unless wallpaper colors are enabled on API 31+; those HEX values are device-specific
+(UNVERIFIED). Light/dark launch backgrounds are #FFFFFF/#100A09. Actual scanning
+frame is white; QR output black on white. Theme.kt makes system bars transparent.
+
+Type.kt: Ubuntu Regular/Medium/Bold. Overrides (sp): headline medium 28/36 bold,
+headline small 24 bold; title large 22/28 medium, title medium 18 medium;
+body large 16 regular, body medium 14 regular, body small 12/16; label large
+14 medium, label medium 12/16 medium. Other variants come from Material defaults.
+Code uses the platform monospace on top of the current/next styles.
+
+Theme shapes: 8/12/18 dp for small/medium/large. VaultPage centers up to 620 dp,
+20 dp side gutter, 12 dp section gap, 12 dp top/24 dp bottom. Home grid caps
+at 1040 dp; two columns from 680 dp multiplied by font scale (at least 1).
+Grid gap 8 dp Compact or 12 dp otherwise. Minimum card heights: 100/122/140 dp;
+card vertical padding: 12/17/23 dp. FAB uses an animated label menu, not a sheet;
+its + rotates. Home toolbar, setup steps and settings search animate; advanced
+fields animate in/out. Shared drawing insets account for bars/cutouts; actual
+rendering with different navigation modes, keyboards or large fonts is UNVERIFIED.
+
+Icons: Material filled and auto-mirrored functional icons plus local vectors.
+Lucide support artwork and custom scanner/gallery/navigation vectors. Offline
+issuer aliases show bare 32 dp Google, Microsoft, GitHub, Instagram, Discord,
+GitLab, Dropbox, Twitch, Proton or Bitwarden marks. GitHub/Instagram are tinted;
+other eight keep source colors. Unknown issuer uses a 28 dp neutral lock. Aliases
+are normalized exact matches; icons are not verified identity. Launcher artwork
+is also used in onboarding/About.
+
+5. GAPS, UNUSED CODE AND DOCUMENTATION DIFFERENCES
+
+Source-supported:
+  • Preferred name is saved, but not displayed. Unused string keys are listed
+    separately in section 7. The `code_seconds_left` resource and old comment
+    about a countdown ring are not the current 2 dp visual-only timer.
+  • Pin storage/use case and Google QR builder/protobuf writer exist, but there
+    is no visible pin toggle or Google-format export action in the active graph.
+    No app-facing cloud sign-in, sync, automatic backup or password reset.
+  • “Restore backup” and “Import from a file” use the same decoder/picker. The
+    settings/drawer can reach some of the same destinations. Settings search
+    labels are not always the same as the setting's own row title.
+  • Manual Entry changes to a standalone page rather than keeping the tab bar.
+    No visible account-menu affordance replaces long-press on Home. No accessible
+    text countdown is defined; distinction of destructive actions relies heavily
+    on wording. Mixed hardcoded English and string resources; no translated
+    resource sets found. Back from form can discard drafts without a prompt.
+  • Password-confirm mismatch just disables Continue. An invalid current app
+    password is reported on the Security page after the prompt closes. Settings
+    load error shows no action. Camera denial has no custom permanently-denied
+    state or settings link. The timed lock and provider handoff need testing.
+  • Changing a search query filters/sorts the list, and recording a copy can
+    invalidate the Room vault stream and trigger re-decoding. Trash/Duplicates
+    compose rows eagerly. User-visible jank and large-vault impact are UNVERIFIED.
+  • Backup writing is to a provider stream, without verification that the file
+    is durable or synced. If the picker loses the in-memory staged password an
+    interrupted-preparation error exists; whether a given phone/provider keeps
+    the result during lock, rotation or process death is UNVERIFIED.
+
+Docs compared with source:
+  • docs/PROJECT_REVIEW.md explicitly describes an older baseline in its table:
+    no Trash, coarse settings search, old verifier and picker sequence. Current
+    code has Trash, exact preference anchors, protected new/changed verifiers,
+    and asks for the encryption password before launching CreateDocument.
+    Its later summary matches several changes; use the current source above.
+  • README.md and docs/APP_GUIDE.md point to IMPORT_COMPATIBILITY.md and/or
+    DEVICE_TEST_CHECKLIST.md; neither file is in this checkout. The old
+    OFFLINE_MIGRATION.md is also absent. This does not remove code features.
+  • docs/APP_GUIDE.md's grouped QR/import description does not distinguish the
+    ordinary single-QR prefill form from the bulk-import dialog. The source
+    does. It also says search includes tags; the Home no-match hint omits them.
+  • The existing local CODE_REVIEW notes are historical, not runtime evidence.
+    No old APK, previous release, external provider, real vendor export or
+    OS-level text is assumed current. These are UNVERIFIED without execution.
+
+6. TEXT WORTH SHORTENING (SUGGESTIONS ONLY)
+
+  Welcome name step (unused after setup) → omit the step rather than shorten it.
+  “Use the service name and the username you sign in with.” → “Enter the service and username.”
+  “You can search for tags in Home.” (part of the tag hint) → “Search tags on Home.”
+  “A tap still copies the current code when it is hidden.” → “Tap to copy even when hidden.”
+  “Choose Custom to use the order you set in account details.” → “Custom uses your order from Account details.”
+  “These positions apply when General → Default sorting is set to Custom.” → “Set Default sorting to Custom to use this order.”
+  “View settings, order, or advance a HOTP counter” → “View setup, order and counter.”
+  “Swipe down twice, tap Edit, then add a KamiAuth tile to your active Quick Settings.” → “Swipe down twice, tap Edit, then add a KamiAuth tile.”
+  “Blocks supported captures and hides recent-app previews.” → “Blocks supported screenshots and Recents previews.”
+  “Review a .kami backup without replacing existing accounts” → “Restore without replacing existing accounts.”
+  “These files have no format marker. Choose the version used by the exporter.” → “Choose the andOTP version used to export this file.”
+  “Deleted accounts are kept for 30 days. Expired entries are removed when KamiAuth runs.” → “Restore accounts within 30 days. KamiAuth removes expired entries when it runs.”
+  “Matches have the same setup key, identity and OTP configuration. Nothing is merged automatically.” → “Matching setup entries. KamiAuth does not merge them.”
+  “This link contains a reusable secret. The receiving app or person can generate your codes. Only continue if you trust them.” → “Anyone with this link can generate your codes. Share it only with someone you trust.”
+  “This file exposes every OTP seed. Keep it offline, transfer it privately and remove it when finished.” → “This file exposes your setup keys. Keep it private and delete it after transfer.”
+  QR auto-play warning (below QR/buttons) → “These QR codes share your setup keys. Keep them private.” Keep scanning directions separately.
+  Format help wall of text → short format list plus “Encrypted Ente backups may need more RAM.” Do not hide the exact format limits.
+  “More Ways to Support TheKami” → “Other ways to help.” Keep the direct donation row separate.
+  App-password no-reset hint → “No app password reset. You can restore a separate backup with its own password.”
+  Do not make privacy or irreversible-action warnings less specific just to save space.
+
+7. EXACT APP TEXT BY SCREEN
+
+Each entry gives its source line. Kotlin $ expressions and XML % formats stand
+for runtime values. Real and sample names, notes, tags, codes and credentials
+are not copied. The platform supplies picker, clipboard, biometric, permission,
+and share wording (UNVERIFIED); only app-provided copy is catalogued. Reused
+strings can appear once per group. Non-UI animation labels and routing IDs are
+excluded. Captions and accessibility labels are included.
+
+Launch and first setup
+----------------------
+app/src/main/java/com/auth/thekami/MainActivity.kt:95 | Security settings cannot be read. Your vault has not been deleted.
+app/src/main/res/values/strings.xml:3 [app_name] | KamiAuth
+app/src/main/res/values/vault_strings.xml:34 [welcome_name] | What should we call you?
+app/src/main/res/values/vault_strings.xml:35 [welcome_name_hint] | Optional. Your name stays on this device.
+app/src/main/res/values/vault_strings.xml:36 [preferred_name] | Preferred name
+app/src/main/res/values/vault_strings.xml:37 [welcome_privacy] | Private by design
+app/src/main/res/values/vault_strings.xml:38 [welcome_privacy_hint] | KamiAuth works offline and stores authenticator data on this device. No account or KamiAuth server is required.
+app/src/main/res/values/vault_strings.xml:39 [welcome_backup] | Keep a recovery copy
+app/src/main/res/values/vault_strings.xml:40 [welcome_backup_hint] | Losing this device without a backup can mean losing access to your codes. Store an encrypted backup separately and keep its password safe.
+app/src/main/res/values/vault_strings.xml:41 [welcome_accounts] | Bring your accounts
+app/src/main/res/values/vault_strings.xml:13 [empty_vault_hint] | Import accounts or add your first setup key.
+app/src/main/res/values/vault_strings.xml:16 [import_accounts] | Import accounts
+app/src/main/res/values/vault_strings.xml:25 [scan_qr] | Scan QR
+app/src/main/res/values/vault_strings.xml:42 [continue_action] | Continue
+app/src/main/res/values/vault_strings.xml:43 [start_fresh] | Start fresh
+app/src/main/res/values/vault_strings.xml:44 [back_action] | Back
+
+Home, cards, toolbar, quick add, drawer and account action sheet
+----------------------------------------------------------------
+app/src/main/res/values/vault_strings.xml:18 [open_navigation] | Open navigation
+app/src/main/res/values/vault_strings.xml:19 [search_accounts] | Search accounts
+app/src/main/res/values/vault_strings.xml:20 [close_search] | Close search
+app/src/main/res/values/vault_strings.xml:21 [clear_search] | Clear search
+app/src/main/res/values/vault_strings.xml:9 [unreadable_accounts] | %1$d account(s) could not be read. They have not been deleted.
+app/src/main/res/values/vault_strings.xml:12 [empty_vault] | No accounts yet
+app/src/main/res/values/vault_strings.xml:13 [empty_vault_hint] | Import accounts or add your first setup key.
+app/src/main/res/values/vault_strings.xml:14 [no_matches] | No matching accounts
+app/src/main/res/values/vault_strings.xml:15 [try_another_search] | Try another issuer, username or email.
+app/src/main/res/values/vault_strings.xml:16 [import_accounts] | Import accounts
+app/src/main/res/values/vault_strings.xml:17 [backup_reminder] | Plan for recovery
+app/src/main/res/values/vault_strings.xml:23 [add_account] | Add account
+app/src/main/res/values/vault_strings.xml:2 [copy_current_code] | Copy current code
+app/src/main/res/values/vault_strings.xml:3 [current_code] | Current code
+app/src/main/res/values/vault_strings.xml:4 [code_copied] | Code copied
+app/src/main/res/values/vault_strings.xml:5 [code_unavailable] | Code unavailable
+app/src/main/res/values/vault_strings.xml:26 [settings_title] | Settings
+app/src/main/res/values/vault_strings.xml:28 [appearance_title] | Appearance
+app/src/main/res/values/vault_strings.xml:32 [made_by_version] | Version %1$s · Made by TheKami
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListViewModel.kt:34 | The local vault couldn't be read
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:128 | Close add options
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:164 | Scan QR code
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:165 | From gallery
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:166 | Enter manually
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:170 | Close add options
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:217 | Edit account
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:217 | Change the label or setup details
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:218 | Share
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:218 | Share a setup link with a trusted recipient
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:219 | Show QR code
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:219 | Transfer this account in person
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:220 | Delete
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:220 | Move this account to Trash
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:221 | Account details
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:221 | View settings, order, or advance a HOTP counter
+app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt:222 | Cancel
+app/src/main/java/com/auth/thekami/ui/otplist/VaultDrawer.kt:33 | Home
+app/src/main/java/com/auth/thekami/ui/otplist/VaultDrawer.kt:35 | Data & Backup
+app/src/main/java/com/auth/thekami/ui/otplist/VaultDrawer.kt:36 | Security
+app/src/main/java/com/auth/thekami/ui/otplist/VaultDrawer.kt:38 | Support
+app/src/main/java/com/auth/thekami/ui/otplist/VaultDrawer.kt:39 | About KamiAuth
+app/src/main/java/com/auth/thekami/ui/otplist/AccountCard.kt:79 | Account actions
+app/src/main/java/com/auth/thekami/ui/otplist/AccountCard.kt:93 | •
+app/src/main/java/com/auth/thekami/ui/otplist/AccountCard.kt:101 | Next
+
+Scanner, gallery, manual form, edit and field menus
+---------------------------------------------------
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:143 | Enter Account Details
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:155 | Add Account
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:159 | Back
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:172 | Scan QR
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:177 | Manual Entry
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:184 | Reset transfer
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:209 | No readable QR code in this image
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:256 | Scan an account
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:256 | Point the camera at a setup code or Google transfer QR. For a KamiAuth transfer, hold both devices steady until all frames arrive.
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:257 | Camera access is optional. You can also choose a QR image.
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:260 | Start camera
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:260 | Enable camera
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:270 | Choose from Gallery
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:316 | Account identity
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:316 | Use the service name and the username you sign in with.
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:320 | Issuer (optional)
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:320 | Issuer *
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:329 | Account *
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:329 | Account (optional)
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:337 | Secret key *
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:339 | Check the Base32 setup key
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:339 | Encrypted and stored on this device.
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:341 | Hide
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:341 | Show
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:348 | Private notes (optional)
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:351 | Tags (optional)
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:352 | Separate tags with commas. You can search for tags in Home.
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:356 | Hide Advanced Options
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:356 | Advanced Options · $type · $digits digits
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:360 | Code type
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:360 | Changes with time
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:360 | Advances when you request the next code
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:366 | TOTP
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:372 | HOTP
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:382 | Period (seconds)
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:384 | 1 to 86400 seconds
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:392 | Initial counter
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:420 | Saving…
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:420 | Add Account
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:420 | Save Changes
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:433 | Algorithm
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:464 | Digits
+app/src/main/java/com/auth/thekami/ui/addaccount/QrScannerView.kt:129 | Camera unavailable. Try the gallery or manual entry.
+app/src/main/java/com/auth/thekami/ui/addaccount/QrScannerView.kt:129 | Align the QR code within the frame
+app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt:458 [generated Digits entries] | 6 | 7 | 8 | 9 | 10
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAlgorithm.kt:8 [algorithm enum name rendered by form] | SHA1
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAlgorithm.kt:9 [algorithm enum name rendered by form] | SHA256
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAlgorithm.kt:10 [algorithm enum name rendered by form] | SHA512
+
+Account details, edit header, share, QR and move to Trash
+---------------------------------------------------------
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:51 | Edit Account
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:61 | Edit account
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:61 | Account details
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:69 | Account unavailable
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:76 | Account configuration
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:76 | ${entry.type} · ${entry.algorithm} · ${entry.digits} digits
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:78 | Counter: ${entry.counter}
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:79 | Advance counter
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:80 | Period: ${entry.period}s
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:81 | Edit account
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:82 | Show account QR
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:83 | Custom order
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:83 | These positions apply when General → Default sorting is set to Custom.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:85 | Move up
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:86 | Move down
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:87 | Delete account
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:93 | Move this account to Trash?
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:94 | It will stop generating codes here. You can restore it from Trash for 30 days.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:95 | Move to Trash
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:96 | Cancel
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:98 | Share account setup link?
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:99 | This link contains a reusable secret. The receiving app or person can generate your codes. Only continue if you trust them.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:104 | Share setup link
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:105 | No sharing app available
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:106 | Continue to Share
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:106 | Cancel
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:116 | Account QR
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:118 | This QR contains the secret. Show it only to a trusted device.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:120 | Account transfer QR
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:121 | Could not generate the QR
+app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt:123 | Close
+
+Duplicate Accounts and Recently Deleted
+---------------------------------------
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:31 | Couldn't read the local vault
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:55 | Recently Deleted
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:55 | Duplicate Accounts
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:60 | Deleted accounts are kept for 30 days. Expired entries are removed when KamiAuth runs.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:63 | Trash is empty
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:64 | Empty Trash?
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:65 | Empty Trash
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:74 | Unreadable account
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:76 | Deleted $deleted · $days days left
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:79 | Restore
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:80 | Permanently delete this account?
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:80 | Permanently delete
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:87 | Review matching accounts
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:87 | Matches have the same setup key, identity and OTP configuration. Nothing is merged automatically.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:89 | Unreadable accounts are not included in this check.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:90 | No matching accounts in the readable vault.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:95 | ${entry.accountName} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(account.createdAt))}
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:98 | Move this duplicate to Trash?
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:98 | Move to Trash
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:105 | This removes the selected data from the vault and cannot be undone.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:105 | The account can be restored for 30 days.
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:106 | Delete permanently
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:106 | Move to Trash
+app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt:107 | Cancel
+
+Settings index, settings search, Appearance, General and Quick Settings
+-----------------------------------------------------------------------
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:38 | Settings
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:38 | Appearance
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:38 | Security
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:38 | General
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:38 | Quick Settings
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:43 | App lock method
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:44 | Automatic lock
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:45 | Screenshot protection
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:46 | Hide Android Recents preview
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:47 | Color theme
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:48 | Wallpaper colors
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:49 | Account identity
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:50 | Card spacing
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:51 | Show current OTP
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:52 | Show next OTP
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:53 | Default sorting
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:54 | Show usernames
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:55 | Haptic feedback on copy
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:56 | Quick Settings shortcuts
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:115 | Search settings
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:124 | Search settings
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:125 | Clear or close search
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:127 | Search by preference name or keyword.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:134 | Import accounts from file
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:134 | Export accounts
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:134 | Create encrypted backup
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:134 | Restore backup
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:134 | Recently Deleted
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:134 | Duplicate accounts
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:139 | Data & Backup
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:140 | No matching settings
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:143 | Preferences
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:144 | Data & Backup
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:144 | Import, export and recover accounts
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:146 | Security
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:146 | App lock and screenshot protection
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:148 | Appearance
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:148 | Theme, card spacing and code visibility
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:150 | General
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:150 | Account ordering, labels and shortcuts
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:152 | Help and information
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:153 | Support
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:153 | Find help or report an issue
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:155 | About KamiAuth
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:155 | Version and open-source notices
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:162 | Theme
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:169 | Use wallpaper colors
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:170 | Applies only while following the system theme.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:174 | Account cards
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:176 | Account identity
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:178 | Logo
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:179 | Name
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:180 | Logo and name
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:185 | Card spacing
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:189 | Code visibility
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:189 | A tap still copies the current code when it is hidden.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:190 | current
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:190 | Show current OTP
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:192 | next
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:192 | Show next time-based OTP
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:196 | Account list
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:196 | Choose Custom to use the order you set in account details.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:198 | Default sorting
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:202 | Show usernames below issuers
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:203 | Search still matches usernames and email addresses.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:206 | Interaction
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:207 | haptics
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:207 | Haptic feedback on copy
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:209 | Quick Settings shortcuts
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:209 | Add the scanner and manual-entry tiles
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:213 | Available tiles
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:213 | Swipe down twice, tap Edit, then add a KamiAuth tile to your active Quick Settings.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:214 | Add New Account
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:214 | Opens manual entry after unlock.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:217 | Scan QR
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:217 | Opens the scanner. The camera starts only when you ask.
+app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt:33 | Color theme
+app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt:34 | Color theme
+app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt:59 | TheKami signature palette
+app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt:60 [Kotlin template] | Currently follows Android’s ${if (systemDark) "dark" else "light"} mode
+app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt:60 [rendered dark branch] | Currently follows Android’s dark mode
+app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt:60 [rendered light branch] | Currently follows Android’s light mode
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:42 | TheKami Dark
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:42 | TheKami Light
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:42 | Tokyo Night
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:43 | Cappadocia
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:43 | Midnight Ocean
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:43 | Follow system
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:55 | Custom
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:55 | Issuer
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:55 | Account name
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:55 | Frequently used
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:55 | Recently used
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:55 | Newest first
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:58 [generated from enum names by SettingsScreen] | Comfortable | Compact | Spacious
+app/src/main/AndroidManifest.xml:35 [Android tile label] | Add New Account
+app/src/main/AndroidManifest.xml:40 [Android tile label] | Scan QR
+
+Security, shared choice sheets and app lock
+-------------------------------------------
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:222 | App lock
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:222 | Android Keystore protects saved accounts independently of app lock.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:224 | Unlock method
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:231 | Lock after leaving
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:237 | Change app password
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:240 | Screen privacy
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:242 | Screenshot protection
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:243 | Blocks supported captures and hides recent-app previews.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:248 | Hide Android Recents preview
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:250 | Already hidden by screenshot protection.
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:262 | Confirm current app password
+app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt:265 | Set app password
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:23 | On launch only
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:24 | Immediately
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:25 | 30 seconds
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:26 | 1 minute
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:27 | 5 minutes
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:36 | No app lock
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:36 | Biometrics
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:36 | Device PIN, pattern or password
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:37 | Biometrics or device credential
+app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt:37 | App password
+app/src/main/java/com/auth/thekami/ui/settings/SettingsViewModel.kt:68 | Incorrect current app password
+app/src/main/java/com/auth/thekami/ui/settings/SettingsViewModel.kt:69 | Couldn't save settings
+app/src/main/java/com/auth/thekami/ui/components/PreferenceComponents.kt:73 | Done
+app/src/main/java/com/auth/thekami/ui/components/VaultComponents.kt:49 | Back
+app/src/main/java/com/auth/thekami/ui/components/VaultComponents.kt:64 | Back
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:43 | Unlock KamiAuth
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:44 | Verify your identity to see your codes.
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:46 | App password
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:50 | Checking…
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:50 | Unlock
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:52 | A forgotten app password cannot be reset. A separate encrypted backup can be restored with its own password.
+app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt:60 | The configured method is unavailable. Restore its enrollment in Android settings; the vault remains locked.
+app/src/main/java/com/auth/thekami/MainActivity.kt:172 | Unlock KamiAuth
+app/src/main/java/com/auth/thekami/MainActivity.kt:177 | Device credentials are unavailable
+app/src/main/java/com/auth/thekami/MainActivity.kt:187 | Wait before trying again
+app/src/main/java/com/auth/thekami/MainActivity.kt:198 | Incorrect app password
+app/src/main/java/com/auth/thekami/lock/BiometricAuthenticator.kt:35 | Unlock KamiAuth
+app/src/main/java/com/auth/thekami/lock/BiometricAuthenticator.kt:37 | Cancel
+app/src/main/java/com/auth/thekami/lock/BiometricAuthenticator.kt:40 | This unlock method is unavailable
+
+Data & Backup, import options, save/restore, password dialog and review
+-----------------------------------------------------------------------
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:67 | No encrypted backup saved yet
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:68 | Last saved ${android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date(lastBackup))}
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:70 | Data & Backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:75 | Backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:77 | Create encrypted backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:82 | Restore backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:82 | Review a .kami backup without replacing existing accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:82 | */*
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:85 | Import accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:87 | Import from a file
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:87 | Review accounts before saving
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:87 | */*
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:91 | Import from QR
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:91 | Scan with the camera or select an image
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:95 | More import options
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:95 | Setup links, encrypted andOTP and supported formats
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:97 | Export accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:99 | Export to a plaintext file
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:99 | OTP setup links (.txt) or KamiAuth JSON
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:101 | Transfer by QR
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:101 | Show setup QR codes to another KamiAuth device
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:105 | Manage accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:106 | Duplicate accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:106 | Review matching setup entries
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:108 | Recently deleted
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:108 | Restore accounts from Trash
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:112 | More import options
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:113 | Enter an OTP setup link
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:113 | Review an otpauth:// link
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:114 | Open encrypted andOTP file
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:114 | Choose the current or legacy binary format
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:115 | Supported file formats
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:115 | See which authenticator exports you can import
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:117 | Supported file formats
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:118 | Ente Auth TXT, printable HTML and encrypted JSON v1; Aegis, 2FAS v4, Proton v1, andOTP and FreeOTP+; Bitwarden JSON or CSV; and standard OTP URI lists. Encrypted Ente backups may require more memory than this device can provide.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:119 | Done
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:120 | Export plaintext
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:121 | Both formats contain reusable secrets. Use an encrypted backup if you’re saving a copy for yourself.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:123 | OTP URI text
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:123 | Standard setup links (.txt)
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:124 | KamiAuth JSON
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:124 | Structured account export (.json)
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:130 | Encrypted andOTP
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:131 | These files have no format marker. Choose the version used by the exporter.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:132 | Password-protected backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:132 | Current andOTP binary format
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:135 | Legacy encrypted backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:135 | For older andOTP exports only
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:140 | Protect your backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:143 | KamiAuth.kami
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:147 | Export without encryption?
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:148 | This file exposes every OTP seed. Keep it offline, transfer it privately and remove it when finished.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:151 | OTP-accounts.txt
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:151 | KamiAuth.json
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:152 | Export plaintext
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:153 | Cancel
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:154 | $format backup password
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:174 | Enter an OTP setup link
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:176 | otpauth:// link
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:179 | Review account
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:180 | Cancel
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:195 | Import results
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:195 | Review ${preview.format}
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:198 |  · 
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:198 | ${it.value} ${it.key.label.lowercase()}
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:204 |  · 
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:213 | Import accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:215 | Go to Home
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:218 | Close
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:229 | Use at least 8 characters. There is no password reset.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:230 | Password
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:234 | Confirm password
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:243 | Continue
+app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt:245 | Cancel
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:65 | Couldn't read that QR code
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:67 | Finish this QR transfer or reset it before scanning a different code.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:75 | Received ${progress.received} of ${progress.total} frames
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:78 | QR account count doesn't match
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:83 | No supported accounts in this Google transfer QR
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:84 | Google Authenticator QR (one batch)
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:85 | Entry ${index + 1}
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:86 | Invalid or unsupported Google OTP fields
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:91 | This is not a supported account QR code
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:98 | Couldn't read the selected file
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:103 | Legacy andOTP
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:103 | andOTP
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:107 | This .kami backup is incomplete. Choose another copy.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:109 | Unsupported .kami backup version
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:129 | Wrong backup password or damaged backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:137 | Encrypted .kami backup
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:143 | Encrypted andOTP
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:164 | The vault contains unreadable accounts. No entries were saved.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:169 | Couldn't save the imported accounts
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:177 | No accounts were saved
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:181 | Imported ${result.value.count { outcome -> outcome == ImportWrite.IMPORTED }} account(s)
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:196 | Backup preparation was interrupted. Please create a new backup.
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:199 | Couldn't write the backup to the selected document
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:204 | Couldn't write to the selected document
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:210 | Backup stopped: some accounts are unreadable
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:211 | There are no accounts to back up
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:212 | Too many accounts for this backup format
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:223 | Backup exceeds the file size limit
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:232 | File saved
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:232 | File saved; reminder could not be updated
+app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt:254 | The selected file exceeds 4 MiB
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:7 | Ready to import
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:7 | Duplicate
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:7 | Invalid
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:7 | Unsupported
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:7 | Imported
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:7 | Not saved
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:20 | Already in your vault
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:36 | Already in your vault
+app/src/main/java/com/auth/thekami/fileio/ImportReview.kt:37 | Repeated in this export
+
+QR export dialog and failure text
+---------------------------------
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:59 | Transfer by QR
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:69 | Export QR code
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:73 | Could not generate this frame. Try an encrypted backup.
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:73 | Preparing QR…
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:78 | Pause
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:78 | Resume
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:85 | Previous
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:88 | ${currentBatchIndex + 1} / ${qrBatches.size}
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:95 | Next
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:102 | Scan every frame with KamiAuth. This QR sequence contains unencrypted OTP seeds. Keep it private.
+app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt:110 | Done
+app/src/main/java/com/auth/thekami/ui/export/ExportViewModel.kt:45 | Some accounts cannot be read
+app/src/main/java/com/auth/thekami/ui/export/ExportViewModel.kt:46 | You have no accounts to export
+app/src/main/java/com/auth/thekami/ui/export/ExportViewModel.kt:58 | Cannot transfer this vault by QR. Try an encrypted backup.
+
+Import format feedback and shared OTP/storage errors
+----------------------------------------------------
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:41 | Steam codes are not supported
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:60 | Bitwarden CSV
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:79 | Invalid backup structure or fields
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:85 | Invalid backup envelope
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:95 | Ente Auth (encrypted JSON)
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:97 | Invalid Aegis database
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:97 | Aegis (encrypted JSON)
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:98 | Proton Authenticator (encrypted JSON)
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:105 | version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:105 | Unsupported ${vendor.label} backup version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:114 | OTP URI text (Ente-compatible)
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:114 | OTP URI text
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:116 | Line ${index + 1}
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:122 | version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:122 | Unsupported KamiAuth JSON version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:123 | KamiAuth JSON
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:125 | Invalid account tag
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:128 | Invalid note or tag length
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:137 | version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:137 | Unsupported Aegis vault version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:143 | This Aegis vault does not have a password slot. Export it from Aegis first.
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:146 | Invalid Aegis database
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:147 | Invalid Aegis database
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:149 | Aegis plaintext
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:153 | version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:153 | Unsupported Aegis database version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:165 | andOTP plaintext
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:176 | FreeOTP+ JSON
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:179 | Invalid secret length
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:182 | Invalid byte in secret
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:192 | version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:192 | Unsupported Proton Authenticator version
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:193 | Proton Authenticator JSON
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:193 | entries
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:193 | content
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:193 | name
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:201 | encrypted
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:201 | true
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:201 | Encrypted Bitwarden vaults are unsupported
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:202 | Bitwarden password vault JSON
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:203 | login
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:203 | Not a login with an OTP
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:210 | This export contains no accounts
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:212 | Row ${item.row}
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:224 | No OTP configured
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:235 | Only 2FAS schema version 4 is supported
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:237 | services
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:237 | 2FAS plaintext
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:244 | Invalid 2FAS account list
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:245 | Encrypted 2FAS backup
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:274 | This export contains no accounts
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:276 | Entry ${index + 1}
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:277 | Expected an account object
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:288 | Unsupported OTP type
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:290 | Unsupported OTP algorithm
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:291 | Invalid account name
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:292 | Invalid issuer
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:293 | Invalid Base32 secret
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:294 | Digits must be between 6 and 10
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:295 | Period must be between 1 and 86400 seconds
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:296 | Counter must be nonnegative
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:298 | Account names containing a colon require an issuer
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:310 | Field '$key' must be text
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:312 | Missing '$key'
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:314 | Missing '$key'
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:316 | Field '$key' must be an integer
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:318 | Missing or invalid '$key' object
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:319 | Missing or invalid '$key' account list
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:320 | Too many accounts in one import
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:323 | Unrecognized export. Choose a supported authenticator backup or text with one OTP URI per line.
+app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt:326 |  · 
+app/src/main/java/com/auth/thekami/fileio/EnteKdfLimits.kt:8 | Export TXT from Ente Auth, or use Ente’s official CLI on a computer you trust.
+app/src/main/java/com/auth/thekami/fileio/EnteKdfLimits.kt:15 | Invalid Ente backup key derivation parameters
+app/src/main/java/com/auth/thekami/fileio/EnteKdfLimits.kt:18 | This Ente backup exceeds the supported key derivation limits. $Fallback
+app/src/main/java/com/auth/thekami/fileio/EnteKdfLimits.kt:35 | This Ente backup needs $needed MiB for password verification. Not enough memory is available for KamiAuth to try safely. $Fallback
+app/src/main/java/com/auth/thekami/fileio/EnteKdfLimits.kt:39 | This device could not allocate enough memory to unlock the Ente backup. $Fallback
+app/src/main/java/com/auth/thekami/fileio/EnteHtmlExport.kt:13 | Too many accounts in one import
+app/src/main/java/com/auth/thekami/fileio/EnteHtmlExport.kt:15 | Entry ${index + 1}
+app/src/main/java/com/auth/thekami/fileio/EnteHtmlExport.kt:21 | Missing or unreadable embedded QR code
+app/src/main/java/com/auth/thekami/fileio/EnteHtmlExport.kt:24 | Ente Auth HTML
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:17 | 2FAS
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:17 | Ente Auth
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:17 | Aegis
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:17 | Proton Authenticator
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:59 | Encrypted Ente import is unavailable on this device. TXT import still works.
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:89 | No supported Aegis password slots
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:97 | This Aegis password slot exceeds the on-device KDF limit
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:137 | Missing or invalid $key
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:139 | Missing or invalid $key
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:141 | Missing or invalid $key
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:143 | Missing or invalid $key
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:146 | Invalid $key
+app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt:149 | Invalid $key
+app/src/main/java/com/auth/thekami/fileio/AndOtpBackup.kt:24 | Unsupported andOTP iteration count or wrong file version
+app/src/main/java/com/auth/thekami/fileio/BitwardenCsv.kt:17 | Duplicate CSV headings
+app/src/main/java/com/auth/thekami/fileio/BitwardenCsv.kt:22 | Too many accounts in one import
+app/src/main/java/com/auth/thekami/fileio/BitwardenCsv.kt:24 | Column count does not match the CSV header
+app/src/main/java/com/auth/thekami/fileio/BitwardenCsv.kt:55 | Unclosed CSV field at line $start
+app/src/main/java/com/auth/thekami/fileio/BitwardenCsv.kt:51 | Malformed CSV quoting at line $line
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:9 | Failed to encrypt account secret
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:10 | Failed to decrypt a stored account
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:11 | QR code or link is not a valid otpauth:// entry
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:12 | Secret key is not valid Base32
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:13 | Account name cannot be empty
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:14 | Notes can contain up to 2,048 characters and each of up to 20 tags can contain 40 characters
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:15 | Account not found
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:16 | This account is already in your vault
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:17 | Some entries cannot be read. Your data has not been deleted.
+storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt:18 | Couldn't update the local vault
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:13 [source error; display depends on caller] | Secret is empty or not valid Base32
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:14 [source error; display depends on caller] | Digits must be between 6 and 10
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:15 [source error; display depends on caller] | TOTP period must be a positive number of seconds
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:16 [source error; display depends on caller] | otpauth URI is malformed
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:17 [source error; display depends on caller] | otpauth URI is missing the 'secret' parameter
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:18 [source error; display depends on caller] | HOTP otpauth URI is missing the 'counter' parameter
+otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt:20 [source error; display depends on caller] | Code generation failed: ${cause.message}
+
+Computed review and password texts:
+  Review followed by a format label; counts use lower-case status names.
+  Password title can be .kami backup password, Legacy andOTP backup password,
+  andOTP backup password, 2FAS backup password, Ente Auth backup password,
+  Aegis backup password or Proton Authenticator backup password (see both
+  FileExportImportSection.kt:154 and the format-label sources above).
+  EnteKdfLimits.kt substitutes its line 8 sentence for $Fallback.
+  QR parser exceptions that are not ImportFailure become the generic QR
+  fallback; migration/KamiQrTransfer.kt:42 is not displayed verbatim.
+
+Support, About, Privacy information and credits
+-----------------------------------------------
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:25 | No app can open this link
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:29 | No email app available
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:38 | Support
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:39 | Project help
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:40 | Issues and suggestions
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:40 | Search or open an issue on GitHub
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:44 | GitHub repository
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:44 | Project source and documentation
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:46 | Discord community
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:46 | Join TheKami’s community
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:48 | Email TheKami
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:48 | Never share OTP codes, setup keys, or vault exports when asking for help.
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:49 | Android support
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:49 | android@thekami.tech
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:51 | General inquiries
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:51 | info@thekami.tech
+app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt:53 | Support development
+app/src/main/res/values/strings.xml:4 [support_this_app] | Support This App
+app/src/main/res/values/strings.xml:5 [support_this_app_description] | Support the continued development of TheKami Authenticator.
+app/src/main/res/values/strings.xml:6 [more_ways_to_support] | More Ways to Support TheKami
+app/src/main/res/values/strings.xml:7 [more_ways_to_support_description] | See other ways to help TheKami, including free options.
+app/src/main/res/values/strings.xml:8 [support_browser_unavailable] | No browser available to open this link.
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:44 | No app can open this link
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:47 | About KamiAuth
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:54 | KamiAuth
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:55 | Version ${info.versionName.orEmpty()} · Build $versionCode
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:56 | Made by TheKami
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:60 | Project and privacy
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:61 | Privacy information
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:61 | How the vault and exports handle data
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:61 | Privacy information
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:63 | Third-party licenses and credits
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:63 | Open-source acknowledgements
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:63 | Third-party licenses and credits
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:65 | KamiAuth on GitHub
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:65 | Source code, releases and issues
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:68 | Rate on Google Play
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:68 | Open the Play Store listing
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:73 | Find TheKami online
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:73 | Links open outside KamiAuth.
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:82 | KamiAuth does not require an account or a server. Setup keys are encrypted on this device and codes are generated locally. If you export accounts, the file goes to the document provider you choose, which may sync it. Plaintext exports and setup QR codes grant access to your OTP seeds; share them only deliberately.
+app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt:85 | Done
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:11 | GitHub
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:11 | thekami-co
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:12 | Discord
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:12 | TheKami community
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:13 | YouTube
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:13 | @thekamiofficial
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:14 | X
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:14 | @thekamiofficial
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:15 | Instagram
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:15 | @thekami.tech
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:16 | Facebook
+app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt:16 | TheKami on Facebook
+
+Third-party licenses and credits dialog body (public packaged asset, verbatim):
+
+app/src/main/assets/third_party_notices.txt:1 | Instagram monochrome brand icon: Font Awesome Free
+app/src/main/assets/third_party_notices.txt:2 | 6.7.2 by Fonticons, Inc. Copyright 2024 Fonticons, Inc.
+app/src/main/assets/third_party_notices.txt:3 | https://github.com/FortAwesome/Font-Awesome/tree/6.7.2/svgs/brands
+app/src/main/assets/third_party_notices.txt:4 | Converted from SVG to Android vectors; centered and tinted for contrast.
+app/src/main/assets/third_party_notices.txt:5 | CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+app/src/main/assets/third_party_notices.txt:6 | Trademarks belong to their respective owners; no endorsement is implied.
+app/src/main/assets/third_party_notices.txt:7 | 
+app/src/main/assets/third_party_notices.txt:8 | Google G and Microsoft four-square marks identify account issuers. These
+app/src/main/assets/third_party_notices.txt:9 | trademarks belong to Google LLC and Microsoft Corporation respectively.
+app/src/main/assets/third_party_notices.txt:10 | 
+app/src/main/assets/third_party_notices.txt:11 | GitHub Octicons — mark-github-24, https://github.com/github/octicons
+app/src/main/assets/third_party_notices.txt:12 | Copyright (c) 2026 GitHub Inc.
+app/src/main/assets/third_party_notices.txt:13 | 
+app/src/main/assets/third_party_notices.txt:14 | MIT License
+app/src/main/assets/third_party_notices.txt:15 | Permission is hereby granted, free of charge, to any person obtaining a copy
+app/src/main/assets/third_party_notices.txt:16 | of this software and associated documentation files (the "Software"), to deal
+app/src/main/assets/third_party_notices.txt:17 | in the Software without restriction, including without limitation the rights
+app/src/main/assets/third_party_notices.txt:18 | to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+app/src/main/assets/third_party_notices.txt:19 | copies of the Software, and to permit persons to whom the Software is
+app/src/main/assets/third_party_notices.txt:20 | furnished to do so, subject to the following conditions:
+app/src/main/assets/third_party_notices.txt:21 | 
+app/src/main/assets/third_party_notices.txt:22 | The above copyright notice and this permission notice shall be included in all
+app/src/main/assets/third_party_notices.txt:23 | copies or substantial portions of the Software.
+app/src/main/assets/third_party_notices.txt:24 | 
+app/src/main/assets/third_party_notices.txt:25 | THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+app/src/main/assets/third_party_notices.txt:26 | IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+app/src/main/assets/third_party_notices.txt:27 | FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+app/src/main/assets/third_party_notices.txt:28 | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+app/src/main/assets/third_party_notices.txt:29 | LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+app/src/main/assets/third_party_notices.txt:30 | OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+app/src/main/assets/third_party_notices.txt:31 | SOFTWARE.
+app/src/main/assets/third_party_notices.txt:32 | 
+app/src/main/assets/third_party_notices.txt:33 | The GitHub mark identifies account issuers; it does not imply endorsement.
+app/src/main/assets/third_party_notices.txt:34 | Discord, GitLab, Dropbox, Twitch, Proton and Bitwarden marks use SVG paths
+app/src/main/assets/third_party_notices.txt:35 | from Simple Icons v14.15.0, converted to colored Android vectors.
+app/src/main/assets/third_party_notices.txt:36 | https://github.com/simple-icons/simple-icons/tree/14.15.0 (CC0 1.0 project).
+app/src/main/assets/third_party_notices.txt:37 | Marks remain subject to their owners' trademark terms.
+app/src/main/assets/third_party_notices.txt:38 | Other notices: AndroidX/Compose https://source.android.com/license;
+app/src/main/assets/third_party_notices.txt:39 | Bouncy Castle https://www.bouncycastle.org/licence.html;
+app/src/main/assets/third_party_notices.txt:40 | Lazysodium https://github.com/terl/lazysodium-android (MPL-2.0);
+app/src/main/assets/third_party_notices.txt:41 | JNA https://github.com/java-native-access/jna (LGPL-2.1 or Apache-2.0);
+app/src/main/assets/third_party_notices.txt:42 | libsodium https://github.com/jedisct1/libsodium (ISC).
+app/src/main/assets/third_party_notices.txt:43 | 
+app/src/main/assets/third_party_notices.txt:44 | Lucide — heart-handshake and external-link, converted to Android vectors.
+app/src/main/assets/third_party_notices.txt:45 | https://github.com/lucide-icons/lucide
+app/src/main/assets/third_party_notices.txt:46 | 
+app/src/main/assets/third_party_notices.txt:47 | ISC License
+app/src/main/assets/third_party_notices.txt:48 | 
+app/src/main/assets/third_party_notices.txt:49 | Copyright (c) 2026 Lucide Icons and Contributors
+app/src/main/assets/third_party_notices.txt:50 | 
+app/src/main/assets/third_party_notices.txt:51 | Permission to use, copy, modify, and/or distribute this software for any
+app/src/main/assets/third_party_notices.txt:52 | purpose with or without fee is hereby granted, provided that the above
+app/src/main/assets/third_party_notices.txt:53 | copyright notice and this permission notice appear in all copies.
+app/src/main/assets/third_party_notices.txt:54 | 
+app/src/main/assets/third_party_notices.txt:55 | THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+app/src/main/assets/third_party_notices.txt:56 | WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+app/src/main/assets/third_party_notices.txt:57 | MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+app/src/main/assets/third_party_notices.txt:58 | ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+app/src/main/assets/third_party_notices.txt:59 | WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+app/src/main/assets/third_party_notices.txt:60 | ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+app/src/main/assets/third_party_notices.txt:61 | OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+app/src/main/assets/third_party_notices.txt:62 | 
+app/src/main/assets/third_party_notices.txt:63 | The external-link icon is derived from Feather under the MIT License.
+app/src/main/assets/third_party_notices.txt:64 | Copyright (c) 2013-present Cole Bemis
+app/src/main/assets/third_party_notices.txt:65 | 
+app/src/main/assets/third_party_notices.txt:66 | Permission is hereby granted, free of charge, to any person obtaining a copy
+app/src/main/assets/third_party_notices.txt:67 | of this software and associated documentation files (the "Software"), to deal
+app/src/main/assets/third_party_notices.txt:68 | in the Software without restriction, including without limitation the rights
+app/src/main/assets/third_party_notices.txt:69 | to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+app/src/main/assets/third_party_notices.txt:70 | copies of the Software, and to permit persons to whom the Software is
+app/src/main/assets/third_party_notices.txt:71 | furnished to do so, subject to the following conditions:
+app/src/main/assets/third_party_notices.txt:72 | 
+app/src/main/assets/third_party_notices.txt:73 | The above copyright notice and this permission notice shall be included in all
+app/src/main/assets/third_party_notices.txt:74 | copies or substantial portions of the Software.
+app/src/main/assets/third_party_notices.txt:75 | 
+app/src/main/assets/third_party_notices.txt:76 | THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+app/src/main/assets/third_party_notices.txt:77 | IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+app/src/main/assets/third_party_notices.txt:78 | FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+app/src/main/assets/third_party_notices.txt:79 | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+app/src/main/assets/third_party_notices.txt:80 | LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+app/src/main/assets/third_party_notices.txt:81 | OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+app/src/main/assets/third_party_notices.txt:82 | SOFTWARE.
+
+Unused XML text (not live app copy in this checkout)
+----------------------------------------------------
+app/src/main/res/values/vault_strings.xml:6 [next_code] | Next · %1$s
+app/src/main/res/values/vault_strings.xml:7 [code_seconds_left] | %1$ds
+app/src/main/res/values/vault_strings.xml:8 [account_details_for] | Details for %1$s
+app/src/main/res/values/vault_strings.xml:10 [your_accounts] | Your accounts
+app/src/main/res/values/vault_strings.xml:11 [vault_greeting] | Hi, %1$s
+app/src/main/res/values/vault_strings.xml:22 [close_add_menu] | Close add menu
+app/src/main/res/values/vault_strings.xml:24 [enter_manually] | Enter manually
+app/src/main/res/values/vault_strings.xml:27 [backup_title] | Backup
+app/src/main/res/values/vault_strings.xml:29 [project_support] | Support the project
+app/src/main/res/values/vault_strings.xml:30 [project_github] | GitHub
+app/src/main/res/values/vault_strings.xml:31 [project_website] | TheKami website
+app/src/main/res/values/vault_strings.xml:33 [no_browser] | No browser available
+
+8. TRACKED-FILE COVERAGE CHECKLIST
+
+Reconciled with git ls-files. The list includes resources, tests and build
+support files that do not draw screens. Binary contents and test credentials
+are not reproduced. No runtime behavior was tested in this pass.
+
+  [CI, release or funding config] .github/FUNDING.yml
+  [CI, release or funding config] .github/scripts/prepare_signing.py
+  [CI, release or funding config] .github/scripts/release_version.py
+  [CI, release or funding config] .github/scripts/test_release_version.py
+  [CI, release or funding config] .github/workflows/ci.yml
+  [build or repository support] .gitignore
+  [documentation] README.md
+  [build or repository support] app/build.gradle.kts
+  [build or repository support] app/google-services.json
+  [build or repository support] app/proguard-rules.pro
+  [test source] app/src/androidTest/java/com/auth/thekami/fileio/EmbeddedQrReaderTest.kt
+  [test source] app/src/androidTest/java/com/auth/thekami/fileio/EnteNativeImportTest.kt
+  [test source] app/src/androidTest/java/com/auth/thekami/lock/ProtectedPasswordVerifierTest.kt
+  [app source or manifest] app/src/main/AndroidManifest.xml
+  [packaged asset] app/src/main/assets/third_party_notices.txt
+  [app source or manifest] app/src/main/java/com/auth/thekami/KamiAuthApplication.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/MainActivity.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/di/OtpModule.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/AccountFileCodec.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/AndOtpBackup.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/BitwardenCsv.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/EmbeddedQrReader.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/EnteHtmlExport.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/EnteKdfLimits.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/ExportedAccount.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/FileExportImportSection.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/FileExportImportViewModel.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/ImportReview.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/KamiBackup.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/TwoFasBackup.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/fileio/VendorBackup.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/lock/AppLockState.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/lock/BiometricAuthenticator.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/lock/PasswordVerifier.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/lock/ProtectedPasswordVerifier.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/migration/GoogleAuthMigrationBuilder.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/migration/GoogleAuthMigrationParser.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/migration/KamiQrTransfer.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/migration/ProtobufReader.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/migration/ProtobufWriter.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/navigation/KamiAuthNavGraph.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/navigation/Screen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/qr/QrCodeGenerator.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/security/PasswordKdf.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/settings/AppSettingsRepository.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/shortcuts/VaultTiles.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/about/AboutScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/about/SupportScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/about/TheKamiLinks.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/addaccount/AddAccountViewModel.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/addaccount/GalleryQrDecoder.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/addaccount/QrScannerView.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/components/IssuerBrand.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/components/PreferenceComponents.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/components/VaultComponents.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/export/ExportDialog.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/export/ExportViewModel.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/lock/LockScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/onboarding/OnboardingScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/otplist/AccountCard.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/otplist/AccountDetailScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/otplist/AccountManagementScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/otplist/OtpListScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/otplist/OtpListViewModel.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/otplist/VaultDrawer.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/settings/SettingsScreen.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/settings/SettingsViewModel.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/settings/ThemeSelector.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/theme/Color.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/theme/Theme.kt
+  [app source or manifest] app/src/main/java/com/auth/thekami/ui/theme/Type.kt
+  [Android resource] app/src/main/res/drawable/ic_brand_bitwarden.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_discord.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_dropbox.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_github.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_gitlab.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_google.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_instagram.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_microsoft.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_proton.xml
+  [Android resource] app/src/main/res/drawable/ic_brand_twitch.xml
+  [Android resource] app/src/main/res/drawable/ic_gallery.xml
+  [Android resource] app/src/main/res/drawable/ic_launcher_foreground.png
+  [Android resource] app/src/main/res/drawable/ic_nav_help.xml
+  [Android resource] app/src/main/res/drawable/ic_nav_palette.xml
+  [Android resource] app/src/main/res/drawable/ic_nav_storage.xml
+  [Android resource] app/src/main/res/drawable/ic_quick_add.xml
+  [Android resource] app/src/main/res/drawable/ic_quick_scan.xml
+  [Android resource] app/src/main/res/drawable/ic_support_external_link.xml
+  [Android resource] app/src/main/res/drawable/ic_support_handshake.xml
+  [Android resource] app/src/main/res/font/ubuntu_bold.ttf
+  [Android resource] app/src/main/res/font/ubuntu_medium.ttf
+  [Android resource] app/src/main/res/font/ubuntu_regular.ttf
+  [Android resource] app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+  [Android resource] app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+  [Android resource] app/src/main/res/values-night/colors.xml
+  [Android resource] app/src/main/res/values/colors.xml
+  [Android resource] app/src/main/res/values/strings.xml
+  [Android resource] app/src/main/res/values/themes.xml
+  [Android resource] app/src/main/res/values/vault_strings.xml
+  [Android resource] app/src/main/res/xml/data_extraction_rules.xml
+  [test source] app/src/test/java/com/auth/thekami/fileio/EnteHtmlExportTest.kt
+  [test source] app/src/test/java/com/auth/thekami/fileio/EnteKdfLimitsTest.kt
+  [test source] app/src/test/java/com/auth/thekami/fileio/TransferTest.kt
+  [test source] app/src/test/java/com/auth/thekami/fileio/VendorImportTest.kt
+  [test source] app/src/test/java/com/auth/thekami/ui/components/IssuerBrandTest.kt
+  [test source] app/src/test/java/com/auth/thekami/ui/theme/ThemePaletteTest.kt
+  [build or repository support] auth/build.gradle.kts
+  [build or repository support] auth/consumer-rules.pro
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/data/FirebaseAuthRepository.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/di/AuthModule.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/AuthRepository.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/AuthResult.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/EmailValidator.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/GoogleSignInConfig.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/model/AuthUser.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/ObserveAuthStateUseCase.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SendPasswordResetUseCase.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignInWithEmailUseCase.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignInWithGithubUseCase.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignInWithGoogleUseCase.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignOutUseCase.kt
+  [legacy module, not in app] auth/src/main/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignUpWithEmailUseCase.kt
+  [test source] auth/src/test/kotlin/tech/thekami/kamiauth/auth/domain/EmailValidatorTest.kt
+  [test source] auth/src/test/kotlin/tech/thekami/kamiauth/auth/domain/usecase/FakeAuthRepository.kt
+  [test source] auth/src/test/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignInWithEmailUseCaseTest.kt
+  [test source] auth/src/test/kotlin/tech/thekami/kamiauth/auth/domain/usecase/SignUpWithEmailUseCaseTest.kt
+  [build or repository support] backup/build.gradle.kts
+  [build or repository support] backup/consumer-rules.pro
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/data/FirestoreBackupRepository.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/di/BackupModule.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/BackupCipher.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/BackupKeyDerivation.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/BackupRepository.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/BackupResult.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/OtpEntryCodec.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/model/BackupEntry.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/usecase/BackupEntriesUseCase.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/usecase/EnableBackupUseCase.kt
+  [legacy module, not in app] backup/src/main/kotlin/tech/thekami/kamiauth/backup/domain/usecase/RestoreBackupUseCase.kt
+  [test source] backup/src/test/kotlin/tech/thekami/kamiauth/backup/domain/BackupCipherTest.kt
+  [test source] backup/src/test/kotlin/tech/thekami/kamiauth/backup/domain/OtpEntryCodecTest.kt
+  [build or repository support] build.gradle.kts
+  [build or repository support] core/crypto/build.gradle.kts
+  [build or repository support] core/crypto/consumer-rules.pro
+  [test source] core/crypto/src/androidTest/java/tech/thekami/kamiauth/core/crypto/AesGcmCipherTest.kt
+  [local encryption source] core/crypto/src/main/java/tech/thekami/kamiauth/core/crypto/AesGcmCipher.kt
+  [local encryption source] core/crypto/src/main/java/tech/thekami/kamiauth/core/crypto/CryptoResult.kt
+  [local encryption source] core/crypto/src/main/java/tech/thekami/kamiauth/core/crypto/KeystoreManager.kt
+  [documentation] docs/APP_GUIDE.md
+  [documentation] docs/PROJECT_REVIEW.md
+  [documentation] docs/RELEASING.md
+  [documentation] docs/releases/1.0.0.md
+  [build or repository support] gradle.properties
+  [build or repository support] gradle/libs.versions.toml
+  [build or repository support] gradle/wrapper/gradle-wrapper.jar
+  [build or repository support] gradle/wrapper/gradle-wrapper.properties
+  [build or repository support] gradlew
+  [build or repository support] gradlew.bat
+  [build or repository support] otp/build.gradle.kts
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/Base32.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/HotpGenerator.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAccountIdentity.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAlgorithm.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAuthUri.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAuthUriBuilder.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpAuthUriParser.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpCode.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpCodeGenerator.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpResult.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpType.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/OtpWindow.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/TimeProvider.kt
+  [OTP source] otp/src/main/kotlin/tech/thekami/kamiauth/otp/TotpGenerator.kt
+  [test source] otp/src/test/kotlin/tech/thekami/kamiauth/otp/Base32Test.kt
+  [test source] otp/src/test/kotlin/tech/thekami/kamiauth/otp/HotpGeneratorTest.kt
+  [test source] otp/src/test/kotlin/tech/thekami/kamiauth/otp/OtpAuthUriParserTest.kt
+  [test source] otp/src/test/kotlin/tech/thekami/kamiauth/otp/OtpProvisioningValidationTest.kt
+  [test source] otp/src/test/kotlin/tech/thekami/kamiauth/otp/OtpWindowTest.kt
+  [test source] otp/src/test/kotlin/tech/thekami/kamiauth/otp/TotpGeneratorTest.kt
+  [build or repository support] settings.gradle.kts
+  [build or repository support] storage/build.gradle.kts
+  [build or repository support] storage/consumer-rules.pro
+  [test source] storage/src/androidTest/kotlin/tech/thekami/kamiauth/storage/VaultMigrationTest.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/data/OtpAccountRepositoryImpl.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/data/local/KamiAuthDatabase.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/data/local/OtpAccountDao.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/data/local/OtpAccountEntity.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/di/StorageModule.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/OtpAccountRepository.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/StorageResult.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/model/OtpAccount.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/usecase/AddManualOtpAccountUseCase.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/usecase/AddOtpAccountFromUriUseCase.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/usecase/DeleteOtpAccountUseCase.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/usecase/IncrementHotpCounterUseCase.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/usecase/ObserveOtpAccountsUseCase.kt
+  [vault source or schema] storage/src/main/kotlin/tech/thekami/kamiauth/storage/domain/usecase/TogglePinOtpAccountUseCase.kt
+
+Inventory: 199 tracked files. Text-source entries including public credits: 693.
+End of all.txt.
