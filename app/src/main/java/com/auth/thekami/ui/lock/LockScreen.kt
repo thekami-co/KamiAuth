@@ -1,5 +1,7 @@
 package com.auth.thekami.ui.lock
 
+import com.auth.thekami.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,16 +42,18 @@ fun LockScreen(method: LockMethod, available: Set<LockMethod>, busy: Boolean, er
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary)
-        Text("Unlock KamiAuth", style = MaterialTheme.typography.headlineSmall)
-        Text("Verify your identity to see your codes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.unlock_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.unlock_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (method == LockMethod.PASSWORD) {
-            OutlinedTextField(password, { if (it.length <= 256) password = it }, label = { Text("App password") },
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                label = { Text(stringResource(R.string.app_password_label)) }, isError = password.length > 256,
                 singleLine = true, visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-            Button({ onPassword(password); password = "" }, Modifier.fillMaxWidth(), enabled = !busy && password.isNotBlank()) {
-                Text(if (busy) "Checking…" else "Unlock")
+            if (password.length > 256) Text(stringResource(R.string.password_max), color = MaterialTheme.colorScheme.error)
+            Button({ onPassword(password); password = "" }, Modifier.fillMaxWidth(), enabled = !busy && password.isNotBlank() && password.length <= 256) {
+                Text(if (busy) stringResource(R.string.checking_password) else stringResource(R.string.unlock_action))
             }
-            Text("A forgotten app password cannot be reset. A separate encrypted backup can be restored with its own password.")
+            Text(stringResource(R.string.password_recovery))
         } else {
             val choices = when {
                 method in available -> listOf(method)
@@ -57,7 +61,7 @@ fun LockScreen(method: LockMethod, available: Set<LockMethod>, busy: Boolean, er
                 else -> emptyList()
             }
             choices.forEach { Button({ onSystem(it) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(it.label) } }
-            if (choices.isEmpty()) Text("The configured method is unavailable. Restore its enrollment in Android settings; the vault remains locked.")
+            if (choices.isEmpty()) Text(stringResource(R.string.auth_unavailable))
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }

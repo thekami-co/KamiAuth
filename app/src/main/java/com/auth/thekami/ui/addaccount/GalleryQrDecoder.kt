@@ -23,16 +23,19 @@ object GalleryQrDecoder {
                     .build()
                 val scanner = BarcodeScanning.getClient(options)
 
-                scanner.process(inputImage)
-                    .addOnSuccessListener { barcodes ->
-                        continuation.resume(barcodes.firstOrNull()?.rawValue)
+                try {
+                    scanner.process(inputImage).addOnCompleteListener { task ->
+                        try {
+                            val value = if (task.isSuccessful) task.result.firstOrNull()?.rawValue else null
+                            if (continuation.isActive) continuation.resume(value)
+                        } finally { scanner.close() }
                     }
-                    .addOnFailureListener {
-                        continuation.resume(null)
-                    }
-                    .addOnCompleteListener { scanner.close() }
+                } catch (e: Exception) {
+                    scanner.close()
+                    throw e
+                }
             } catch (e: Exception) {
-                continuation.resume(null)
+                if (continuation.isActive) continuation.resume(null)
             }
         }
     }

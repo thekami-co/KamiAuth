@@ -1,5 +1,6 @@
 package com.auth.thekami.ui.components
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,7 +47,7 @@ internal fun VaultSheet(title: String, onDismiss: () -> Unit, content: @Composab
 @Composable
 internal fun VaultBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(title = { Text(title, Modifier.semantics { heading() }) }, navigationIcon = {
-        if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action)) }
     }, actions = actions, windowInsets = VaultTopBarInsets)
 }
 
@@ -61,7 +62,7 @@ internal fun VaultPage(title: String, onBack: () -> Unit, modifier: Modifier = M
     Scaffold(modifier.nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = snackbar, topBar = {
         TopAppBar(title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action)) }
         }, actions = actions, scrollBehavior = scrollBehavior, windowInsets = VaultTopBarInsets)
     }) { insets ->
         Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {

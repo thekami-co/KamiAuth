@@ -21,6 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.auth.thekami.R
 import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.ui.components.PreferenceLink
 import com.auth.thekami.ui.components.VaultSheet
@@ -30,8 +32,8 @@ import com.auth.thekami.ui.theme.paletteFor
 @Composable
 internal fun ThemePreference(selected: AppTheme, enabled: Boolean, onSelect: (AppTheme) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    PreferenceLink("Color theme", selected.label, enabled) { open = true }
-    if (open) VaultSheet("Color theme", { open = false }) {
+    PreferenceLink(stringResource(R.string.setting_theme), selected.label, enabled) { open = true }
+    if (open) VaultSheet(stringResource(R.string.setting_theme), { open = false }) {
         ThemeSelector(selected, enabled) { next ->
             if (next != selected) onSelect(next)
             open = false

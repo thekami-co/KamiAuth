@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.auth.thekami.R
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -34,26 +35,28 @@ import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AutoLockDuration
 import com.auth.thekami.settings.LockMethod
 
-internal enum class SettingsPage(val title: String) {
-    INDEX("Settings"), APPEARANCE("Appearance"), SECURITY("Security"), ACCOUNTS("General"), SHORTCUTS("Quick Settings")
+internal enum class SettingsPage(val title: Int) {
+    INDEX(R.string.settings_title), APPEARANCE(R.string.appearance_title), SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts)
 }
 
-private data class PreferenceTarget(val id: String, val label: String, val page: SettingsPage, val keywords: String)
+private data class PreferenceTarget(val id: String, val label: Int, val page: SettingsPage, val keywords: String)
 private val preferenceTargets = listOf(
-    PreferenceTarget("lock", "App lock method", SettingsPage.SECURITY, "biometric fingerprint face unlock password device credential pin"),
-    PreferenceTarget("relock", "Automatic lock", SettingsPage.SECURITY, "timeout background immediate seconds"),
-    PreferenceTarget("capture", "Screenshot protection", SettingsPage.SECURITY, "screen capture privacy"),
-    PreferenceTarget("recents", "Hide Android Recents preview", SettingsPage.SECURITY, "background recent apps screenshot privacy"),
-    PreferenceTarget("theme", "Color theme", SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette"),
-    PreferenceTarget("dynamic", "Wallpaper colors", SettingsPage.APPEARANCE, "dynamic color material you"),
-    PreferenceTarget("identity", "Account identity", SettingsPage.APPEARANCE, "issuer logo name"),
-    PreferenceTarget("density", "Card spacing", SettingsPage.APPEARANCE, "density compact comfortable spacious"),
-    PreferenceTarget("current", "Show current OTP", SettingsPage.APPEARANCE, "visibility hide code"),
-    PreferenceTarget("next", "Show next OTP", SettingsPage.APPEARANCE, "visibility preview hide code"),
-    PreferenceTarget("sort", "Default sorting", SettingsPage.ACCOUNTS, "issuer frequently recently newest custom order"),
-    PreferenceTarget("username", "Show usernames", SettingsPage.ACCOUNTS, "account identifier email"),
-    PreferenceTarget("haptics", "Haptic feedback on copy", SettingsPage.ACCOUNTS, "vibrate vibration clipboard touch"),
-    PreferenceTarget("shortcuts", "Quick Settings shortcuts", SettingsPage.SHORTCUTS, "tiles scan add")
+    PreferenceTarget("lock", R.string.setting_method, SettingsPage.SECURITY, "app lock biometric fingerprint face password device credential pin"),
+    PreferenceTarget("password", R.string.setting_password, SettingsPage.SECURITY, "update password"),
+    PreferenceTarget("relock", R.string.setting_duration, SettingsPage.SECURITY, "automatic timeout background immediate seconds"),
+    PreferenceTarget("capture", R.string.setting_capture, SettingsPage.SECURITY, "screen capture privacy"),
+    PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
+    PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette"),
+    PreferenceTarget("dynamic", R.string.setting_dynamic, SettingsPage.APPEARANCE, "dynamic color material you"),
+    PreferenceTarget("identity", R.string.setting_identity, SettingsPage.APPEARANCE, "issuer logo name"),
+    PreferenceTarget("packs", R.string.icon_packs, SettingsPage.APPEARANCE, "aegis zip logo import remove"),
+    PreferenceTarget("density", R.string.setting_density, SettingsPage.APPEARANCE, "density compact comfortable spacious"),
+    PreferenceTarget("current", R.string.setting_current, SettingsPage.APPEARANCE, "visibility hide code"),
+    PreferenceTarget("next", R.string.setting_next, SettingsPage.APPEARANCE, "visibility preview hide code"),
+    PreferenceTarget("sort", R.string.setting_sort, SettingsPage.APPEARANCE, "general issuer frequently recently newest custom order"),
+    PreferenceTarget("username", R.string.setting_username, SettingsPage.APPEARANCE, "general username account identifier email"),
+    PreferenceTarget("haptics", R.string.setting_haptics, SettingsPage.APPEARANCE, "general haptic feedback vibration clipboard touch"),
+    PreferenceTarget("shortcuts", R.string.setting_shortcuts, SettingsPage.SHORTCUTS, "general tiles scan add")
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,7 +79,6 @@ internal fun PreferenceAnchor(id: String, selected: String?, container: androidx
 
 @Composable
 internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Unit, onBackup: (String?) -> Unit,
-                   onSupport: () -> Unit,
                    startPage: SettingsPage = SettingsPage.INDEX,
                    viewModel: SettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
@@ -91,8 +93,8 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     fun closeSearch() { keyboard?.hide(); searching = false; search = "" }
     fun navigateUp() {
         if (page == SettingsPage.INDEX && searching) closeSearch()
+        else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.APPEARANCE
         else if (page == SettingsPage.INDEX || startPage != SettingsPage.INDEX) onBack()
-        else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.ACCOUNTS
         else { page = SettingsPage.INDEX; selected = null }
     }
     fun matches(terms: String) = search.trim().split(Regex("\\s+")).all { terms.contains(it, ignoreCase = true) }
@@ -111,8 +113,8 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     }
 
     key(page) {
-        VaultPage(page.title, ::navigateUp, actions = {
-            if (page == SettingsPage.INDEX && !searching) IconButton({ searching = true }) { Icon(Icons.Default.Search, "Search settings") }
+        VaultPage(stringResource(page.title), ::navigateUp, actions = {
+            if (page == SettingsPage.INDEX && !searching) IconButton({ searching = true }) { Icon(Icons.Default.Search, stringResource(R.string.search_settings)) }
         }) {
                     when (page) {
                         SettingsPage.INDEX -> {
@@ -121,59 +123,67 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                     if (isSearching) {
                                         val focus = remember { FocusRequester() }
                                         OutlinedTextField(search, { search = it.take(128) }, Modifier.fillMaxWidth().focusRequester(focus),
-                                            singleLine = true, label = { Text("Search settings") },
-                                            trailingIcon = { IconButton({ if (search.isBlank()) closeSearch() else search = "" }) { Icon(Icons.Default.Clear, "Clear or close search") } })
+                                            singleLine = true, label = { Text(stringResource(R.string.search_settings)) },
+                                            trailingIcon = { IconButton({ if (search.isBlank()) closeSearch() else search = "" }) {
+                                                Icon(Icons.Default.Clear, stringResource(if (search.isBlank()) R.string.close_search else R.string.clear_search))
+                                            } })
                                         LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
-                                        if (search.isBlank()) Text("Search by preference name or keyword.") else {
+                                        if (search.isBlank()) Text(stringResource(R.string.search_settings_hint)) else {
                                             val results = preferenceTargets.filter { target ->
-                                                matches("${target.label} ${target.page.title} ${target.keywords}") &&
+                                                matches("${context.getString(target.label)} ${context.getString(target.page.title)} ${target.keywords}") &&
+                                                    (target.id != "password" || settings.lockMethod == LockMethod.PASSWORD) &&
                                                     (target.id != "dynamic" || (android.os.Build.VERSION.SDK_INT >= 31 && settings.theme == AppTheme.SYSTEM)) &&
                                                     (target.id != "recents" || android.os.Build.VERSION.SDK_INT >= 33) &&
                                                     (target.id != "relock" || settings.lockMethod != LockMethod.NONE)
                                             }
-                                            val backupTargets = listOf("import" to "Import accounts from file", "export" to "Export accounts", "create" to "Create encrypted backup", "restore" to "Restore backup", "trash" to "Recently Deleted", "duplicates" to "Duplicate accounts")
-                                                .filter { (_, title) -> matches("data backup $title") }
-                                            results.forEach { hit -> ActionRow(hit.label, hit.page.title, null) {
+                                            val backupTargets = listOf("import" to R.string.backup_import, "export" to R.string.backup_export,
+                                                "create" to R.string.backup_create, "restore" to R.string.backup_restore,
+                                                "trash" to R.string.backup_trash, "duplicates" to R.string.backup_duplicates)
+                                                .filter { (id, title) -> matches("${context.getString(R.string.title_data_backup)} ${context.getString(title)} " + when (id) {
+                                                    "import" -> "accounts file QR andOTP link HTML Ente Aegis supported formats gallery"
+                                                    "export" -> "accounts QR transfer plaintext JSON TXT"
+                                                    "create", "restore" -> "encrypted kami"
+                                                    "trash" -> "recently deleted"
+                                                    else -> "duplicate accounts"
+                                                }) }
+                                            val about = matches("${stringResource(R.string.title_about)} support help email issue github discord donation privacy licenses version social")
+                                            results.forEach { hit -> ActionRow(stringResource(hit.label), stringResource(hit.page.title), null) {
                                                 closeSearch(); selected = hit.id; page = hit.page
                                             } }
-                                            backupTargets.forEach { (id, title) -> ActionRow(title, "Data & Backup", null) { closeSearch(); onBackup(id) } }
-                                            if (results.isEmpty() && backupTargets.isEmpty()) Text("No matching settings")
+                                            backupTargets.forEach { (id, title) -> ActionRow(stringResource(title), stringResource(R.string.title_data_backup), null) { closeSearch(); onBackup(id) } }
+                                            if (about) PreferenceLink(stringResource(R.string.title_about)) { closeSearch(); onAbout() }
+                                            if (!about && results.isEmpty() && backupTargets.isEmpty()) Text(stringResource(R.string.no_settings))
                                         }
                                     } else {
-                                        PreferenceGroup("Preferences") {
-                                            PreferenceLink("Data & Backup", "Import, export and recover accounts", icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }) { onBackup(null) }
+                                        PreferenceGroup(stringResource(R.string.preferences_title)) {
+                                            PreferenceLink(stringResource(R.string.title_data_backup), stringResource(R.string.data_summary), icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }) { onBackup(null) }
                                             PreferenceDivider()
-                                            PreferenceLink("Security", "App lock and screenshot protection", icon = { Icon(Icons.Default.Lock, null) }) { page = SettingsPage.SECURITY }
+                                            PreferenceLink(stringResource(R.string.title_security), stringResource(R.string.security_summary), icon = { Icon(Icons.Default.Lock, null) }) { page = SettingsPage.SECURITY }
                                             PreferenceDivider()
-                                            PreferenceLink("Appearance", "Theme, card spacing and code visibility", icon = { Icon(painterResource(R.drawable.ic_nav_palette), null) }) { page = SettingsPage.APPEARANCE }
+                                            PreferenceLink(stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), icon = { Icon(painterResource(R.drawable.ic_nav_palette), null) }) { page = SettingsPage.APPEARANCE }
                                             PreferenceDivider()
-                                            PreferenceLink("General", "Account ordering, labels and shortcuts", icon = { Icon(Icons.Default.Settings, null) }) { page = SettingsPage.ACCOUNTS }
-                                        }
-                                        PreferenceGroup("Help and information") {
-                                            PreferenceLink("Support", "Find help or report an issue", icon = { Icon(painterResource(R.drawable.ic_nav_help), null) }, onOpen = onSupport)
-                                            PreferenceDivider()
-                                            PreferenceLink("About KamiAuth", "Version and open-source notices", icon = { Icon(Icons.Default.Info, null) }, onOpen = onAbout)
+                                            PreferenceLink(stringResource(R.string.title_about), stringResource(R.string.about_summary), icon = { Icon(Icons.Default.Info, null) }, onOpen = onAbout)
                                         }
                                     }
                                 }
                             }
                         }
                         SettingsPage.APPEARANCE -> {
-                            PreferenceGroup("Theme") {
+                            PreferenceGroup(stringResource(R.string.theme_group)) {
                                 PreferenceAnchor("theme", selected) {
                                     ThemePreference(settings.theme, !busy, viewModel::theme)
                                 }
                                 if (android.os.Build.VERSION.SDK_INT >= 31 && settings.theme == AppTheme.SYSTEM) {
                                     PreferenceDivider()
                                     PreferenceAnchor("dynamic", selected) {
-                                        Toggle("Use wallpaper colors", settings.dynamicColor, !busy, viewModel::dynamicColor,
-                                            summary = "Applies only while following the system theme.")
+                                        Toggle(stringResource(R.string.setting_dynamic), settings.dynamicColor, !busy, viewModel::dynamicColor,
+                                            summary = stringResource(R.string.wallpaper_hint))
                                     }
                                 }
                             }
-                            PreferenceGroup("Account cards") {
+                            PreferenceGroup(stringResource(R.string.cards_group)) {
                                 PreferenceAnchor("identity", selected) {
-                                    PreferenceChoice("Account identity", settings.accountAppearance.identity, AccountIdentity.entries,
+                                    PreferenceChoice(stringResource(R.string.setting_identity), settings.accountAppearance.identity, AccountIdentity.entries,
                                         label = { identity -> when (identity) {
                                             AccountIdentity.LOGO -> "Logo"
                                             AccountIdentity.NAME -> "Name"
@@ -182,72 +192,74 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                 }
                                 PreferenceDivider()
                                 PreferenceAnchor("density", selected) {
-                                    PreferenceChoice("Card spacing", settings.accountAppearance.density, AccountDensity.entries,
+                                    PreferenceChoice(stringResource(R.string.setting_density), settings.accountAppearance.density, AccountDensity.entries,
                                         label = { it.name.lowercase().replaceFirstChar { ch -> ch.uppercase() } }, enabled = !busy, onSelect = viewModel::density)
                                 }
-                            }
-                            PreferenceGroup("Code visibility", "A tap still copies the current code when it is hidden.") {
-                                PreferenceAnchor("current", selected) { Toggle("Show current OTP", settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
                                 PreferenceDivider()
-                                PreferenceAnchor("next", selected) { Toggle("Show next time-based OTP", settings.accountAppearance.showNext, !busy, viewModel::showNext) }
+                                PreferenceAnchor("packs", selected) { com.auth.thekami.icons.IconPackPreference() }
                             }
-                        }
-                        SettingsPage.ACCOUNTS -> {
-                            PreferenceGroup("Account list", "Choose Custom to use the order you set in account details.") {
+                            PreferenceGroup(stringResource(R.string.visibility_group), stringResource(R.string.visibility_hint)) {
+                                PreferenceAnchor("current", selected) { Toggle(stringResource(R.string.setting_current), settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
+                                PreferenceDivider()
+                                PreferenceAnchor("next", selected) { Toggle(stringResource(R.string.setting_next), settings.accountAppearance.showNext, !busy, viewModel::showNext) }
+                            }
+                            PreferenceGroup(stringResource(R.string.list_group), stringResource(R.string.sort_hint)) {
                                 PreferenceAnchor("sort", selected) {
-                                    PreferenceChoice("Default sorting", settings.sort, AccountSort.entries, { it.label }, !busy, viewModel::sort)
+                                    PreferenceChoice(stringResource(R.string.setting_sort), settings.sort, AccountSort.entries, { it.label }, !busy, viewModel::sort)
                                 }
                                 PreferenceDivider()
                                 PreferenceAnchor("username", selected) {
-                                    Toggle("Show usernames below issuers", settings.showUsername, !busy, viewModel::showUsername,
-                                        summary = "Search still matches usernames and email addresses.")
+                                    Toggle(stringResource(R.string.setting_username), settings.showUsername, !busy, viewModel::showUsername,
+                                        summary = stringResource(R.string.usernames_hint))
                                 }
                             }
-                            PreferenceGroup("Interaction") {
-                                PreferenceAnchor("haptics", selected) { Toggle("Haptic feedback on copy", settings.copyHaptics, !busy, viewModel::copyHaptics) }
+                            PreferenceGroup(stringResource(R.string.interaction_group)) {
+                                PreferenceAnchor("haptics", selected) { Toggle(stringResource(R.string.setting_haptics), settings.copyHaptics, !busy, viewModel::copyHaptics) }
                                 PreferenceDivider()
-                                PreferenceLink("Quick Settings shortcuts", "Add the scanner and manual-entry tiles") { selected = null; page = SettingsPage.SHORTCUTS }
+                                PreferenceLink(stringResource(R.string.setting_shortcuts)) { selected = null; page = SettingsPage.SHORTCUTS }
                             }
                         }
                         SettingsPage.SHORTCUTS -> {
-                            PreferenceGroup("Available tiles", "Swipe down twice, tap Edit, then add a KamiAuth tile to your active Quick Settings.") {
-                                ListItem(headlineContent = { Text("Add New Account") }, supportingContent = { Text("Opens manual entry after unlock.") },
+                            PreferenceGroup(stringResource(R.string.tiles_group), stringResource(R.string.tiles_hint)) {
+                                ListItem(headlineContent = { Text(stringResource(R.string.tile_add)) }, supportingContent = { Text(stringResource(R.string.tile_add_hint)) },
                                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
                                 PreferenceDivider()
-                                ListItem(headlineContent = { Text("Scan QR") }, supportingContent = { Text("Opens the scanner. The camera starts only when you ask.") },
+                                ListItem(headlineContent = { Text(stringResource(R.string.scan_qr)) }, supportingContent = { Text(stringResource(R.string.tile_scan_hint)) },
                                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
                             }
                         }
                         SettingsPage.SECURITY -> {
-                            PreferenceGroup("App lock", "Android Keystore protects saved accounts independently of app lock.") {
+                            PreferenceGroup(stringResource(R.string.lock_group), stringResource(R.string.lock_hint)) {
                                 PreferenceAnchor("lock", selected) {
-                                    PreferenceChoice("Unlock method", settings.lockMethod,
+                                    PreferenceChoice(stringResource(R.string.setting_method), settings.lockMethod,
                                         listOf(LockMethod.NONE) + available.sortedBy { it.ordinal } + LockMethod.PASSWORD,
                                         { it.label }, !busy, ::choose)
                                 }
                                 if (settings.lockMethod != LockMethod.NONE) {
                                     PreferenceDivider()
                                     PreferenceAnchor("relock", selected) {
-                                        PreferenceChoice("Lock after leaving", settings.autoLockDuration, AutoLockDuration.entries,
+                                        PreferenceChoice(stringResource(R.string.setting_duration), settings.autoLockDuration, AutoLockDuration.entries,
                                             { it.label }, !busy, viewModel::duration)
                                     }
                                 }
                                 if (settings.lockMethod == LockMethod.PASSWORD) {
                                     PreferenceDivider()
-                                    PreferenceLink("Change app password", enabled = !busy) { choose(LockMethod.PASSWORD) }
+                                    PreferenceAnchor("password", selected) {
+                                        PreferenceLink(stringResource(R.string.setting_password), enabled = !busy) { choose(LockMethod.PASSWORD) }
+                                    }
                                 }
                             }
-                            PreferenceGroup("Screen privacy") {
+                            PreferenceGroup(stringResource(R.string.privacy_group)) {
                                 PreferenceAnchor("capture", selected) {
-                                    Toggle("Screenshot protection", !settings.allowScreenshots, !busy, { viewModel.screenshots(!it) },
-                                        summary = "Blocks supported captures and hides recent-app previews.")
+                                    Toggle(stringResource(R.string.setting_capture), !settings.allowScreenshots, !busy, { viewModel.screenshots(!it) },
+                                        summary = stringResource(R.string.capture_hint))
                                 }
                                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                                     PreferenceDivider()
                                     PreferenceAnchor("recents", selected) {
-                                        Toggle("Hide Android Recents preview", settings.hideRecents || !settings.allowScreenshots,
+                                        Toggle(stringResource(R.string.setting_recents), settings.hideRecents || !settings.allowScreenshots,
                                             !busy && settings.allowScreenshots, viewModel::recents,
-                                            summary = if (!settings.allowScreenshots) "Already hidden by screenshot protection." else null)
+                                            summary = if (!settings.allowScreenshots) stringResource(R.string.recents_hint) else null)
                                     }
                                 }
                             }
@@ -259,10 +271,10 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     }
 
     pending?.let { method ->
-        if (needsCurrentPassword) PasswordDialog("Confirm current app password", false, ::clear) { entered ->
+        if (needsCurrentPassword) PasswordDialog(stringResource(R.string.confirm_current), false, ::clear) { entered ->
             if (method == LockMethod.PASSWORD) { currentPassword = entered; needsCurrentPassword = false }
             else { viewModel.lock(settings.passwordVerifier ?: "", entered, method); clear() }
-        } else if (method == LockMethod.PASSWORD) PasswordDialog("Set app password", true, ::clear) { password ->
+        } else if (method == LockMethod.PASSWORD) PasswordDialog(stringResource(R.string.set_password), true, ::clear) { password ->
             viewModel.lock(settings.passwordVerifier, currentPassword, LockMethod.PASSWORD, password)
             clear()
         }

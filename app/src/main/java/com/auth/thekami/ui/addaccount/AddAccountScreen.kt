@@ -4,7 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import android.content.ActivityNotFoundException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.res.stringResource
+import com.auth.thekami.R
+import com.auth.thekami.ui.components.PreferenceChoice
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -24,15 +30,12 @@ import com.auth.thekami.ui.components.SectionHeading
 import com.auth.thekami.ui.components.PageGutter
 import com.auth.thekami.ui.components.PageWidth
 import com.auth.thekami.ui.components.VaultTopBarInsets
-import tech.thekami.kamiauth.otp.Base32
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -50,7 +53,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,7 +93,7 @@ fun AddAccountScreen(
     viewModel: AddAccountViewModel = hiltViewModel(),
     transfer: FileExportImportViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by rememberSaveable { mutableIntStateOf(if (manual) TAB_MANUAL else TAB_SCAN) }
@@ -104,10 +106,11 @@ fun AddAccountScreen(
     }
     var cameraActive by remember { mutableStateOf(false) }
     var galleryPending by rememberSaveable { mutableStateOf(openGallery) }
-    var prefill by remember { mutableStateOf<OtpAuthUri?>(null) }
+    val draft: AccountDraft = androidx.lifecycle.viewmodel.compose.viewModel()
+    val prefill = draft.prefill
     fun acceptQr(raw: String) {
         val currentTransfer = transfer.state.value
-        if (prefill != null || currentTransfer.busy || currentTransfer.preview != null) return
+        if (draft.prefill != null || selectedTab != TAB_SCAN || currentTransfer.busy || currentTransfer.preview != null) return
         if (currentTransfer.progress != null) {
             transfer.scan(raw)
             return
@@ -116,7 +119,7 @@ fun AddAccountScreen(
             tech.thekami.kamiauth.otp.OtpAuthUriParser().parse(raw) else null
         if (parsed is tech.thekami.kamiauth.otp.OtpResult.Success) {
             cameraActive = false
-            prefill = parsed.value
+            draft.prefill = parsed.value
         } else transfer.scan(raw)
     }
 
@@ -125,7 +128,7 @@ fun AddAccountScreen(
     ) { granted -> hasCameraPermission = granted; cameraActive = granted }
 
     LaunchedEffect(uiState.accountAdded) {
-        if (uiState.accountAdded) onAccountAdded()
+        if (uiState.accountAdded) { draft.discard(); onAccountAdded() }
     }
 
     LaunchedEffect(uiState.errorMessage) {
@@ -137,13 +140,16 @@ fun AddAccountScreen(
 
     if (manual || prefill != null || selectedTab == TAB_MANUAL) {
         val close = {
-            if (prefill != null) prefill = null else if (manual) onNavigateUp() else selectedTab = TAB_SCAN
+            draft.discard()
+            if (manual) onNavigateUp() else selectedTab = TAB_SCAN
         }
-        androidx.activity.compose.BackHandler(prefill != null || !manual) { close() }
-        com.auth.thekami.ui.components.VaultPage("Enter Account Details", close,
+        var dirty by remember(prefill) { mutableStateOf(false) }
+        val requestExit = rememberFormExit(dirty || prefill != null, uiState.busy, close)
+        com.auth.thekami.ui.components.VaultPage(stringResource(R.string.add_account), requestExit,
             snackbar = { SnackbarHost(snackbarHostState) }) {
             key(prefill) {
-                ManualEntryTabContent(initial = prefill, busy = uiState.busy, embedded = true, onSubmit = viewModel::addManualAccount)
+                ManualEntryTabContent(initial = prefill, busy = uiState.busy,
+                    onDirtyChange = { dirty = it }, onSubmit = viewModel::addManualAccount)
             }
         }
         return
@@ -152,11 +158,11 @@ fun AddAccountScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("Add Account") },
+                title = { Text(stringResource(R.string.add_account)) },
                 windowInsets = VaultTopBarInsets,
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_action))
                     }
                 }
             )
@@ -169,19 +175,22 @@ fun AddAccountScreen(
                 Tab(
                     selected = selectedTab == TAB_SCAN,
                     onClick = { selectedTab = TAB_SCAN },
-                    text = { Text("Scan QR") }
+                    text = { Text(stringResource(R.string.scan_qr)) }
                 )
                 Tab(
                     selected = selectedTab == TAB_MANUAL,
-                    onClick = { selectedTab = TAB_MANUAL },
-                    text = { Text("Manual Entry") }
+                    enabled = !transferState.busy && transferState.progress == null,
+                    onClick = { cameraActive = false; selectedTab = TAB_MANUAL },
+                    text = { Text(stringResource(R.string.enter_manually)) }
                 )
             }
 
             Column {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     TransferFeedback(transferState)
-                    if (transferState.progress != null) OutlinedButton(transfer::reset) { Text("Reset transfer") }
+                    if (transferState.progress != null) OutlinedButton(transfer::reset, enabled = !transferState.busy) {
+                        Text(stringResource(R.string.reset_qr_transfer))
+                    }
                 }
                 ScanTabContent(
                     hasCameraPermission = hasCameraPermission,
@@ -194,7 +203,8 @@ fun AddAccountScreen(
                     openGallery = galleryPending,
                     onGalleryOpened = { galleryPending = false },
                     enabled = transferState.preview == null,
-                    onImageError = { coroutineScopeForScanError(snackbarHostState) }
+                    onGalleryStart = { cameraActive = false },
+                    onImageError = { snackbarHostState.showSnackbar(context.getString(it)) }
                 )
             }
         }
@@ -206,8 +216,6 @@ fun AddAccountScreen(
     }, transfer::confirm, onImported)
 }
 
-private suspend fun coroutineScopeForScanError(host: SnackbarHostState) { host.showSnackbar("No readable QR code in this image") }
-
 @Composable
 private fun ScanTabContent(
     hasCameraPermission: Boolean,
@@ -217,33 +225,41 @@ private fun ScanTabContent(
     enabled: Boolean,
     openGallery: Boolean,
     onGalleryOpened: () -> Unit,
-    onImageError: suspend () -> Unit
+    onGalleryStart: () -> Unit,
+    onImageError: suspend (Int) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    var decoding by remember { mutableStateOf(false) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             coroutineScope.launch {
-                val decoded = GalleryQrDecoder.decode(context, uri)
-                if (decoded != null) {
-                    onQrCodeDetected(decoded)
-                } else onImageError()
+                decoding = true
+                val decoded = try { GalleryQrDecoder.decode(context, uri) } finally { decoding = false }
+                if (decoded != null) onQrCodeDetected(decoded) else onImageError(R.string.gallery_qr_error)
             }
         }
+    }
+    fun chooseImage() {
+        onGalleryStart()
+        try { galleryLauncher.launch("image/*") }
+        catch (_: ActivityNotFoundException) { coroutineScope.launch { onImageError(R.string.no_gallery_app) } }
     }
     LaunchedEffect(openGallery) {
         if (openGallery) {
             onGalleryOpened()
-            galleryLauncher.launch("image/*")
+            chooseImage()
         }
     }
 
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        if (hasCameraPermission && cameraActive) {
+        if (decoding) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center))
+        } else if (hasCameraPermission && cameraActive) {
             if (enabled) QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
         } else {
             Column(
@@ -253,32 +269,53 @@ private fun ScanTabContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                SectionHeading("Scan an account", "Point the camera at a setup code or Google transfer QR. For a KamiAuth transfer, hold both devices steady until all frames arrive.")
-                if (!hasCameraPermission) Text("Camera access is optional. You can also choose a QR image.")
+                SectionHeading(stringResource(R.string.scan_qr), stringResource(R.string.scan_account_hint))
                 Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = onRequestCamera) {
-                    Text(if (hasCameraPermission) "Start camera" else "Enable camera")
+                Button(onClick = onRequestCamera, enabled = enabled) {
+                    Text(stringResource(if (hasCameraPermission) R.string.start_camera else R.string.enable_camera))
                 }
             }
         }
 
         }
         OutlinedButton(
-            onClick = { galleryLauncher.launch("image/*") },
+            onClick = ::chooseImage, enabled = enabled && !decoding,
             modifier = Modifier.padding(horizontal = PageGutter, vertical = 12.dp).fillMaxWidth()
         ) {
-            Text("Choose from Gallery")
+            Text(stringResource(R.string.choose_gallery))
         }
     }
+}
+
+/** Both system Back and the toolbar use the same exit decision. Never save draft keys in a Bundle. */
+@Composable
+internal fun rememberFormExit(dirty: Boolean, busy: Boolean, close: () -> Unit): () -> Unit {
+    var confirm by remember { mutableStateOf(false) }
+    val request: () -> Unit = {
+        if (!busy) {
+            if (dirty) confirm = true else close()
+        }
+    }
+    BackHandler(onBack = request)
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.discard_changes)) },
+        confirmButton = { TextButton({ confirm = false; close() }, enabled = !busy) {
+            Text(stringResource(R.string.discard_action), color = MaterialTheme.colorScheme.error)
+        } },
+        dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.keep_editing)) } },
+    )
+    return request
 }
 
 @Composable
 internal fun ManualEntryTabContent(
     initial: OtpAuthUri? = null,
     busy: Boolean = false,
-    embedded: Boolean = false,
+    onDirtyChange: (Boolean) -> Unit,
     editing: Boolean = false,
     details: AccountDetails = AccountDetails(),
+    accountControls: (@Composable (Boolean) -> Unit)? = null,
     onSubmit: (
         issuer: String,
         accountName: String,
@@ -291,194 +328,130 @@ internal fun ManualEntryTabContent(
         details: AccountDetails
     ) -> Unit
 ) {
-    var issuer by remember { mutableStateOf(initial?.issuer.orEmpty()) }
-    var accountName by remember { mutableStateOf(initial?.accountName.orEmpty()) }
-    var secret by remember { mutableStateOf(initial?.secret.orEmpty()) }
-    var type by remember { mutableStateOf(initial?.type ?: OtpType.TOTP) }
-    var algorithm by remember { mutableStateOf(initial?.algorithm ?: OtpAlgorithm.SHA1) }
-    var digits by remember { mutableIntStateOf(initial?.digits ?: 6) }
-    var period by remember { mutableStateOf(initial?.period?.toString() ?: "30") }
-    var counter by remember { mutableStateOf(initial?.counter?.toString() ?: "0") }
-    val validParameter = if (type == OtpType.TOTP) period.toLongOrNull()?.let { it in 1L..86400L } == true else counter.toLongOrNull() != null
-    val validSecret = remember(secret) { Base32.isValidSecret(secret) }
+    val draft: AccountDraft = androidx.lifecycle.viewmodel.compose.viewModel()
+    val fields = remember(draft) { draft.fields ?: AccountDraft.Fields(initial, details).also { draft.fields = it } }
+    val issuer = fields.issuer
+    val accountName = fields.accountName
+    val secret = fields.secret
+    val type = fields.type
+    val algorithm = fields.algorithm
+    val digits = fields.digits
+    val period = fields.period
+    val savedCounter = initial?.counter?.toString() ?: "0"
+    val counter = fields.counterDraft ?: savedCounter
     val issuerOptional = initial != null && initial.issuer.isNullOrBlank()
-    var advanced by remember { mutableStateOf(false) }
+    val advanced = fields.advanced
     var reveal by remember { mutableStateOf(false) }
-    var notes by remember { mutableStateOf(details.notes) }
-    var tags by remember { mutableStateOf(details.tags.joinToString(", ")) }
+    val notes = fields.notes
+    val tags = fields.tags
 
-    Column(
-        modifier = if (embedded) Modifier.fillMaxWidth() else Modifier
-            .fillMaxSize()
-            .imePadding().verticalScroll(rememberScrollState())
-            .padding(PageGutter)
-    ) {
-        SectionHeading("Account identity", "Use the service name and the username you sign in with.")
-        OutlinedTextField(
-            value = issuer,
-            onValueChange = { issuer = it.take(512) },
-            label = { Text(if (issuerOptional) "Issuer (optional)" else "Issuer *") },
-            singleLine = true,
-            isError = ':' in issuer,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = accountName,
-            onValueChange = { accountName = it.take(512) },
-            label = { Text(if (issuerOptional && issuer.isBlank()) "Account *" else "Account (optional)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = secret,
-            onValueChange = { secret = it.take(512) },
-            label = { Text("Secret key *") },
-            isError = secret.isNotEmpty() && !validSecret,
-            supportingText = { Text(if (secret.isNotEmpty() && !validSecret) "Check the Base32 setup key" else "Encrypted and stored on this device.") },
+    val originalTags = remember(details.tags) { details.tags.joinToString(", ") }
+    val dirty = issuer != initial?.issuer.orEmpty() || accountName != initial?.accountName.orEmpty() ||
+        secret != initial?.secret.orEmpty() || type != (initial?.type ?: OtpType.TOTP) ||
+        algorithm != (initial?.algorithm ?: OtpAlgorithm.SHA1) || digits != (initial?.digits ?: 6) ||
+        period != (initial?.period ?: 30L).toString() || counter != savedCounter ||
+        notes != details.notes || tags != originalTags
+    SideEffect { onDirtyChange(dirty) }
+
+    val serviceError = when {
+        !issuerOptional && issuer.isBlank() -> R.string.service_required
+        issuer.length > 512 -> R.string.account_label_limit
+        ':' in issuer || issuer.any(Char::isISOControl) -> R.string.invalid_service
+        else -> null
+    }
+    val nameError = when {
+        issuerOptional && issuer.isBlank() && accountName.isBlank() -> R.string.account_required
+        accountName.length > 512 -> R.string.account_label_limit
+        accountName.any(Char::isISOControl) -> R.string.invalid_account
+        issuer.isBlank() && ':' in accountName -> R.string.account_colon
+        else -> null
+    }
+    val keyError = remember(secret) { AccountInput.keyError(secret) }
+    val noteError = if (notes.length > 2048) R.string.notes_limit else null
+    val parsedTags = remember(tags) { AccountInput.parseTags(tags) }
+    val tagError = if (parsedTags == null) R.string.tags_limit else null
+    val timed = type == OtpType.TOTP
+    val parameter = AccountInput.parameter(if (timed) period else counter, timed)
+    val parameterError = if (parameter != null) null else if (timed) R.string.invalid_period else R.string.invalid_counter
+    val moreError = noteError ?: tagError ?: parameterError
+    val firstError = serviceError ?: nameError ?: keyError ?: moreError
+    var attempted by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormField(issuer, { fields.issuer = it }, if (issuerOptional) R.string.service_optional else R.string.service,
+            serviceError.takeIf { attempted || issuer.isNotEmpty() }, !busy)
+        FormField(accountName, { fields.accountName = it }, if (issuerOptional && issuer.isBlank()) R.string.account_required_label else R.string.account_label,
+            nameError.takeIf { attempted || accountName.isNotEmpty() }, !busy)
+        val shownKeyError = keyError.takeIf { attempted || secret.isNotEmpty() }
+        OutlinedTextField(secret, { fields.secret = it }, Modifier.fillMaxWidth(), enabled = !busy,
+            label = { Text(stringResource(R.string.setup_key)) }, singleLine = true,
+            isError = shownKeyError != null, supportingText = fieldError(shownKeyError),
             visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = { TextButton({ reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+            trailingIcon = { TextButton({ reveal = !reveal }) {
+                Text(stringResource(if (reveal) R.string.hide_key else R.string.show_key))
+            } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(notes, { notes = it.take(2048) }, label = { Text("Private notes (optional)") },
-            minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(tags, { tags = it.take(840) }, label = { Text("Tags (optional)") },
-            supportingText = { Text("Separate tags with commas. You can search for tags in Home.") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(modifier = Modifier.height(16.dp))
-        OutlinedButton({ advanced = !advanced }, Modifier.fillMaxWidth()) {
-            Text(if (advanced) "Hide Advanced Options" else "Advanced Options · $type · $digits digits")
+        TextButton({ fields.advanced = !advanced }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(if (advanced) R.string.less_options else R.string.more_options))
         }
         AnimatedVisibility(advanced) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeading("Code type", if (type == OtpType.TOTP) "Changes with time" else "Advances when you request the next code")
-        Spacer(modifier = Modifier.height(8.dp))
-        Row {
-            FilterChip(
-                selected = type == OtpType.TOTP,
-                onClick = { type = OtpType.TOTP },
-                label = { Text("TOTP") }
-            )
-            Spacer(modifier = Modifier.padding(start = 8.dp))
-            FilterChip(
-                selected = type == OtpType.HOTP,
-                onClick = { type = OtpType.HOTP },
-                label = { Text("HOTP") }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(notes, { fields.notes = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                    label = { Text(stringResource(R.string.private_notes)) }, minLines = 2, maxLines = 4,
+                    isError = noteError != null, supportingText = fieldError(noteError))
+                FormField(tags, { fields.tags = it }, R.string.account_tags, tagError, !busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OtpType.entries.forEach { option ->
+                        FilterChip(selected = type == option, enabled = !busy, onClick = { fields.type = option },
+                            label = { Text(option.name) })
+                    }
+                }
+                PreferenceChoice(stringResource(R.string.otp_algorithm), algorithm, OtpAlgorithm.entries,
+                    { it.name }, !busy) { fields.algorithm = it }
+                PreferenceChoice(stringResource(R.string.otp_digits), digits, (6..10).toList(),
+                    { it.toString() }, !busy) { fields.digits = it }
+                FormField(if (timed) period else counter, { value ->
+                    if (timed) fields.period = value else fields.counterDraft = value.takeUnless { it == savedCounter }
+                }, if (timed) R.string.otp_period else R.string.otp_counter, parameterError, !busy, KeyboardType.Number)
+            }
         }
-
-        AlgorithmDropdown(selected = algorithm, onSelect = { algorithm = it })
-        DigitsDropdown(selected = digits, onSelect = { digits = it })
-        if (type == OtpType.TOTP) {
-            OutlinedTextField(
-                value = period,
-                onValueChange = { period = it.filter(Char::isDigit) },
-                label = { Text("Period (seconds)") },
-                isError = !validParameter,
-                supportingText = { Text("1 to 86400 seconds") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            OutlinedTextField(
-                value = counter,
-                onValueChange = { counter = it.filter(Char::isDigit) },
-                label = { Text("Initial counter") },
-                isError = !validParameter,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (!advanced && moreError != null) {
+            Text(stringResource(R.string.more_error, stringResource(moreError)), color = MaterialTheme.colorScheme.error)
         }
+        if (attempted && firstError != null && (firstError != moreError || advanced)) {
+            Text(stringResource(firstError), color = MaterialTheme.colorScheme.error)
         }
+        Button(onClick = {
+            attempted = true
+            if (firstError != null || parameter == null || parsedTags == null) {
+                if (moreError != null) fields.advanced = true
+            } else {
+                onSubmit(issuer, accountName.ifBlank { issuer.trim() }, secret, type, algorithm, digits,
+                    if (timed) parameter else 30L, if (timed) 0L else parameter,
+                    AccountDetails(notes, parsedTags))
+            }
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy) {
+            Text(stringResource(when {
+                busy -> R.string.saving_account
+                editing -> R.string.save_account
+                else -> R.string.add_account
+            }))
         }
-
-        Spacer(modifier = Modifier.height(32.dp))
-        Button(
-            onClick = {
-                onSubmit(
-                    issuer,
-                    accountName.ifBlank { issuer.trim() },
-                    secret,
-                    type,
-                    algorithm,
-                    digits,
-                    period.toLongOrNull() ?: 30L,
-                    counter.toLongOrNull() ?: 0L,
-                    AccountDetails(notes, tags.split(',').map(String::trim).filter(String::isNotEmpty).distinct())
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && (issuer.isNotBlank() || (issuerOptional && accountName.isNotBlank())) &&
-                ':' !in issuer && (issuer.isNotBlank() || ':' !in accountName) && validSecret && validParameter
-        ) {
-            Text(if (busy) "Saving…" else if (!editing) "Add Account" else "Save Changes")
+        if (accountControls != null) {
+            val canAdvance = initial != null && type == OtpType.HOTP && initial.type == type &&
+                secret == initial.secret && algorithm == initial.algorithm && digits == initial.digits && counter == savedCounter
+            accountControls(canAdvance)
         }
     }
 }
 
-@Composable
-private fun AlgorithmDropdown(selected: OtpAlgorithm, onSelect: (OtpAlgorithm) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = selected.name,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Algorithm") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clickable { expanded = true }
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            OtpAlgorithm.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.name) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    }
-                )
-            }
-        }
-    }
-}
+private fun fieldError(message: Int?): (@Composable () -> Unit)? =
+    if (message == null) null else { { Text(stringResource(message)) } }
 
 @Composable
-private fun DigitsDropdown(selected: Int, onSelect: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val options = (6..10).toList()
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = selected.toString(),
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Digits") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clickable { expanded = true }
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.toString()) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    }
-                )
-            }
-        }
-    }
+private fun FormField(value: String, change: (String) -> Unit, label: Int, error: Int?, enabled: Boolean,
+                      keyboard: KeyboardType = KeyboardType.Text) {
+    OutlinedTextField(value, change, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+        label = { Text(stringResource(label)) }, isError = error != null, supportingText = fieldError(error),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard))
 }

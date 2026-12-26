@@ -6,6 +6,7 @@ import com.auth.thekami.settings.AppSettingsRepository
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.OtpAuthUri
@@ -18,6 +19,9 @@ import javax.inject.Inject
 
 data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: Boolean = true,
                      val unreadable: Int = 0, val error: String? = null)
+
+data class DisplayedVault(val vault: HomeState = HomeState(), val accounts: List<OtpAccount> = emptyList(),
+                          val issuerCounts: Map<String?, Int> = emptyMap(), val query: String = "")
 
 @HiltViewModel
 class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator,
@@ -33,14 +37,18 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     val vault = storage.observeVault().map { HomeState(it.accounts, false, it.unreadableCount) }
         .catch { emit(HomeState(loading = false, error = "The local vault couldn't be read")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), HomeState())
-    val displayed = combine(vault, query, sort) { state, term, order ->
-        val words = term.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val matches = state.accounts.filter { account ->
+    private val indexed = vault.map { state ->
+        state to state.accounts.groupingBy { it.otpAuthUri.issuer?.lowercase() }.eachCount()
+    }
+    private val whitespace = Regex("\\s+")
+    val displayed = combine(indexed, query, sort) { (state, counts), term, order ->
+        val words = term.trim().lowercase().split(whitespace).filter { it.isNotEmpty() }
+        val matches = if (words.isEmpty()) state.accounts else state.accounts.filter { account ->
             val otp = account.otpAuthUri
             val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period} ${account.details.tags.joinToString(" ")}".lowercase()
             words.all { it in search }
         }
-        when (order) {
+        val sorted = when (order) {
             AccountSort.MANUAL -> matches
             AccountSort.ISSUER -> matches.sortedBy { (it.otpAuthUri.issuer ?: it.otpAuthUri.accountName).lowercase() }
             AccountSort.ACCOUNT -> matches.sortedBy { it.otpAuthUri.accountName.lowercase() }
@@ -48,7 +56,8 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
             AccountSort.RECENT -> matches.sortedByDescending { it.lastUsedAt }
             AccountSort.FREQUENT -> matches.sortedWith(compareByDescending<OtpAccount> { it.usageCount }.thenByDescending { it.lastUsedAt })
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+        DisplayedVault(state, sorted, counts, term)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), DisplayedVault())
 
     // Visible TOTP cards share one wall-clock ticker. There is no tick on an empty/HOTP-only screen.
     val seconds = flow {

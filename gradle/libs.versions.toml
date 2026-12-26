@@ -32,6 +32,7 @@ mlkitBarcode = "17.3.0"
 biometric = "1.1.0"
 
 [libraries]
+androidsvg = { module = "com.caverock:androidsvg-aar", version = "1.4" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk15to18", version = "1.87" }
 lazysodium-android = { module = "com.goterl:lazysodium-android", version = "5.2.0" }
 jna-android = { module = "net.java.dev.jna:jna", version = "5.17.0" }

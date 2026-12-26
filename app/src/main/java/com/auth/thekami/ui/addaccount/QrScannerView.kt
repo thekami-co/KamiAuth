@@ -1,5 +1,7 @@
 package com.auth.thekami.ui.addaccount
 
+import com.auth.thekami.R
+import androidx.compose.ui.res.stringResource
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -126,7 +128,7 @@ fun QrScannerView(
             verticalArrangement = Arrangement.Bottom
         ) {
             Text(
-                text = if (error) "Camera unavailable. Try the gallery or manual entry." else "Align the QR code within the frame",
+                text = if (error) stringResource(R.string.camera_error) else stringResource(R.string.align_qr),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small).padding(8.dp),
                 style = MaterialTheme.typography.bodyLarge

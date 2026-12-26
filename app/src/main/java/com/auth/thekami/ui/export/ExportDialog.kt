@@ -1,11 +1,14 @@
 package com.auth.thekami.ui.export
 
+import com.auth.thekami.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExportDialog(
     qrBatches: List<String>,
@@ -56,7 +60,7 @@ fun ExportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Transfer by QR") },
+        title = { Text(stringResource(R.string.qr_transfer)) },
         text = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -66,23 +70,23 @@ fun ExportDialog(
                 if (image != null) {
                     Image(
                         bitmap = image.asImageBitmap(),
-                        contentDescription = "Export QR code",
+                        contentDescription = stringResource(R.string.export_qr_description),
                         modifier = Modifier.size(240.dp)
                     )
                 } else {
-                    Text(if (failed) "Could not generate this frame. Try an encrypted backup." else "Preparing QR…",
+                    Text(if (failed) stringResource(R.string.qr_frame_failed) else stringResource(R.string.qr_preparing),
                         modifier = Modifier.size(240.dp))
                 }
 
                 if (qrBatches.size > 1) {
-                    TextButton({ animated = !animated }) { Text(if (animated) "Pause" else "Resume") }
+                    TextButton({ animated = !animated }) { Text(if (animated) stringResource(R.string.pause_qr) else stringResource(R.string.resume_qr)) }
                     Spacer(modifier = Modifier.height(12.dp))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         TextButton(onClick = onPrevious, enabled = currentBatchIndex > 0) {
-                            Text("Previous")
+                            Text(stringResource(R.string.previous_frame))
                         }
                         Text(
                             text = "${currentBatchIndex + 1} / ${qrBatches.size}",
@@ -92,14 +96,14 @@ fun ExportDialog(
                             onClick = onNext,
                             enabled = currentBatchIndex < qrBatches.size - 1
                         ) {
-                            Text("Next")
+                            Text(stringResource(R.string.next_otp_label))
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Scan every frame with KamiAuth. This QR sequence contains unencrypted OTP seeds. Keep it private.",
+                    text = stringResource(R.string.transfer_warning),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -107,7 +111,7 @@ fun ExportDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Done")
+                Text(stringResource(R.string.done_action))
             }
         }
     )

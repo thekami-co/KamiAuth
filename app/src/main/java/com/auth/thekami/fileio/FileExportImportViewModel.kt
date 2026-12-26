@@ -27,6 +27,7 @@ import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 
 data class TransferState(
+    val chooseDestination: Boolean = false,
     val busy: Boolean = false,
     val preview: ImportReview? = null,
     val passwordFormat: String? = null,
@@ -51,7 +52,8 @@ class FileExportImportViewModel @Inject constructor(
         data class External(val vendor: BackupVendor, val envelope: String) : EncryptedInput
     }
     private var encrypted: EncryptedInput? = null
-    private var pendingBackupPassword: CharArray? = null
+    // Only encrypted bytes survive the trip to the document picker, never a password.
+    private var pendingBackup: ByteArray? = null
 
     fun reset() {
         if (_state.value.busy) return
@@ -183,29 +185,43 @@ class FileExportImportViewModel @Inject constructor(
         }
     }
 
-    fun stageBackupPassword(password: String) {
-        pendingBackupPassword?.fill('\u0000')
-        pendingBackupPassword = password.toCharArray()
+    fun prepareBackup(password: String) = runTransfer("Couldn't prepare the backup") {
+        val chars = password.toCharArray()
+        try {
+            pendingBackup?.fill(0)
+            pendingBackup = prepareExport(chars, false)
+            _state.update { it.copy(chooseDestination = true) }
+        } finally { chars.fill('\u0000') }
+    }
+
+    fun pickerLaunched() {
+        _state.update { it.copy(chooseDestination = false) }
+    }
+
+    fun pickerUnavailable() {
+        pendingBackup?.fill(0)
+        pendingBackup = null
+        _state.update { it.copy(chooseDestination = false, error = true, message = "No document picker available") }
     }
 
     fun finishBackupPicker(uri: Uri?) {
-        val password = pendingBackupPassword
-        pendingBackupPassword = null
-        if (uri == null || _state.value.busy) { password?.fill('\u0000'); return }
-        if (password == null) {
+        val data = pendingBackup
+        pendingBackup = null
+        if (uri == null || _state.value.busy) { data?.fill(0); return }
+        if (data == null) {
             _state.update { it.copy(error = true, message = "Backup preparation was interrupted. Please create a new backup.") }
             return
         }
-        runTransfer("Couldn't write the backup to the selected document") {
-            try { writeExport(uri, password, false) } finally { password.fill('\u0000') }
+        runTransfer("Could not write the backup. Try a different folder.") {
+            writeExport(uri, data, encryptedBackup = true)
         }
     }
 
     fun exportPlain(uri: Uri, uriText: Boolean = false) = runTransfer("Couldn't write to the selected document") {
-        writeExport(uri, null, uriText)
+        writeExport(uri, prepareExport(null, uriText), encryptedBackup = false)
     }
 
-    private suspend fun writeExport(uri: Uri, password: CharArray?, uriText: Boolean) {
+    private suspend fun prepareExport(password: CharArray?, uriText: Boolean): ByteArray {
         val vault = storage.observeVault().first()
         if (vault.unreadableCount != 0) throw ImportFailure("Backup stopped: some accounts are unreadable")
         if (vault.accounts.isEmpty()) throw ImportFailure("There are no accounts to back up")
@@ -219,14 +235,36 @@ class FileExportImportViewModel @Inject constructor(
                 finally { plain.fill(0) }
             }
         }
+        if (data.size > KamiBackup.MaxBytes) {
+            data.fill(0)
+            throw ImportFailure("Backup exceeds the file size limit")
+        }
+        return data
+    }
+
+    private suspend fun writeExport(uri: Uri, data: ByteArray, encryptedBackup: Boolean) {
         try {
-            if (data.size > KamiBackup.MaxBytes) throw ImportFailure("Backup exceeds the file size limit")
             withContext(Dispatchers.IO) {
                 val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("No document stream")
-                stream.use { it.write(data) }
+                stream.use { it.write(data); it.flush() }
+                if (encryptedBackup) {
+                    // Some providers publish the file shortly after closing the stream.
+                    // Retry reads only; never truncate or rewrite a completed export.
+                    suspend fun verify(): Boolean {
+                        repeat(3) { attempt ->
+                            if (attempt > 0) kotlinx.coroutines.delay(250L * attempt)
+                            try {
+                                if (context.contentResolver.openInputStream(uri)?.use { it.matchesExport(data) } == true) return true
+                            } catch (_: java.io.IOException) { /* Retry a delayed provider. */ }
+                            catch (_: SecurityException) { return false }
+                        }
+                        return false
+                    }
+                    if (!verify()) throw ImportFailure("Could not verify this backup. Keep your previous backup and try a local folder.")
+                }
             }
         } finally { data.fill(0) }
-        val reminderSaved = if (password != null) try {
+        val reminderSaved = if (encryptedBackup) try {
             settings.recordBackup(); true
         } catch (e: CancellationException) { throw e } catch (_: java.io.IOException) { false } else true
         _state.update { it.copy(message = if (reminderSaved) "File saved" else "File saved; reminder could not be updated") }
@@ -263,5 +301,5 @@ class FileExportImportViewModel @Inject constructor(
         (encrypted as? EncryptedInput.AndOtp)?.bytes?.fill(0)
         encrypted = null
     }
-    override fun onCleared() { clearEncrypted(); frames.clear(); pendingBackupPassword?.fill('\u0000'); pendingBackupPassword = null }
+    override fun onCleared() { clearEncrypted(); frames.clear(); pendingBackup?.fill(0); pendingBackup = null }
 }

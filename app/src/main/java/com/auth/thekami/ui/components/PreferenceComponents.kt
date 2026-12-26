@@ -1,5 +1,7 @@
 package com.auth.thekami.ui.components
 
+import com.auth.thekami.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -70,6 +72,6 @@ internal fun <T> PreferenceChoice(title: String, value: T, options: List<T>, lab
                 }
             }
         }
-        TextButton({ open = false }, Modifier.align(Alignment.End)) { Text("Done") }
+        TextButton({ open = false }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.done_action)) }
     }
 }

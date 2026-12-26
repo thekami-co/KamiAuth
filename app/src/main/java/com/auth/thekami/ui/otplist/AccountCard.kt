@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.R
+import com.auth.thekami.icons.AccountIcon
 import com.auth.thekami.settings.AccountAppearance
 import com.auth.thekami.settings.AccountDensity
 import com.auth.thekami.settings.AccountIdentity
@@ -55,7 +56,7 @@ import tech.thekami.kamiauth.otp.OtpWindow
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun AccountCard(entry: OtpAuthUri, viewModel: OtpListViewModel, appearance: AccountAppearance,
+internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewModel, appearance: AccountAppearance,
                          showUsername: Boolean, copyHaptics: Boolean = false,
                          onCopied: () -> Unit = {}, onActions: (() -> Unit)? = null) {
     val now = if (entry.type == OtpType.TOTP) {
@@ -95,16 +96,16 @@ internal fun AccountCard(entry: OtpAuthUri, viewModel: OtpListViewModel, appeara
         onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = copy
     ), shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
         if (onActions != null) {
-            HomeCardContent(entry, appearance, showUsername, current, next, window, onActions)
+            HomeCardContent(id, entry, appearance, showUsername, current, next, window, onActions)
         } else {
-            DetailsCardContent(entry, appearance, showUsername, current, next, window, now)
+            DetailsCardContent(id, entry, appearance, showUsername, current, next, window, now)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeCardContent(entry: OtpAuthUri, appearance: AccountAppearance, showUsername: Boolean,
+private fun HomeCardContent(id: String, entry: OtpAuthUri, appearance: AccountAppearance, showUsername: Boolean,
                             current: String?, next: String?, window: OtpWindow?, onActions: () -> Unit) {
     val issuer = entry.issuer?.trim()?.takeIf(String::isNotEmpty)
     val title = issuer ?: entry.accountName
@@ -122,7 +123,9 @@ private fun HomeCardContent(entry: OtpAuthUri, appearance: AccountAppearance, sh
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (appearance.identity != AccountIdentity.NAME) {
                 val logoSize = if (appearance.identity == AccountIdentity.LOGO) 34.dp else 30.dp
-                HomeIssuerMark(issuer, entry.accountName, title, logoSize)
+                AccountIcon(id, issuer, entry.accountName, logoSize) {
+                    HomeIssuerMark(issuer, entry.accountName, title, logoSize)
+                }
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -182,7 +185,7 @@ private fun HomeIssuerMark(issuer: String?, accountName: String, title: String, 
 }
 
 @Composable
-private fun DetailsCardContent(entry: OtpAuthUri, appearance: AccountAppearance, showUsername: Boolean,
+private fun DetailsCardContent(id: String, entry: OtpAuthUri, appearance: AccountAppearance, showUsername: Boolean,
                                current: String?, next: String?, window: OtpWindow?, now: Long) {
     val (verticalPadding, minimumHeight) = when (appearance.density) {
         AccountDensity.COMPACT -> 12.dp to 100.dp
@@ -207,9 +210,11 @@ private fun DetailsCardContent(entry: OtpAuthUri, appearance: AccountAppearance,
             }
             if (appearance.identity != AccountIdentity.NAME || next != null) {
                 Column(Modifier.widthIn(max = 104.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (appearance.identity != AccountIdentity.NAME) IssuerIcon(entry.issuer)
+                    if (appearance.identity != AccountIdentity.NAME) AccountIcon(id, entry.issuer, entry.accountName, 32.dp) {
+                        HomeIssuerMark(entry.issuer, entry.accountName, entry.issuer?.ifBlank { null } ?: entry.accountName, 32.dp)
+                    }
                     if (next != null) {
-                        Text("Next", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.next_otp_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(grouped(next), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                     }
                 }

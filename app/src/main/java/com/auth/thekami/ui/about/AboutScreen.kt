@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
@@ -26,7 +32,7 @@ import com.auth.thekami.ui.components.*
 @Composable
 fun AboutScreen(onNavigateUp: () -> Unit) {
     val context = LocalContext.current
-    var dialog by remember { mutableStateOf<String?>(null) }
+    var dialog by remember { mutableStateOf<Int?>(null) }
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
     val playInstall = remember(context) {
@@ -41,47 +47,65 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
         true
     } catch (_: ActivityNotFoundException) { false }
     fun openExternal(url: String) {
-        if (!open(url)) Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+        if (!open(url)) Toast.makeText(context, R.string.no_link_app, Toast.LENGTH_SHORT).show()
     }
 
-    VaultPage("About KamiAuth", onNavigateUp) {
+    VaultPage(stringResource(R.string.title_about), onNavigateUp) {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                     Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(58.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("KamiAuth", style = MaterialTheme.typography.headlineSmall)
-                    Text("Version ${info.versionName.orEmpty()} · Build $versionCode", style = MaterialTheme.typography.bodyMedium)
-                    Text("Made by TheKami", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.version_build, info.versionName.orEmpty(), versionCode), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.made_by), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        PreferenceGroup("Project and privacy") {
-            PreferenceLink("Privacy information", "How the vault and exports handle data", icon = { Icon(Icons.Default.Lock, null) }) { dialog = "Privacy information" }
+        PreferenceGroup(stringResource(R.string.project_group)) {
+            PreferenceLink(stringResource(R.string.privacy_info), stringResource(R.string.privacy_details), icon = { Icon(Icons.Default.Lock, null) }) { dialog = R.string.privacy_info }
             PreferenceDivider()
-            PreferenceLink("Third-party licenses and credits", "Open-source acknowledgements") { dialog = "Third-party licenses and credits" }
+            PreferenceLink(stringResource(R.string.credit_title), stringResource(R.string.credit_hint)) { dialog = R.string.credit_title }
             PreferenceDivider()
-            PreferenceLink("KamiAuth on GitHub", "Source code, releases and issues", icon = { Icon(Icons.Default.Info, null) }) { openExternal(ProjectUrl) }
+            PreferenceLink(stringResource(R.string.github_title), stringResource(R.string.github_hint), icon = { Icon(Icons.Default.Info, null) }) { openExternal(ProjectUrl) }
             if (playInstall) {
                 PreferenceDivider()
-                PreferenceLink("Rate on Google Play", "Open the Play Store listing") {
+                PreferenceLink(stringResource(R.string.rate_app), stringResource(R.string.rate_hint)) {
                     if (!open("market://details?id=${context.packageName}", "com.android.vending")) openExternal(ProjectUrl)
                 }
             }
         }
-        PreferenceGroup("Find TheKami online", "Links open outside KamiAuth.") {
-            TheKamiSocialLinks.forEachIndexed { index, link ->
-                if (index > 0) PreferenceDivider()
-                PreferenceLink(link.label, link.handle) { openExternal(link.url) }
+        SupportPreferences()
+        PreferenceGroup(stringResource(R.string.social_links)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TheKamiSocialLinks.forEach { link ->
+                    val icon = when (link.label) {
+                        "GitHub" -> R.drawable.ic_brand_github
+                        "Discord" -> R.drawable.ic_brand_discord
+                        "Instagram" -> R.drawable.ic_brand_instagram
+                        "Facebook" -> R.drawable.ic_brand_facebook
+                        else -> null
+                    }
+                    IconButton({ openExternal(link.url) }, Modifier.size(48.dp).semantics {
+                        contentDescription = "${link.label}, ${link.handle}"
+                    }) {
+                        if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp))
+                        else Text(if (link.label == "YouTube") "YT" else link.label, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
     }
     dialog?.let { title ->
-        val text = if (title == "Privacy information")
-            "KamiAuth does not require an account or a server. Setup keys are encrypted on this device and codes are generated locally. If you export accounts, the file goes to the document provider you choose, which may sync it. Plaintext exports and setup QR codes grant access to your OTP seeds; share them only deliberately."
-        else remember(context) { context.assets.open("third_party_notices.txt").bufferedReader().use { it.readText() } }
-        AlertDialog({ dialog = null }, title = { Text(title) }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton({ dialog = null }) { Text("Done") } })
+        val text = if (title == R.string.privacy_info) stringResource(R.string.privacy_text)
+        else produceState("", context) {
+            value = withContext(Dispatchers.IO) {
+                try { context.assets.open("third_party_notices.txt").bufferedReader().use { it.readText() } }
+                catch (_: java.io.IOException) { context.getString(R.string.credits_error) }
+            }
+        }.value
+        AlertDialog({ dialog = null }, title = { Text(stringResource(title)) }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton({ dialog = null }) { Text(stringResource(R.string.done_action)) } })
     }
 }
