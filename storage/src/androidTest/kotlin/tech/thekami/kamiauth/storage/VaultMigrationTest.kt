@@ -23,6 +23,29 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class VaultMigrationTest {
+    @Test fun customOrderOnlyChangesPositionsAndRejectsStaleOrInvalidLists() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()
+        try {
+            val dao = db.otpAccountDao()
+            val vault = OtpAccountRepositoryImpl(db, dao, AesGcmCipher(KeystoreManager()), OtpAuthUriBuilder(), OtpAuthUriParser())
+            val ids = listOf("A", "B", "C").map { name ->
+                val otp = OtpAuthUri(OtpType.TOTP, name, "Fixture", "MZXW6")
+                (vault.addAccount(otp) as StorageResult.Success).value.id
+            }
+            val before = dao.all().associateBy { it.id }
+            val reversed = ids.reversed()
+            assertTrue(vault.saveOrder(ids, reversed) is StorageResult.Success)
+            assertTrue(vault.saveOrder(ids, ids) is StorageResult.Failure)
+            assertTrue(vault.saveOrder(reversed, listOf(ids[0], ids[0], ids[1])) is StorageResult.Failure)
+            assertEquals(reversed, dao.all().map { it.id })
+            dao.all().forEach { assertArrayEquals(before.getValue(it.id).encryptedPayload, it.encryptedPayload) }
+            assertTrue(vault.setPinned(reversed.first(), true) is StorageResult.Success)
+            assertTrue(vault.saveOrder(reversed, ids) is StorageResult.Failure)
+            assertEquals(reversed, dao.all().map { it.id })
+        } finally { db.close() }
+    }
+
     @Test fun upgradesEncryptedV1AndPreservesMetadataThroughTrash() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "migration-${UUID.randomUUID()}.db"

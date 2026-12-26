@@ -16,6 +16,7 @@ interface OtpAccountRepository {
     suspend fun setPinned(id: String, pinned: Boolean): StorageResult<Unit>
     suspend fun accountCount(): Int
     suspend fun moveAccount(id: String, offset: Int): StorageResult<Unit>
+    suspend fun saveOrder(original: List<String>, updated: List<String>): StorageResult<Unit>
     suspend fun advanceCounter(id: String): StorageResult<Unit>
     suspend fun recordCopy(id: String): StorageResult<Unit>
     fun observeTrash(): Flow<List<TrashedAccount>>

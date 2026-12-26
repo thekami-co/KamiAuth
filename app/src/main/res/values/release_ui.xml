@@ -101,7 +101,7 @@
     <string name="preferences_title">Preferences</string>
     <string name="data_summary">Import, export and recover accounts</string>
     <string name="security_summary">App lock and screenshot protection</string>
-    <string name="appearance_summary">Theme, icons, sorting and shortcuts</string>
+    <string name="appearance_summary">Theme, icons and card spacing</string>
     <string name="about_summary">Help, privacy and version</string>
     <string name="theme_group">Theme</string>
     <string name="wallpaper_hint">Applies only while following the system theme.</string>
@@ -109,7 +109,7 @@
     <string name="visibility_group">Code visibility</string>
     <string name="visibility_hint">Tap to copy even when hidden.</string>
     <string name="list_group">Account list</string>
-    <string name="sort_hint">Custom uses the order set in Edit.</string>
+    <string name="sort_hint">Sorting changes the Home list. Your custom order is always saved separately.</string>
     <string name="usernames_hint">Shown for matching services to tell accounts apart.</string>
     <string name="interaction_group">Interaction</string>
     <string name="tiles_group">Available tiles</string>

@@ -10,7 +10,7 @@
     <string name="account_counter">Counter: %1$d</string>
     <string name="advance_counter">Advance counter</string>
     <string name="custom_order">Custom order</string>
-    <string name="custom_order_hint">Applies when Default sorting is set to Custom.</string>
+    <string name="custom_order_hint">Choose Custom in Home → Sort to see this order.</string>
     <string name="move_account_up">Move up</string>
     <string name="move_account_down">Move down</string>
     <string name="trash_account_title">Move this account to Trash?</string>

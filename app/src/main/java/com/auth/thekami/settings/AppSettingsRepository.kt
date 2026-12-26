@@ -51,9 +51,6 @@ enum class AppTheme(val label: String) {
         fun fromStored(value: String?): AppTheme = entries.firstOrNull { it.name == value } ?: SYSTEM
     }
 }
-enum class AccountSort(val label: String) {
-    MANUAL("Custom"), ISSUER("Issuer"), ACCOUNT("Account name"), FREQUENT("Frequently used"), RECENT("Recently used"), NEWEST("Newest first")
-}
 enum class AccountIdentity { LOGO, NAME, LOGO_AND_NAME }
 enum class AccountDensity { COMFORTABLE, COMPACT, SPACIOUS }
 
@@ -78,7 +75,8 @@ data class AppSettings(
     val showUsername: Boolean = true,
     val onboardingDone: Boolean = false,
     val preferredName: String = "",
-    val lastBackup: Long = 0L
+    val lastBackup: Long = 0L,
+    val showGestureHint: Boolean = true
 )
 
 @Singleton
@@ -86,6 +84,7 @@ class AppSettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private object Keys {
+        val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
         val ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         val HIDE_RECENTS = booleanPreferencesKey("hide_recents")
         val COPY_HAPTICS = booleanPreferencesKey("copy_haptics")
@@ -129,7 +128,8 @@ class AppSettingsRepository @Inject constructor(
             showUsername = prefs[Keys.SHOW_USERNAME] ?: true,
             onboardingDone = prefs[Keys.ONBOARDING] ?: false,
             preferredName = prefs[Keys.NAME].orEmpty(),
-            lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L
+            lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L,
+            showGestureHint = prefs[Keys.GESTURE_HINT_SEEN] != true
         )
     }
 
@@ -175,4 +175,5 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun recordBackup() { context.settingsDataStore.edit { it[Keys.LAST_BACKUP] = System.currentTimeMillis() } }
+    suspend fun dismissGestureHint() { context.settingsDataStore.edit { it[Keys.GESTURE_HINT_SEEN] = true } }
 }

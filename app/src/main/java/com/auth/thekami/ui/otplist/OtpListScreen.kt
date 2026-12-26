@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,7 +58,7 @@ private val VaultMaximumWidth = 1040.dp
 internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                   onManual: () -> Unit, onScan: () -> Unit, onGallery: () -> Unit,
                   onAccountAction: (String, AccountAction) -> Unit, onBackup: () -> Unit,
-                  reminder: Boolean,
+                  reminder: Boolean, onReorder: () -> Unit,
                   viewModel: OtpListViewModel = hiltViewModel()) {
     val result by viewModel.displayed.collectAsStateWithLifecycle()
     val vault = result.vault
@@ -66,6 +67,15 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     val query by viewModel.query.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    val grid = rememberLazyGridState()
+    var previousSort by rememberSaveable { mutableStateOf(settings.sort) }
+    LaunchedEffect(settings.sort, result.sort, vault.loading) {
+        if (!vault.loading && result.sort == settings.sort && previousSort != settings.sort) {
+            previousSort = settings.sort
+            grid.scrollToItem(0)
+        }
+    }
     var selectedId by remember { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
@@ -76,7 +86,8 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     BackHandler(menu || search) { if (menu) menu = false else closeSearch() }
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
         HomeToolbar(search, query, { viewModel.query.value = it.take(256) }, closeSearch,
-            { menu = false; search = true }, { menu = false; onSettings() })
+            { menu = false; search = true }, { menu = false; onSettings() },
+            if (vault.accounts.size > 1) ({ menu = false; sorting = true }) else null)
     }) { insets ->
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
         val bottomInset = insets.calculateBottomPadding()
@@ -93,7 +104,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                     AccountDensity.COMFORTABLE -> 10.dp
                     AccountDensity.SPACIOUS -> 14.dp
                 }
-                LazyVerticalGrid(columns = GridCells.Fixed(columns),
+                LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
                         bottom = bottomInset + if (search) 20.dp else 100.dp),
                     horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -129,6 +140,15 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                             copyHaptics = settings.copyHaptics,
                             onCopied = { viewModel.copied(account.id) }, onActions = { selectedId = account.id })
                     }
+                    if (settings.showGestureHint && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.card_gestures), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            IconButton(viewModel::dismissGestureHint) {
+                                Icon(Icons.Default.Close, stringResource(R.string.dismiss_card_hint), Modifier.size(18.dp))
+                            }
+                        }
+                    }
                     if (reminder && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         TextButton(onBackup) { Text(stringResource(R.string.backup_reminder)) }
                     }
@@ -155,6 +175,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
             }
         }
     }
+    if (sorting) AccountSortSheet(settings.sort, { sorting = false }, { sorting = false; onReorder() })
     val selected = vault.accounts.find { it.id == selectedId }
     if (selected != null) AccountActions(selected, { selectedId = null }) { action ->
         selectedId = null
@@ -209,13 +230,14 @@ private fun AddOption(label: String, enabled: Boolean, icon: @Composable () -> U
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit, closeSearch: () -> Unit,
-                        startSearch: () -> Unit, openSettings: () -> Unit) {
+                        startSearch: () -> Unit, openSettings: () -> Unit, sort: (() -> Unit)?) {
     AnimatedContent(search, label = "Vault toolbar") { searching ->
         if (!searching) TopAppBar(
             title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             actions = {
                 IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) }
+                if (sort != null) IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
                 IconButton(openSettings) { Icon(Icons.Default.Settings, stringResource(R.string.settings_title)) }
             },
             windowInsets = VaultTopBarInsets, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

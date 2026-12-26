@@ -152,6 +152,20 @@ class OtpAccountRepositoryImpl @Inject constructor(
         }
     }
 
+    // Apply the entire edit in one transaction. Reject a stale list rather than overwriting a newer order.
+    override suspend fun saveOrder(original: List<String>, updated: List<String>): StorageResult<Unit> = write {
+        val rows = dao.all()
+        val byId = rows.associateBy { it.id }
+        if (rows.map { it.id } != original || updated.size != rows.size || updated.toSet() != byId.keys) {
+            fail(StorageError.WriteFailed)
+        }
+        updated.forEachIndexed { position, id ->
+            val row = byId.getValue(id)
+            if (row.pinned != rows[position].pinned) fail(StorageError.WriteFailed)
+            if (row.displayOrder != position) dao.setOrder(id, position)
+        }
+    }
+
     private fun cutoff() = System.currentTimeMillis() - TrashRetentionMillis
 
     override suspend fun deleteAccount(id: String): StorageResult<Unit> = write {

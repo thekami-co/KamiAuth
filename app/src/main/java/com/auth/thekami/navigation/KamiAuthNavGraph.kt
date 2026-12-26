@@ -28,6 +28,7 @@ import com.auth.thekami.ui.otplist.EditAccountScreen
 import com.auth.thekami.ui.otplist.AccountAction
 import com.auth.thekami.ui.otplist.AccountManagementScreen
 import com.auth.thekami.ui.otplist.OtpListScreen
+import com.auth.thekami.ui.otplist.ReorderScreen
 import com.auth.thekami.ui.settings.SettingsScreen
 import com.auth.thekami.ui.settings.SettingsPage
 
@@ -40,6 +41,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     val manual: () -> Unit = { nav.navigate(Screen.Manual.route) { launchSingleTop = true } }
     val scan: () -> Unit = { nav.navigate(Screen.AddAccount.route) { launchSingleTop = true } }
     val openSettings: () -> Unit = { nav.navigate(Screen.Settings.route) { launchSingleTop = true } }
+    val reorder: () -> Unit = { nav.navigate("reorder") { launchSingleTop = true } }
     val backup: () -> Unit = { nav.navigate(Screen.Backup.route) { launchSingleTop = true } }
     val backupTarget: (String?) -> Unit = { target ->
         when (target) {
@@ -65,14 +67,15 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         composable("setup_file") { BackupScreen(back, onImported = finishSetup) }
         composable("setup_scan") { AddAccountScreen(finishSetup, back, onImported = finishSetup) }
         composable(Screen.Appearance.route) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, SettingsPage.APPEARANCE)
+            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.APPEARANCE)
         }
         composable(Screen.Security.route) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, SettingsPage.SECURITY)
+            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.SECURITY)
         }
         composable(Screen.Settings.route) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget)
+            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder)
         }
+        composable("reorder") { ReorderScreen(back, currentSettings.value) }
         composable(Screen.About.route) { AboutScreen(back) }
         composable(Screen.Support.route) { AboutScreen(back) }
         composable(Screen.Backup.route) { BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
@@ -102,7 +105,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                 { id, action ->
                     val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
                     nav.navigate(route) { launchSingleTop = true }
-                }, backup, shouldRemind)
+                }, backup, shouldRemind, reorder)
         }
     }
     LaunchedEffect(settings.onboardingDone) {

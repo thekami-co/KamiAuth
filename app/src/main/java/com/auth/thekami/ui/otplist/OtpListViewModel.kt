@@ -2,6 +2,7 @@ package com.auth.thekami.ui.otplist
 
 import androidx.lifecycle.ViewModel
 import com.auth.thekami.settings.AccountSort
+import com.auth.thekami.settings.orderedBy
 import com.auth.thekami.settings.AppSettingsRepository
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,7 +22,8 @@ data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: 
                      val unreadable: Int = 0, val error: String? = null)
 
 data class DisplayedVault(val vault: HomeState = HomeState(), val accounts: List<OtpAccount> = emptyList(),
-                          val issuerCounts: Map<String?, Int> = emptyMap(), val query: String = "")
+                          val issuerCounts: Map<String?, Int> = emptyMap(), val query: String = "",
+                          val sort: AccountSort = AccountSort.MANUAL)
 
 @HiltViewModel
 class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator,
@@ -48,15 +50,7 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
             val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period} ${account.details.tags.joinToString(" ")}".lowercase()
             words.all { it in search }
         }
-        val sorted = when (order) {
-            AccountSort.MANUAL -> matches
-            AccountSort.ISSUER -> matches.sortedBy { (it.otpAuthUri.issuer ?: it.otpAuthUri.accountName).lowercase() }
-            AccountSort.ACCOUNT -> matches.sortedBy { it.otpAuthUri.accountName.lowercase() }
-            AccountSort.NEWEST -> matches.sortedByDescending { it.createdAt }
-            AccountSort.RECENT -> matches.sortedByDescending { it.lastUsedAt }
-            AccountSort.FREQUENT -> matches.sortedWith(compareByDescending<OtpAccount> { it.usageCount }.thenByDescending { it.lastUsedAt })
-        }
-        DisplayedVault(state, sorted, counts, term)
+        DisplayedVault(state, matches.orderedBy(order), counts, term, order)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), DisplayedVault())
 
     // Visible TOTP cards share one wall-clock ticker. There is no tick on an empty/HOTP-only screen.
@@ -72,7 +66,24 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     fun update(id: String, entry: OtpAuthUri, details: AccountDetails, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry, details) }
     fun advance(id: String) = mutate { storage.advanceCounter(id) }
     fun move(id: String, offset: Int) = mutate { storage.moveAccount(id, offset) }
+    fun saveOrder(original: List<String>, updated: List<String>, done: () -> Unit) = mutate(done) {
+        if (updated != original) {
+            val result = storage.saveOrder(original, updated)
+            if (result is StorageResult.Failure) return@mutate result
+        }
+        try {
+            settings.setSort(AccountSort.MANUAL)
+            StorageResult.Success(Unit)
+        } catch (_: java.io.IOException) {
+            StorageResult.Failure(tech.thekami.kamiauth.storage.domain.StorageError.WriteFailed)
+        }
+    }
     fun copied(id: String) { viewModelScope.launch { storage.recordCopy(id) } }
+    fun dismissGestureHint() {
+        viewModelScope.launch {
+            try { settings.dismissGestureHint() } catch (_: java.io.IOException) { /* Optional hint only. */ }
+        }
+    }
 
     private fun mutate(done: () -> Unit = {}, operation: suspend () -> StorageResult<Unit>) {
         if (_busy.value) return

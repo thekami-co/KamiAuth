@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
 import com.auth.thekami.settings.AccountSort
+import com.auth.thekami.ui.otplist.sortLabel
 import com.auth.thekami.settings.AccountDensity
 import com.auth.thekami.settings.AccountIdentity
 import com.auth.thekami.ui.components.*
@@ -36,7 +37,8 @@ import com.auth.thekami.settings.AutoLockDuration
 import com.auth.thekami.settings.LockMethod
 
 internal enum class SettingsPage(val title: Int) {
-    INDEX(R.string.settings_title), APPEARANCE(R.string.appearance_title), SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts)
+    INDEX(R.string.settings_title), GENERAL(R.string.general_title), APPEARANCE(R.string.appearance_title),
+    SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts)
 }
 
 private data class PreferenceTarget(val id: String, val label: Int, val page: SettingsPage, val keywords: String)
@@ -51,11 +53,12 @@ private val preferenceTargets = listOf(
     PreferenceTarget("identity", R.string.setting_identity, SettingsPage.APPEARANCE, "issuer logo name"),
     PreferenceTarget("packs", R.string.icon_packs, SettingsPage.APPEARANCE, "aegis zip logo import remove"),
     PreferenceTarget("density", R.string.setting_density, SettingsPage.APPEARANCE, "density compact comfortable spacious"),
-    PreferenceTarget("current", R.string.setting_current, SettingsPage.APPEARANCE, "visibility hide code"),
-    PreferenceTarget("next", R.string.setting_next, SettingsPage.APPEARANCE, "visibility preview hide code"),
-    PreferenceTarget("sort", R.string.setting_sort, SettingsPage.APPEARANCE, "general issuer frequently recently newest custom order"),
-    PreferenceTarget("username", R.string.setting_username, SettingsPage.APPEARANCE, "general username account identifier email"),
-    PreferenceTarget("haptics", R.string.setting_haptics, SettingsPage.APPEARANCE, "general haptic feedback vibration clipboard touch"),
+    PreferenceTarget("current", R.string.setting_current, SettingsPage.GENERAL, "visibility hide code privacy"),
+    PreferenceTarget("next", R.string.setting_next, SettingsPage.GENERAL, "visibility preview hide code privacy"),
+    PreferenceTarget("sort", R.string.setting_sort, SettingsPage.GENERAL, "issuer service frequently recently used newest oldest custom order A-Z Z-A account name"),
+    PreferenceTarget("reorder", R.string.reorder_accounts, SettingsPage.GENERAL, "manual custom order drag cards rearrange move sort"),
+    PreferenceTarget("username", R.string.setting_username, SettingsPage.GENERAL, "username account identifier email"),
+    PreferenceTarget("haptics", R.string.setting_haptics, SettingsPage.GENERAL, "haptic feedback vibration clipboard touch"),
     PreferenceTarget("shortcuts", R.string.setting_shortcuts, SettingsPage.SHORTCUTS, "general tiles scan add")
 )
 
@@ -79,7 +82,7 @@ internal fun PreferenceAnchor(id: String, selected: String?, container: androidx
 
 @Composable
 internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Unit, onBackup: (String?) -> Unit,
-                   startPage: SettingsPage = SettingsPage.INDEX,
+                   onReorder: () -> Unit, startPage: SettingsPage = SettingsPage.INDEX,
                    viewModel: SettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val busy by viewModel.busy.collectAsStateWithLifecycle()
@@ -93,11 +96,12 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     fun closeSearch() { keyboard?.hide(); searching = false; search = "" }
     fun navigateUp() {
         if (page == SettingsPage.INDEX && searching) closeSearch()
-        else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.APPEARANCE
+        else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.GENERAL
         else if (page == SettingsPage.INDEX || startPage != SettingsPage.INDEX) onBack()
         else { page = SettingsPage.INDEX; selected = null }
     }
-    fun matches(terms: String) = search.trim().split(Regex("\\s+")).all { terms.contains(it, ignoreCase = true) }
+    val words = remember(search) { search.trim().replace('–', '-').split(Regex("\\s+")) }
+    fun matches(terms: String) = words.all { terms.contains(it, ignoreCase = true) }
     BackHandler(page != SettingsPage.INDEX || searching) { navigateUp() }
     var pending by remember { mutableStateOf<LockMethod?>(null) }
     var needsCurrentPassword by remember { mutableStateOf(false) }
@@ -140,7 +144,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                                 "create" to R.string.backup_create, "restore" to R.string.backup_restore,
                                                 "trash" to R.string.backup_trash, "duplicates" to R.string.backup_duplicates)
                                                 .filter { (id, title) -> matches("${context.getString(R.string.title_data_backup)} ${context.getString(title)} " + when (id) {
-                                                    "import" -> "accounts file QR andOTP link HTML Ente Aegis supported formats gallery"
+                                                    "import" -> "accounts file QR andOTP link HTML Ente Aegis supported formats gallery Bitwarden CSV JSON TXT 2FAS Proton FreeOTP"
                                                     "export" -> "accounts QR transfer plaintext JSON TXT"
                                                     "create", "restore" -> "encrypted kami"
                                                     "trash" -> "recently deleted"
@@ -155,13 +159,17 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                             if (!about && results.isEmpty() && backupTargets.isEmpty()) Text(stringResource(R.string.no_settings))
                                         }
                                     } else {
-                                        PreferenceGroup(stringResource(R.string.preferences_title)) {
-                                            PreferenceLink(stringResource(R.string.title_data_backup), stringResource(R.string.data_summary), icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }) { onBackup(null) }
-                                            PreferenceDivider()
+                                        PreferenceGroup(stringResource(R.string.vault_group)) {
                                             PreferenceLink(stringResource(R.string.title_security), stringResource(R.string.security_summary), icon = { Icon(Icons.Default.Lock, null) }) { page = SettingsPage.SECURITY }
                                             PreferenceDivider()
-                                            PreferenceLink(stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), icon = { Icon(painterResource(R.drawable.ic_nav_palette), null) }) { page = SettingsPage.APPEARANCE }
+                                            PreferenceLink(stringResource(R.string.title_data_backup), stringResource(R.string.data_summary), icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }) { onBackup(null) }
+                                        }
+                                        PreferenceGroup(stringResource(R.string.preferences_title)) {
+                                            PreferenceLink(stringResource(R.string.general_title), stringResource(R.string.general_summary), icon = { Icon(Icons.Default.Settings, null) }) { page = SettingsPage.GENERAL }
                                             PreferenceDivider()
+                                            PreferenceLink(stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), icon = { Icon(painterResource(R.drawable.ic_nav_palette), null) }) { page = SettingsPage.APPEARANCE }
+                                        }
+                                        PreferenceGroup(stringResource(R.string.help_group)) {
                                             PreferenceLink(stringResource(R.string.title_about), stringResource(R.string.about_summary), icon = { Icon(Icons.Default.Info, null) }, onOpen = onAbout)
                                         }
                                     }
@@ -185,9 +193,9 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                 PreferenceAnchor("identity", selected) {
                                     PreferenceChoice(stringResource(R.string.setting_identity), settings.accountAppearance.identity, AccountIdentity.entries,
                                         label = { identity -> when (identity) {
-                                            AccountIdentity.LOGO -> "Logo"
-                                            AccountIdentity.NAME -> "Name"
-                                            AccountIdentity.LOGO_AND_NAME -> "Logo and name"
+                                            AccountIdentity.LOGO -> context.getString(R.string.identity_large)
+                                            AccountIdentity.NAME -> context.getString(R.string.identity_name)
+                                            AccountIdentity.LOGO_AND_NAME -> context.getString(R.string.identity_small)
                                         } }, enabled = !busy, onSelect = viewModel::identity)
                                 }
                                 PreferenceDivider()
@@ -198,14 +206,15 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                 PreferenceDivider()
                                 PreferenceAnchor("packs", selected) { com.auth.thekami.icons.IconPackPreference() }
                             }
-                            PreferenceGroup(stringResource(R.string.visibility_group), stringResource(R.string.visibility_hint)) {
-                                PreferenceAnchor("current", selected) { Toggle(stringResource(R.string.setting_current), settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
-                                PreferenceDivider()
-                                PreferenceAnchor("next", selected) { Toggle(stringResource(R.string.setting_next), settings.accountAppearance.showNext, !busy, viewModel::showNext) }
-                            }
+                        }
+                        SettingsPage.GENERAL -> {
                             PreferenceGroup(stringResource(R.string.list_group), stringResource(R.string.sort_hint)) {
                                 PreferenceAnchor("sort", selected) {
-                                    PreferenceChoice(stringResource(R.string.setting_sort), settings.sort, AccountSort.entries, { it.label }, !busy, viewModel::sort)
+                                    PreferenceChoice(stringResource(R.string.setting_sort), settings.sort, AccountSort.entries, { context.getString(it.sortLabel) }, !busy, viewModel::sort)
+                                }
+                                PreferenceDivider()
+                                PreferenceAnchor("reorder", selected) {
+                                    PreferenceLink(stringResource(R.string.reorder_accounts), stringResource(R.string.reorder_summary), enabled = !busy, onOpen = onReorder)
                                 }
                                 PreferenceDivider()
                                 PreferenceAnchor("username", selected) {
@@ -213,7 +222,13 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                         summary = stringResource(R.string.usernames_hint))
                                 }
                             }
-                            PreferenceGroup(stringResource(R.string.interaction_group)) {
+                            PreferenceGroup(stringResource(R.string.visibility_group), stringResource(R.string.visibility_hint)) {
+                                PreferenceAnchor("current", selected) { Toggle(stringResource(R.string.setting_current), settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
+                                PreferenceDivider()
+                                PreferenceAnchor("next", selected) { Toggle(stringResource(R.string.setting_next), settings.accountAppearance.showNext, !busy, viewModel::showNext,
+                                    summary = stringResource(R.string.next_visibility_hint)) }
+                            }
+                            PreferenceGroup(stringResource(R.string.interaction_group), stringResource(R.string.card_gestures)) {
                                 PreferenceAnchor("haptics", selected) { Toggle(stringResource(R.string.setting_haptics), settings.copyHaptics, !busy, viewModel::copyHaptics) }
                                 PreferenceDivider()
                                 PreferenceLink(stringResource(R.string.setting_shortcuts)) { selected = null; page = SettingsPage.SHORTCUTS }
