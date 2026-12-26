@@ -19,12 +19,12 @@ if (hasKeystoreProperties) {
 
 android {
     namespace = "com.auth.thekami"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.auth.thekami"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // Fallback for non-publishing builds; release CI injects the allocated pair.
         versionCode = 10
         versionName = "1.0.0"
