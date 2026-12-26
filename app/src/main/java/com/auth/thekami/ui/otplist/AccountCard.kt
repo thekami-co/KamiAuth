@@ -20,8 +20,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +35,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +48,6 @@ import com.auth.thekami.settings.AccountAppearance
 import com.auth.thekami.settings.AccountDensity
 import com.auth.thekami.settings.AccountIdentity
 import com.auth.thekami.ui.components.IssuerBrand
-import com.auth.thekami.ui.components.IssuerIcon
 import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.otp.OtpResult
 import tech.thekami.kamiauth.otp.OtpType
@@ -90,13 +89,13 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
             }
         }
     }
-    val shape = MaterialTheme.shapes.large
+    val shape = RoundedCornerShape(20.dp)
     Surface(Modifier.fillMaxWidth().clip(shape).combinedClickable(
         enabled = current != null || onActions != null, onClickLabel = copyLabel,
         onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = copy
     ), shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
         if (onActions != null) {
-            HomeCardContent(id, entry, appearance, showUsername, current, next, window, onActions)
+            HomeCardContent(id, entry, appearance, showUsername, current, next, window)
         } else {
             DetailsCardContent(id, entry, appearance, showUsername, current, next, window, now)
         }
@@ -106,7 +105,7 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeCardContent(id: String, entry: OtpAuthUri, appearance: AccountAppearance, showUsername: Boolean,
-                            current: String?, next: String?, window: OtpWindow?, onActions: () -> Unit) {
+                            current: String?, next: String?, window: OtpWindow?) {
     val issuer = entry.issuer?.trim()?.takeIf(String::isNotEmpty)
     val title = issuer ?: entry.accountName
     val username = entry.accountName.takeIf { showUsername && issuer != null && it.isNotBlank() && it != title }
@@ -115,50 +114,67 @@ private fun HomeCardContent(id: String, entry: OtpAuthUri, appearance: AccountAp
         AccountDensity.COMFORTABLE -> 100.dp
         AccountDensity.SPACIOUS -> 120.dp
     }
-    val fontHeightGrowth = with(LocalDensity.current) { (32.sp.toDp() - 32.dp).coerceAtLeast(0.dp) }
-
-    Column(Modifier.fillMaxWidth().heightIn(min = minimumHeight + fontHeightGrowth)
-        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.Center) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (appearance.identity != AccountIdentity.NAME) {
-                val logoSize = if (appearance.identity == AccountIdentity.LOGO) 34.dp else 30.dp
+    val compact = appearance.density == AccountDensity.COMPACT
+    val logoSize = if (appearance.identity == AccountIdentity.LOGO) 42.dp else 36.dp
+    val codeSize = if (compact || entry.digits > 8) 24.sp else 28.sp
+    val density = LocalDensity.current
+    val diameter = with(density) {
+        (12.sp.toDp() * (entry.period.toString().length * .62f + 1.2f)).coerceAtLeast(36.dp)
+    }
+    val hasLogo = appearance.identity != AccountIdentity.NAME
+    val logo: @Composable () -> Unit = {
+        if (hasLogo) {
+            Box(Modifier.size(logoSize).clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                 AccountIcon(id, issuer, entry.accountName, logoSize) {
                     HomeIssuerMark(issuer, entry.accountName, title, logoSize)
                 }
-                Spacer(Modifier.width(10.dp))
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (username != null) Text(username, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (window != null) {
-                Spacer(Modifier.width(8.dp))
-                HomeCountdown(window.secondsRemaining, entry.period)
-            }
-            IconButton(onClick = onActions, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.MoreVert, stringResource(R.string.account_actions))
-            }
+            Spacer(Modifier.width(14.dp))
         }
-
-        // Wrap the preview below the code if the available width or font scale requires it.
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
+    }
+    val identity: @Composable () -> Unit = {
+        Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (username != null) Text(username, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val timer: @Composable () -> Unit = {
+        if (window != null) {
+            Spacer(Modifier.width(12.dp))
+            HomeCountdown(window.secondsRemaining, entry.period, diameter)
+        }
+    }
+    val codes: @Composable () -> Unit = {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val aligned = Modifier.align(Alignment.CenterVertically)
             if (current == null) Text(stringResource(R.string.code_unavailable), aligned) else Text(
                 if (appearance.showCurrent) grouped(current) else "•".repeat(current.length),
-                modifier = aligned,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 28.sp),
+                modifier = aligned, fontWeight = FontWeight.SemiBold, fontSize = codeSize,
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum", letterSpacing = 1.sp),
                 color = MaterialTheme.colorScheme.primary)
-            if (next != null) {
-                Column(aligned) {
-                    Text(stringResource(R.string.next_otp_label), style = MaterialTheme.typography.labelMedium.copy(lineHeight = 14.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(grouped(next), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 14.sp))
-                }
+            if (next != null) Column(aligned) {
+                Text(stringResource(R.string.next_otp_label), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(grouped(next), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
             }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().animateContentSize(tween(180)).heightIn(min = minimumHeight)
+        .padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
+        // Keep the code aligned with its service unless the side columns would squeeze the digits.
+        val sideSpace = (if (hasLogo) logoSize + 14.dp else 0.dp) + (if (window != null) diameter + 12.dp else 0.dp)
+        val stacked = maxWidth - sideSpace < with(density) { codeSize.toDp() * (entry.digits * .65f + .55f) }
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                logo()
+                Column(Modifier.weight(1f)) {
+                    identity()
+                    if (!stacked) codes()
+                }
+                timer()
+            }
+            if (stacked) codes()
         }
     }
 }
@@ -224,22 +240,28 @@ private fun DetailsCardContent(id: String, entry: OtpAuthUri, appearance: Accoun
 }
 
 @Composable
-private fun HomeCountdown(seconds: Long, period: Long) {
+private fun HomeCountdown(seconds: Long, period: Long, diameter: Dp) {
     val text = seconds.toString()
     val description = pluralStringResource(R.plurals.otp_seconds_left, seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), seconds)
-    val diameter = with(LocalDensity.current) { (12.sp.toDp() * (text.length * .62f + 1.2f)).coerceAtLeast(34.dp) }
-    val fraction = (seconds.toDouble() / period).toFloat().coerceIn(0f, 1f)
+    val progress = remember(period) { Animatable(seconds.toFloat() / period) }
+    LaunchedEffect(seconds, period) {
+        val left = 1000L - Math.floorMod(System.currentTimeMillis(), 1000L)
+        val end = (seconds - 1).toFloat() / period
+        progress.snapTo(end + left / 1000f / period)
+        progress.animateTo(end, tween(left.toInt(), easing = LinearEasing))
+    }
     val colors = MaterialTheme.colorScheme
+    val accent by animateColorAsState(if (seconds <= 5) colors.error else colors.primary, tween(200), label = "Expiry")
     Box(Modifier.size(diameter).clearAndSetSemantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
-            val stroke = 2.dp.toPx()
+            val stroke = 2.5.dp.toPx()
             val inset = Offset(stroke / 2f, stroke / 2f)
             val bounds = Size(size.width - stroke, size.height - stroke)
             drawCircle(colors.outlineVariant, radius = bounds.minDimension / 2f, style = Stroke(stroke))
-            drawArc(colors.primary, startAngle = -90f, sweepAngle = 360f * fraction, useCenter = false,
+            drawArc(accent, startAngle = -90f, sweepAngle = 360f * progress.value, useCenter = false,
                 topLeft = inset, size = bounds, style = Stroke(stroke, cap = StrokeCap.Round))
         }
-        Text(text, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace), maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

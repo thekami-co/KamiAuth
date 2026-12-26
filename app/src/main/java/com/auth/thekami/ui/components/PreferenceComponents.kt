@@ -4,6 +4,7 @@ import com.auth.thekami.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -29,14 +30,15 @@ internal fun PreferenceGroup(title: String, description: String? = null, content
             color = MaterialTheme.colorScheme.primary)
         if (description != null) Text(description, Modifier.padding(horizontal = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(content = content)
         }
     }
 }
 
 @Composable
-internal fun PreferenceDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+internal fun PreferenceDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp),
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
 
 @Composable
 internal fun PreferenceLink(title: String, summary: String? = null, enabled: Boolean = true,
@@ -47,8 +49,10 @@ internal fun PreferenceLink(title: String, summary: String? = null, enabled: Boo
         modifier = Modifier.heightIn(min = 56.dp).clickable(enabled = enabled, onClick = onOpen),
         supportingContent = supporting,
         leadingContent = icon,
-        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp)) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent,
+            leadingIconColor = MaterialTheme.colorScheme.primary,
+            trailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             headlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .55f)),
     )
 }

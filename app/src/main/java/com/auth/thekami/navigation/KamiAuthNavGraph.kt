@@ -1,5 +1,12 @@
 package com.auth.thekami.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -43,7 +50,13 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     }
     val setup: SettingsViewModel = hiltViewModel()
     val finishSetup: () -> Unit = { setup.finishOnboarding("") }
-    NavHost(nav, startDestination = start) {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    NavHost(nav, startDestination = start,
+        enterTransition = { fadeIn(tween(190)) + slideInHorizontally(tween(240)) { direction * it / 12 } },
+        exitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { -direction * it / 24 } },
+        popEnterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(210)) { -direction * it / 24 } },
+        popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { direction * it / 12 } }
+    ) {
         composable(Screen.Welcome.route) {
             val busy by setup.busy.collectAsStateWithLifecycle()
             val error by setup.error.collectAsStateWithLifecycle()

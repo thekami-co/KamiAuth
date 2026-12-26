@@ -3,12 +3,13 @@ package com.auth.thekami.ui.otplist
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -24,7 +25,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -38,8 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.R
 import com.auth.thekami.settings.*
-import com.auth.thekami.ui.components.PageGutter
-import com.auth.thekami.ui.components.SectionHeading
+import androidx.compose.ui.text.style.TextAlign
 import com.auth.thekami.ui.components.VaultTopBarInsets
 import com.auth.thekami.ui.components.VaultSheet
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
@@ -84,11 +90,11 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                 val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
                 val gap = when (settings.accountAppearance.density) {
                     AccountDensity.COMPACT -> 6.dp
-                    AccountDensity.COMFORTABLE -> 8.dp
-                    AccountDensity.SPACIOUS -> 12.dp
+                    AccountDensity.COMFORTABLE -> 10.dp
+                    AccountDensity.SPACIOUS -> 14.dp
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
                         bottom = bottomInset + if (search) 20.dp else 100.dp),
                     horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                     if (vault.loading || vault.error != null || vault.unreadable > 0) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -101,10 +107,19 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                     if (!vault.loading && vault.error == null && accounts.isEmpty() && query == result.query &&
                         (vault.unreadable == 0 || vault.accounts.isNotEmpty())) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column {
-                                SectionHeading(stringResource(if (search && query.isNotBlank()) R.string.no_matches else R.string.empty_vault),
-                                    stringResource(if (search && query.isNotBlank()) R.string.try_another_search else R.string.empty_vault_hint))
-                                if (!search) FilledTonalButton(onBackup) { Text(stringResource(R.string.import_accounts)) }
+                            val noMatches = search && query.isNotBlank()
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(if (noMatches) Icons.Default.Search else Icons.Default.Lock, null,
+                                    Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(if (noMatches) R.string.no_matches else R.string.empty_vault),
+                                    style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                                Text(stringResource(if (noMatches) R.string.try_another_search else R.string.empty_vault_hint),
+                                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (!search) FilledTonalButton(onBackup, Modifier.padding(top = 8.dp)) {
+                                    Text(stringResource(R.string.import_accounts))
+                                }
                             }
                         }
                     }
@@ -120,8 +135,8 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                 }
             }
             if (!search) {
-                if (menu) {
-                    Box(Modifier.matchParentSize().clickable(
+                AnimatedVisibility(menu, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .22f)).clickable(
                         interactionSource = null,
                         indication = null,
                         onClickLabel = stringResource(R.string.close_add_menu),
@@ -135,7 +150,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                     onGallery = { menu = false; onGallery() },
                     onManual = { menu = false; onManual() },
                     maxMenuHeight = (maxHeight - bottomInset - 96.dp).coerceAtLeast(48.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomInset + 16.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 20.dp).padding(bottom = bottomInset + 20.dp),
                 )
             }
         }
@@ -150,33 +165,44 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
 @Composable
 private fun AddAccountMenu(expanded: Boolean, onToggle: () -> Unit, onScan: () -> Unit,
                            onGallery: () -> Unit, onManual: () -> Unit, maxMenuHeight: Dp, modifier: Modifier = Modifier) {
-    val rotation by animateFloatAsState(if (expanded) 45f else 0f, tween(180), label = "Add icon")
+    val motion = updateTransition(expanded, label = "Quick add")
+    val progress by motion.animateFloat(transitionSpec = { tween(if (targetState) 260 else 180) },
+        label = "Menu expansion") { if (it) 1f else 0f }
+    val pivot = if (LocalLayoutDirection.current == LayoutDirection.Rtl) .12f else .88f
     Column(modifier, horizontalAlignment = Alignment.End) {
-        AnimatedVisibility(
-            visible = expanded,
-            enter = slideInVertically(tween(210)) { it / 5 } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(150)) { it / 5 } + fadeOut(tween(140)),
-        ) {
-            Column(Modifier.padding(bottom = 12.dp).heightIn(max = maxMenuHeight).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AddOption(stringResource(R.string.scan_qr_code), expanded, { Icon(painterResource(R.drawable.ic_quick_scan), null) }, onScan)
-                AddOption(stringResource(R.string.from_gallery), expanded, { Icon(painterResource(R.drawable.ic_gallery), null) }, onGallery)
-                AddOption(stringResource(R.string.enter_manually), expanded, { Icon(Icons.Default.Edit, null) }, onManual)
+        // Animate the panel as one layer, without measuring the list or moving the FAB on each frame.
+        if (expanded || motion.currentState || motion.isRunning) {
+            Surface(Modifier.padding(bottom = 12.dp).width(244.dp).heightIn(max = maxMenuHeight).graphicsLayer {
+                transformOrigin = TransformOrigin(pivot, 1f)
+                alpha = progress
+                scaleX = .92f + .08f * progress
+                scaleY = .78f + .22f * progress
+                translationY = 16.dp.toPx() * (1f - progress)
+            }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+                    AddOption(stringResource(R.string.scan_qr_code), expanded, { Icon(painterResource(R.drawable.ic_quick_scan), null) }, onScan)
+                    AddOption(stringResource(R.string.from_gallery), expanded, { Icon(painterResource(R.drawable.ic_gallery), null) }, onGallery)
+                    AddOption(stringResource(R.string.enter_manually), expanded, { Icon(Icons.Default.Edit, null) }, onManual)
+                }
             }
         }
-        FloatingActionButton(onToggle) {
+        FloatingActionButton(onToggle, containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary, shape = RoundedCornerShape(20.dp)) {
             Icon(Icons.Default.Add, if (expanded) stringResource(R.string.close_add_menu) else stringResource(R.string.add_account),
-                Modifier.rotate(rotation))
+                Modifier.size(28.dp).graphicsLayer { rotationZ = 45f * progress })
         }
     }
 }
 
 @Composable
 private fun AddOption(label: String, enabled: Boolean, icon: @Composable () -> Unit, onClick: () -> Unit) {
-    FilledTonalButton(onClick, Modifier.heightIn(min = 48.dp), enabled = enabled) {
-        icon()
-        Spacer(Modifier.width(8.dp))
-        Text(label)
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 54.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -186,12 +212,13 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
                         startSearch: () -> Unit, openSettings: () -> Unit) {
     AnimatedContent(search, label = "Vault toolbar") { searching ->
         if (!searching) TopAppBar(
-            title = { Text(stringResource(R.string.app_name)) },
+            title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             actions = {
                 IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) }
                 IconButton(openSettings) { Icon(Icons.Default.Settings, stringResource(R.string.settings_title)) }
             },
-            windowInsets = VaultTopBarInsets,
+            windowInsets = VaultTopBarInsets, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         ) else {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
@@ -214,6 +241,9 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
 private fun AccountActions(account: OtpAccount, dismiss: () -> Unit, open: (AccountAction) -> Unit) {
     val entry = account.otpAuthUri
     VaultSheet(entry.issuer?.takeIf { it.isNotBlank() } ?: entry.accountName, dismiss) {
+        if (!entry.issuer.isNullOrBlank() && entry.accountName.isNotBlank() && entry.accountName != entry.issuer) {
+            Text(entry.accountName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         AccountActionRow(R.string.account_menu_edit, { Icon(Icons.Default.Edit, null) }) { open(AccountAction.EDIT) }
         AccountActionRow(R.string.account_menu_qr, { Icon(painterResource(R.drawable.ic_quick_scan), null) }) { open(AccountAction.QR) }
         AccountActionRow(R.string.account_menu_share, { Icon(Icons.Default.Share, null) }) { open(AccountAction.SHARE) }
@@ -225,6 +255,7 @@ private fun AccountActions(account: OtpAccount, dismiss: () -> Unit, open: (Acco
 
 @Composable
 private fun AccountActionRow(label: Int, icon: @Composable () -> Unit, open: () -> Unit) {
-    ListItem(headlineContent = { Text(stringResource(label)) }, leadingContent = icon,
+    ListItem(headlineContent = { Text(stringResource(label), color = if (label == R.string.account_menu_delete)
+        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }, leadingContent = icon,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = open))
 }

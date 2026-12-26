@@ -19,10 +19,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 
-internal val PageGutter = 20.dp
+internal val PageGutter = 16.dp
 internal val PageWidth = 620.dp
 internal val SectionSpacing = 12.dp
 
@@ -46,9 +47,11 @@ internal fun VaultSheet(title: String, onDismiss: () -> Unit, content: @Composab
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VaultBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(title = { Text(title, Modifier.semantics { heading() }) }, navigationIcon = {
+    TopAppBar(title = { Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.SemiBold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
         if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action)) }
-    }, actions = actions, windowInsets = VaultTopBarInsets)
+    }, actions = actions, windowInsets = VaultTopBarInsets,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
 }
 
 /** Shared scrollable layout for settings and informational pages. */
@@ -61,9 +64,11 @@ internal fun VaultPage(title: String, onBack: () -> Unit, modifier: Modifier = M
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(modifier.nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = snackbar, topBar = {
-        TopAppBar(title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
+        TopAppBar(title = { Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action)) }
-        }, actions = actions, scrollBehavior = scrollBehavior, windowInsets = VaultTopBarInsets)
+        }, actions = actions, scrollBehavior = scrollBehavior, windowInsets = VaultTopBarInsets,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
     }) { insets ->
         Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = PageWidth).fillMaxSize().verticalScroll(rememberScrollState())
@@ -76,7 +81,7 @@ internal fun VaultPage(title: String, onBack: () -> Unit, modifier: Modifier = M
 @Composable
 internal fun SectionHeading(title: String, subtitle: String? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
