@@ -20,6 +20,7 @@ if (hasKeystoreProperties) {
 android {
     namespace = "com.auth.thekami"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.auth.thekami"
@@ -54,7 +55,7 @@ android {
     buildTypes {
         release {
             // Include available native symbols in the Play bundle, separately from installed code.
-            ndk.debugSymbolLevel = "FULL"
+            ndk.debugSymbolLevel = "SYMBOL_TABLE"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

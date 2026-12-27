@@ -46,6 +46,17 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Ensure native symbol tools are installed
+        if: steps.release.outputs.tag != ''
+        run: |
+          version=$(awk -F'"' '/^    ndkVersion = / {print $2}' app/build.gradle.kts)
+          bin="$ANDROID_HOME/ndk/$version/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          if [[ ! -x "$bin/llvm-objcopy" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$version"
+          fi
+          "$bin/llvm-objcopy" --version
+          "$bin/llvm-strip" --version
+
       - name: Run JVM tests
         run: ./gradlew :otp:test :auth:testDebugUnitTest :backup:testDebugUnitTest :app:testDebugUnitTest --stacktrace
 
@@ -132,8 +143,8 @@ jobs:
               print(summary, file=report)
               for lib in missing:
                   print(f'- No symbols: `{lib}`', file=report)
-          if libs and not libs & symbols:
-              print('::warning::No embedded native symbols. Check NDK installation and pre-stripped dependencies.')
+          if libs and not (libs & symbols):
+              raise SystemExit('No embedded native symbols. Check NDK installation and pre-stripped dependencies.')
           PY
 
       - name: Retain native debug symbols separately
