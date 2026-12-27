@@ -16,6 +16,7 @@ import tech.thekami.kamiauth.otp.*
 import tech.thekami.kamiauth.storage.data.OtpAccountRepositoryImpl
 import tech.thekami.kamiauth.storage.data.local.KamiAuthDatabase
 import tech.thekami.kamiauth.storage.domain.StorageResult
+import tech.thekami.kamiauth.storage.domain.SelectionChange
 import tech.thekami.kamiauth.storage.domain.StorageError
 import tech.thekami.kamiauth.storage.domain.TrashRetentionMillis
 import tech.thekami.kamiauth.storage.domain.model.AccountDetails
@@ -23,6 +24,30 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class VaultMigrationTest {
+    @Test fun bulkChangesAreAtomicAndPreserveProvisioningData() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()
+        try {
+            val vault = OtpAccountRepositoryImpl(db, db.otpAccountDao(), AesGcmCipher(KeystoreManager()), OtpAuthUriBuilder(), OtpAuthUriParser())
+            val entry = OtpAuthUri(OtpType.TOTP, "One", "Fixture", "MZXW6")
+            val a = (vault.addAccount(entry, AccountDetails("example")) as StorageResult.Success).value
+            val b = (vault.addAccount(entry.copy(accountName = "Two"), AccountDetails(tags = List(20) { "tag$it" })) as StorageResult.Success).value
+            val ids = setOf(a.id, b.id)
+            assertTrue(vault.changeSelection(ids, SelectionChange.AddTag("new")) is StorageResult.Failure)
+            assertEquals(emptyList<String>(), vault.observeAccounts().first().first().details.tags)
+            assertTrue(vault.changeSelection(ids, SelectionChange.AddTag("tag1")) is StorageResult.Success)
+            val after = vault.observeAccounts().first().first()
+            assertEquals(AccountDetails("example", listOf("tag1")), after.details)
+            assertEquals(entry, after.otpAuthUri)
+            assertTrue(vault.changeSelection(ids, SelectionChange.Pin(true)) is StorageResult.Success)
+            assertTrue(vault.observeAccounts().first().all { it.pinned })
+            assertTrue(vault.changeSelection(ids + "missing", SelectionChange.Trash) is StorageResult.Failure)
+            assertEquals(2, vault.accountCount())
+            assertTrue(vault.changeSelection(ids, SelectionChange.Trash) is StorageResult.Success)
+            assertEquals(ids, vault.observeTrash().first().map { it.id }.toSet())
+        } finally { db.close() }
+    }
+
     @Test fun customOrderOnlyChangesPositionsAndRejectsStaleOrInvalidLists() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()

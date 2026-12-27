@@ -35,10 +35,12 @@ import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AutoLockDuration
 import com.auth.thekami.settings.LockMethod
+import com.auth.thekami.updates.*
 
 internal enum class SettingsPage(val title: Int) {
     INDEX(R.string.settings_title), GENERAL(R.string.general_title), APPEARANCE(R.string.appearance_title),
-    SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts), HELP(R.string.support_group)
+    SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts), HELP(R.string.support_group),
+    FAQ(R.string.faq_title), UPDATES(R.string.app_updates)
 }
 
 private data class PreferenceTarget(val id: String, val label: Int, val page: SettingsPage, val keywords: String)
@@ -50,6 +52,11 @@ private val preferenceTargets = listOf(
     PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
     PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette appearance"),
     PreferenceTarget("help", R.string.support_group, SettingsPage.HELP, "offline help guide troubleshooting instructions"),
+    PreferenceTarget("faq", R.string.faq_title, SettingsPage.FAQ, "help support code not working"),
+    PreferenceTarget("updates", R.string.app_updates, SettingsPage.UPDATES, "automatic checks release github play store version"),
+    PreferenceTarget("touch", R.string.touch_feedback, SettingsPage.GENERAL, "scroll haptic vibration add"),
+    PreferenceTarget("focus", R.string.focus_search, SettingsPage.GENERAL, "keyboard start search"),
+    PreferenceTarget("minimize", R.string.minimize_copy, SettingsPage.GENERAL, "background clipboard"),
     PreferenceTarget("dynamic", R.string.setting_dynamic, SettingsPage.APPEARANCE, "dynamic color material you"),
     PreferenceTarget("identity", R.string.setting_identity, SettingsPage.APPEARANCE, "issuer logo name"),
     PreferenceTarget("packs", R.string.icon_packs, SettingsPage.APPEARANCE, "aegis zip logo import remove"),
@@ -98,6 +105,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     fun navigateUp() {
         if (page == SettingsPage.INDEX && searching) closeSearch()
         else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.GENERAL
+        else if (page == SettingsPage.FAQ && selected == null) page = SettingsPage.HELP
         else if (page == SettingsPage.INDEX || startPage != SettingsPage.INDEX) onBack()
         else { page = SettingsPage.INDEX; selected = null }
     }
@@ -163,7 +171,29 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                 }
                             }
                         }
-                        SettingsPage.HELP -> OfflineGuide()
+                        SettingsPage.FAQ -> OfflineGuide()
+                        SettingsPage.HELP -> SupportIndex { selected = null; page = SettingsPage.FAQ }
+                        SettingsPage.UPDATES -> {
+                            UpdatePromptTarget(checkOnResume = false)
+                            val updates = LocalUpdates.current
+                            val checking = updates.status == CheckStatus.CHECKING
+                            PreferenceGroup(stringResource(if (updates.play) R.string.play_channel else R.string.github_channel),
+                                stringResource(if (updates.play) R.string.play_explanation else R.string.github_explanation)) {
+                                Toggle(stringResource(R.string.auto_checks), updates.automatic, true, updates::setAutomaticChecks)
+                                PreferenceDivider()
+                                PreferenceLink(stringResource(R.string.check_now), enabled = !checking) { updates.check(manual = true) }
+                            }
+                            when (updates.status) {
+                                CheckStatus.CHECKING -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                CheckStatus.CURRENT -> Text(stringResource(R.string.update_current))
+                                CheckStatus.FAILED -> Text(stringResource(R.string.update_failed), color = MaterialTheme.colorScheme.error)
+                                CheckStatus.AVAILABLE -> Text(stringResource(R.string.update_available))
+                                else -> Unit
+                            }
+                            TextButton({ context.openPublicPage(if (updates.play) PlayListing else ReleasePage, updates.play) }) {
+                                Text(stringResource(if (updates.play) R.string.open_play else R.string.open_release))
+                            }
+                        }
                         SettingsPage.APPEARANCE -> {
                             PreferenceGroup(stringResource(R.string.theme_group)) {
                                 PreferenceAnchor("theme", selected) {
@@ -218,6 +248,13 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                     summary = stringResource(R.string.next_visibility_hint)) }
                             }
                             PreferenceGroup(stringResource(R.string.interaction_group), stringResource(R.string.card_gestures)) {
+                                PreferenceAnchor("focus", selected) { Toggle(stringResource(R.string.focus_search), settings.focusSearch, !busy, viewModel::focusSearch) }
+                                PreferenceDivider()
+                                PreferenceAnchor("minimize", selected) { Toggle(stringResource(R.string.minimize_copy), settings.minimizeOnCopy, !busy, viewModel::minimizeCopy) }
+                                PreferenceDivider()
+                                PreferenceAnchor("touch", selected) { Toggle(stringResource(R.string.touch_feedback), settings.touchFeedback, !busy, viewModel::touchFeedback,
+                                    summary = stringResource(R.string.touch_hint)) }
+                                PreferenceDivider()
                                 PreferenceAnchor("haptics", selected) { Toggle(stringResource(R.string.setting_haptics), settings.copyHaptics, !busy, viewModel::copyHaptics) }
                                 PreferenceDivider()
                                 PreferenceLink(stringResource(R.string.setting_shortcuts)) { selected = null; page = SettingsPage.SHORTCUTS }
@@ -287,9 +324,10 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
 
 @Composable
 private fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit, summary: String? = null) {
+    val feedback = LocalTouch.current
     val supporting: (@Composable () -> Unit)? = if (summary == null) null else { { Text(summary) } }
     ListItem(headlineContent = { Text(label) },
-        modifier = Modifier.toggleable(checked, enabled, Role.Switch, change),
+        modifier = Modifier.toggleable(checked, enabled, Role.Switch) { feedback.tick(); change(it) },
         supportingContent = supporting,
         trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))

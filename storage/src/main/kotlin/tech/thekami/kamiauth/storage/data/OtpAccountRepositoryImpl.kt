@@ -22,6 +22,7 @@ import tech.thekami.kamiauth.storage.domain.ImportWrite
 import tech.thekami.kamiauth.storage.domain.ImportAccount
 import tech.thekami.kamiauth.storage.domain.StorageError
 import tech.thekami.kamiauth.storage.domain.StorageResult
+import tech.thekami.kamiauth.storage.domain.SelectionChange
 import tech.thekami.kamiauth.storage.domain.VaultSnapshot
 import tech.thekami.kamiauth.storage.domain.TrashedAccount
 import tech.thekami.kamiauth.storage.domain.TrashRetentionMillis
@@ -198,6 +199,26 @@ class OtpAccountRepositoryImpl @Inject constructor(
     override suspend fun emptyTrash(): StorageResult<Unit> = write { dao.emptyTrash() }
     override suspend fun recordCopy(id: String): StorageResult<Unit> = write { dao.recordCopy(id, System.currentTimeMillis()) }
     override suspend fun setPinned(id: String, pinned: Boolean): StorageResult<Unit> = write { dao.setPinned(id, pinned) }
+
+    override suspend fun changeSelection(ids: Set<String>, change: SelectionChange): StorageResult<Unit> = write {
+        val rows = dao.all().filter { it.id in ids }
+        if (ids.isEmpty() || rows.size != ids.size) fail(StorageError.AccountNotFound)
+        val now = System.currentTimeMillis()
+        for (row in rows) when (change) {
+            is SelectionChange.Pin -> dao.setPinned(row.id, change.value)
+            SelectionChange.Trash -> if (dao.trash(row.id, now) != 1) fail(StorageError.AccountNotFound)
+            is SelectionChange.AddTag -> {
+                val account = decode(row) ?: fail(StorageError.VaultUnavailable)
+                val tag = change.value.trim()
+                val tags = account.details.tags
+                if (tags.none { it.equals(tag, ignoreCase = true) }) {
+                    val details = account.details.copy(tags = tags + tag)
+                    if (!details.isValid()) fail(StorageError.InvalidDetails)
+                    dao.updatePayload(row.id, encrypt(account.otpAuthUri, details))
+                }
+            }
+        }
+    }
     override suspend fun accountCount(): Int = dao.count()
 
     private class Rejected(val reason: StorageError) : RuntimeException()

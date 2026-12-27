@@ -50,7 +50,12 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
             val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period} ${account.details.tags.joinToString(" ")}".lowercase()
             words.all { it in search }
         }
-        DisplayedVault(state, matches.orderedBy(order), counts, term, order)
+        val sorted = matches.orderedBy(order)
+        val visible = if (order == AccountSort.MANUAL || sorted.none { it.pinned }) sorted else {
+            val (pinned, regular) = sorted.partition { it.pinned }
+            pinned + regular
+        }
+        DisplayedVault(state, visible, counts, term, order)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), DisplayedVault())
 
     // Visible TOTP cards share one wall-clock ticker. There is no tick on an empty/HOTP-only screen.
@@ -66,6 +71,8 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     fun update(id: String, entry: OtpAuthUri, details: AccountDetails, done: () -> Unit) = mutate(done) { storage.updateAccount(id, entry, details) }
     fun advance(id: String) = mutate { storage.advanceCounter(id) }
     fun move(id: String, offset: Int) = mutate { storage.moveAccount(id, offset) }
+    fun applySelection(ids: Set<String>, change: tech.thekami.kamiauth.storage.domain.SelectionChange, done: () -> Unit) =
+        mutate(done) { storage.changeSelection(ids, change) }
     fun saveOrder(original: List<String>, updated: List<String>, done: () -> Unit) = mutate(done) {
         if (updated != original) {
             val result = storage.saveOrder(original, updated)

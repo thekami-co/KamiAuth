@@ -72,7 +72,10 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         composable(Screen.Security.route) {
             SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.SECURITY)
         }
-        composable(Screen.Settings.route) {
+        composable(Screen.Settings.route,
+            enterTransition = { slideInHorizontally(tween(320)) { -it } },
+            popExitTransition = { slideOutHorizontally(tween(260)) { -it } },
+            popEnterTransition = { fadeIn(tween(180)) }) {
             SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder)
         }
         composable("reorder") { ReorderScreen(back, currentSettings.value) }
@@ -100,6 +103,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                 copyHaptics = currentSettings.value.copyHaptics)
         }
         composable(Screen.OtpList.route) {
+            com.auth.thekami.updates.UpdatePromptTarget(checkOnResume = true)
             val config = currentSettings.value
             val shouldRemind = config.lastBackup == 0L || System.currentTimeMillis() - config.lastBackup > 30L * 86_400_000L
             OtpListScreen(config, openSettings, manual, scan,

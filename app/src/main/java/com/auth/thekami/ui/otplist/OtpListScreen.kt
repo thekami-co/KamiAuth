@@ -1,7 +1,12 @@
 package com.auth.thekami.ui.otplist
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.platform.LocalContext
+import com.auth.thekami.ui.components.LocalTouch
+import com.auth.thekami.ui.components.scrollFeedback
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
@@ -52,8 +57,6 @@ import com.auth.thekami.R
 import com.auth.thekami.settings.*
 import androidx.compose.ui.text.style.TextAlign
 import com.auth.thekami.ui.components.VaultTopBarInsets
-import com.auth.thekami.ui.components.VaultSheet
-import tech.thekami.kamiauth.storage.domain.model.OtpAccount
 
 private val TwoColumnWidth = 680.dp
 private val VaultMaximumWidth = 1040.dp
@@ -72,7 +75,9 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     var trash by rememberSaveable { mutableStateOf(false) }
     var trashQuery by remember { mutableStateOf("") }
     val query = if (trash) trashQuery else homeQuery
-    var search by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf(settings.focusSearch) }
+    val touch = LocalTouch.current
+    val activity = LocalContext.current as? android.app.Activity
     var menu by remember { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
     val grid = rememberLazyGridState()
@@ -83,7 +88,18 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
             grid.scrollToItem(0)
         }
     }
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    val selecting = selected.isNotEmpty()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val error by viewModel.message.collectAsStateWithLifecycle()
+    LaunchedEffect(accounts, selecting) {
+        if (selecting) selected = selected.intersect(accounts.mapTo(hashSetOf()) { it.id })
+    }
+    fun toggle(id: String) {
+        if (busy) return
+        touch.tick()
+        selected = if (id in selected) selected - id else selected + id
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
         keyboard?.hide()
@@ -91,16 +107,28 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
         trashQuery = ""
         search = false
     }
-    BackHandler(menu || search || trash) {
-        when { menu -> menu = false; search -> closeSearch(); else -> trash = false }
+    BackHandler(selecting || menu || search || trash) {
+        when {
+            selecting -> if (!busy) selected = emptySet()
+            menu -> menu = false
+            search -> closeSearch()
+            else -> trash = false
+        }
     }
     val header: @Composable () -> Unit = {
         Box {
             Column {
-                HomeToolbar(search, query, { if (trash) trashQuery = it.take(256) else viewModel.query.value = it.take(256) },
-                    closeSearch, { search = true }, { closeSearch(); onSettings() },
-                    if (trash) null else ({ keyboard?.hide(); sorting = true }))
-                if (!search) HomeTabs(trash) { trash = it }
+                if (selecting) SelectionHeader(selected.size, accounts.size, busy,
+                    { selected = accounts.mapTo(hashSetOf()) { it.id } }, { selected = emptySet() })
+                else {
+                    HomeToolbar(search, query, { if (trash) trashQuery = it.take(256) else viewModel.query.value = it.take(256) },
+                        closeSearch, { touch.tick(); search = true }, { touch.tick(); closeSearch(); onSettings() },
+                        if (trash) null else ({ touch.tick(); keyboard?.hide(); sorting = true }))
+                    AnimatedVisibility(!search, enter = expandVertically(tween(200)) + fadeIn(tween(150)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(100))) {
+                        HomeTabs(trash) { touch.tick(); trash = it }
+                    }
+                }
             }
             MenuShade(menu) { menu = false }
         }
@@ -109,7 +137,12 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
         AccountManagementScreen(true, { trash = false }, {}, header = header, query = trashQuery)
         return
     }
-    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = header) { insets ->
+    Scaffold(Modifier.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing, topBar = header,
+        bottomBar = {
+            if (selecting) SelectionDock(accounts.filter { it.id in selected }, busy, error,
+                onOpen = { id, action -> selected = emptySet(); onAccountAction(id, action) },
+                onApply = { operation -> viewModel.applySelection(selected, operation) { selected = emptySet(); touch.success() } })
+        }) { insets ->
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
         val bottomInset = insets.calculateBottomPadding()
         // Keep the controls clear of navigation and IME; the grid can scroll behind the bar.
@@ -127,7 +160,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
-                        bottom = bottomInset + if (search) 20.dp else 100.dp),
+                        bottom = bottomInset + if (search || selecting) 20.dp else 100.dp),
                     horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                     if (vault.loading || vault.error != null || vault.unreadable > 0) item(span = { GridItemSpan(maxLineSpan) }) {
                         when {
@@ -159,9 +192,14 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                         val duplicateIssuer = (issuerCounts[account.otpAuthUri.issuer?.lowercase(java.util.Locale.ROOT)] ?: 0) > 1
                         AccountCard(account.id, account.otpAuthUri, viewModel, settings.accountAppearance, settings.showUsername || duplicateIssuer,
                             copyHaptics = settings.copyHaptics,
-                            onCopied = { viewModel.copied(account.id) }, onActions = { selectedId = account.id })
+                            pinned = account.pinned, selected = account.id in selected,
+                            onSelect = if (selecting) ({ toggle(account.id) }) else null,
+                            onCopied = {
+                                viewModel.copied(account.id)
+                                if (settings.minimizeOnCopy) activity?.moveTaskToBack(true)
+                            }, onActions = { keyboard?.hide(); toggle(account.id) })
                     }
-                    if (settings.showGestureHint && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (settings.showGestureHint && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.card_gestures), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -170,19 +208,19 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                             }
                         }
                     }
-                    if (reminder && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (reminder && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         TextButton(onBackup) { Text(stringResource(R.string.backup_reminder)) }
                     }
                 }
             }
-            if (!search) {
+            if (!search && !selecting) {
                 MenuShade(menu) { menu = false }
                 AddAccountMenu(
                     expanded = menu,
-                    onToggle = { menu = !menu },
-                    onScan = { menu = false; onScan() },
-                    onGallery = { menu = false; onGallery() },
-                    onManual = { menu = false; onManual() },
+                    onToggle = { touch.tick(); menu = !menu },
+                    onScan = { touch.tick(); menu = false; onScan() },
+                    onGallery = { touch.tick(); menu = false; onGallery() },
+                    onManual = { touch.tick(); menu = false; onManual() },
                     maxMenuHeight = (maxHeight - bottomInset - 96.dp).coerceAtLeast(48.dp),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp).padding(bottom = bottomInset + 16.dp),
                 )
@@ -190,11 +228,6 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
         }
     }
     if (sorting) AccountSortSheet(settings.sort, { sorting = false }, { sorting = false; closeSearch(); onReorder() })
-    val selected = vault.accounts.find { it.id == selectedId }
-    if (selected != null) AccountActions(selected, { selectedId = null }) { action ->
-        selectedId = null
-        onAccountAction(selected.id, action)
-    }
 }
 
 @Composable
@@ -218,7 +251,7 @@ private fun HomeTabs(trash: Boolean, select: (Boolean) -> Unit) {
             Row(Modifier.clip(CircleShape).background(fill).selectable(active, role = Role.Tab) { select(deleted) }
                 .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (deleted) Icon(Icons.Default.Delete, null, Modifier.size(16.dp), tint = ink)
+                if (deleted) Icon(painterResource(R.drawable.ic_trash_line), null, Modifier.size(18.dp), tint = ink)
                 Text(stringResource(if (deleted) R.string.backup_trash else R.string.all_accounts_tab), color = ink,
                     style = MaterialTheme.typography.bodyMedium)
             }
@@ -272,7 +305,7 @@ private fun AddOption(label: Int, icon: Int, enabled: Boolean, progress: () -> F
 @Composable
 private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit, closeSearch: () -> Unit,
                         startSearch: () -> Unit, openSettings: () -> Unit, sort: (() -> Unit)?) {
-    AnimatedContent(search, label = "Vault toolbar") { searching ->
+    Crossfade(search, animationSpec = tween(160), label = "Vault toolbar") { searching ->
         if (!searching) CenterAlignedTopAppBar(
             title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
                 fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
@@ -298,30 +331,7 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
                     IconButton(closeSearch) { Icon(Icons.Default.Close, stringResource(R.string.close_search)) }
                 }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 windowInsets = VaultTopBarInsets)
-            LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
+            LaunchedEffect(search) { if (search) { focus.requestFocus(); keyboard?.show() } }
         }
     }
-}
-
-@Composable
-private fun AccountActions(account: OtpAccount, dismiss: () -> Unit, open: (AccountAction) -> Unit) {
-    val entry = account.otpAuthUri
-    VaultSheet(entry.issuer?.takeIf { it.isNotBlank() } ?: entry.accountName, dismiss) {
-        if (!entry.issuer.isNullOrBlank() && entry.accountName.isNotBlank() && entry.accountName != entry.issuer) {
-            Text(entry.accountName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        AccountActionRow(R.string.account_menu_edit, { Icon(Icons.Default.Edit, null) }) { open(AccountAction.EDIT) }
-        AccountActionRow(R.string.account_menu_qr, { Icon(painterResource(R.drawable.ic_quick_scan), null) }) { open(AccountAction.QR) }
-        AccountActionRow(R.string.account_menu_share, { Icon(Icons.Default.Share, null) }) { open(AccountAction.SHARE) }
-        AccountActionRow(R.string.account_menu_delete, {
-            Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
-        }) { open(AccountAction.DELETE) }
-    }
-}
-
-@Composable
-private fun AccountActionRow(label: Int, icon: @Composable () -> Unit, open: () -> Unit) {
-    ListItem(headlineContent = { Text(stringResource(label), color = if (label == R.string.account_menu_delete)
-        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }, leadingContent = icon,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = open))
 }

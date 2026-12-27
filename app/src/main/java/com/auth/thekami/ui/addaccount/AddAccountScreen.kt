@@ -107,6 +107,7 @@ fun AddAccountScreen(
     var cameraActive by remember { mutableStateOf(false) }
     var galleryPending by rememberSaveable { mutableStateOf(openGallery) }
     val draft: AccountDraft = androidx.lifecycle.viewmodel.compose.viewModel()
+    val feedback = com.auth.thekami.ui.components.LocalTouch.current
     val prefill = draft.prefill
     fun acceptQr(raw: String) {
         val currentTransfer = transfer.state.value
@@ -128,7 +129,7 @@ fun AddAccountScreen(
     ) { granted -> hasCameraPermission = granted; cameraActive = granted }
 
     LaunchedEffect(uiState.accountAdded) {
-        if (uiState.accountAdded) { draft.discard(); onAccountAdded() }
+        if (uiState.accountAdded) { feedback.success(); draft.discard(); onAccountAdded() }
     }
 
     LaunchedEffect(uiState.errorMessage) {

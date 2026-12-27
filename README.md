@@ -2,6 +2,8 @@
 
 **An offline two-factor authenticator for Android.** KamiAuth generates time-based (TOTP) and counter-based (HOTP) verification codes on your device. No KamiAuth account, internet connection, or cloud sync is needed to use the vault.
 
+**Updates:** Automatic checks are enabled by default and can be disabled under **Settings → App updates**. Play installations use Google Play; other installations check the public GitHub latest-release endpoint. These checks don't send vault records, codes or keys. GitHub APK updates require user installation. Play Store auto-update follows the device's Play settings.
+
 [Download for Android](https://github.com/thekami-co/KamiAuth/releases/latest) · [App guide](docs/APP_GUIDE.md) · [Import compatibility](IMPORT_COMPATIBILITY.md) · [Support the project](#support-kamiauth)
 
 ## Download and install

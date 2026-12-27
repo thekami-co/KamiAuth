@@ -14,6 +14,7 @@ interface OtpAccountRepository {
     suspend fun updateAccount(id: String, otpAuthUri: OtpAuthUri, details: AccountDetails? = null): StorageResult<Unit>
     suspend fun deleteAccount(id: String): StorageResult<Unit>
     suspend fun setPinned(id: String, pinned: Boolean): StorageResult<Unit>
+    suspend fun changeSelection(ids: Set<String>, change: SelectionChange): StorageResult<Unit>
     suspend fun accountCount(): Int
     suspend fun moveAccount(id: String, offset: Int): StorageResult<Unit>
     suspend fun saveOrder(original: List<String>, updated: List<String>): StorageResult<Unit>
@@ -32,3 +33,9 @@ data class ImportAccount(val entry: OtpAuthUri, val details: AccountDetails = Ac
 
 data class VaultSnapshot(val accounts: List<OtpAccount>, val unreadableCount: Int = 0)
 enum class ImportWrite { IMPORTED, DUPLICATE }
+
+sealed interface SelectionChange {
+    data class Pin(val value: Boolean) : SelectionChange
+    data class AddTag(val value: String) : SelectionChange
+    data object Trash : SelectionChange
+}

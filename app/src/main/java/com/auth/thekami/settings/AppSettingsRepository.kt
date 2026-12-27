@@ -76,7 +76,10 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     val preferredName: String = "",
     val lastBackup: Long = 0L,
-    val showGestureHint: Boolean = true
+    val showGestureHint: Boolean = true,
+    val touchFeedback: Boolean = true,
+    val focusSearch: Boolean = false,
+    val minimizeOnCopy: Boolean = false
 )
 
 @Singleton
@@ -84,6 +87,9 @@ class AppSettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private object Keys {
+        val TOUCH = booleanPreferencesKey("touch_feedback")
+        val FOCUS_SEARCH = booleanPreferencesKey("focus_search")
+        val MINIMIZE_COPY = booleanPreferencesKey("minimize_on_copy")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
         val ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         val HIDE_RECENTS = booleanPreferencesKey("hide_recents")
@@ -129,7 +135,10 @@ class AppSettingsRepository @Inject constructor(
             onboardingDone = prefs[Keys.ONBOARDING] ?: false,
             preferredName = prefs[Keys.NAME].orEmpty(),
             lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L,
-            showGestureHint = prefs[Keys.GESTURE_HINT_SEEN] != true
+            showGestureHint = prefs[Keys.GESTURE_HINT_SEEN] != true,
+            touchFeedback = prefs[Keys.TOUCH] ?: true,
+            focusSearch = prefs[Keys.FOCUS_SEARCH] ?: false,
+            minimizeOnCopy = prefs[Keys.MINIMIZE_COPY] ?: false
         )
     }
 
@@ -141,6 +150,9 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit { it[Keys.HIDE_RECENTS] = hidden }
     }
 
+    suspend fun setTouchFeedback(value: Boolean) { context.settingsDataStore.edit { it[Keys.TOUCH] = value } }
+    suspend fun setFocusSearch(value: Boolean) { context.settingsDataStore.edit { it[Keys.FOCUS_SEARCH] = value } }
+    suspend fun setMinimizeCopy(value: Boolean) { context.settingsDataStore.edit { it[Keys.MINIMIZE_COPY] = value } }
     suspend fun setCopyHaptics(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.COPY_HAPTICS] = enabled }
     }

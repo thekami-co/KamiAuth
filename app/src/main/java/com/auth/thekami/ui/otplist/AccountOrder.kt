@@ -149,6 +149,7 @@ private fun OtpAccount.service() = otpAuthUri.issuer?.trim()?.ifEmpty { null } ?
 private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, showNames: Boolean,
                         enabled: Boolean, modifier: Modifier) {
     val list = rememberLazyListState()
+    val touch = LocalTouch.current
     val scope = rememberCoroutineScope()
     val ids = draft.ids
     val pinned = remember(accounts) { accounts.values.count { it.pinned } }
@@ -172,7 +173,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
                 else layout.visibleItemsInfo.firstOrNull { it.index > 0 && it.offset + it.size / 2f >= center }?.index?.minus(1) ?: from
             val range = if (from < pinned) 0 until pinned else pinned until ids.size
             val to = destination.coerceIn(range)
-            if (to != from) draft.move(from, to)
+            if (to != from) { draft.move(from, to); touch.tick() }
             val speed = when {
                 center < edge && to > range.first -> (center - edge) / 4f
                 center > layout.viewportEndOffset - edge && to < range.last -> (center - layout.viewportEndOffset + edge) / 4f
@@ -181,7 +182,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
             if (speed != 0f) list.scrollBy(speed.coerceIn(-edge / 4f, edge / 4f))
         }
     }
-    LazyColumn(modifier.fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier.fillMaxWidth().scrollFeedback(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { Text(stringResource(R.string.reorder_hint), Modifier.padding(vertical = 10.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         itemsIndexed(ids, key = { _, id -> id }) { index, id ->

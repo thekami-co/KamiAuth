@@ -126,6 +126,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
     implementation(libs.androidsvg)
+    implementation(libs.play.update)
     // Read-only vendor formats: Argon2id/scrypt and Ente's libsodium secretstream.
     implementation(libs.bouncycastle)
     // Only load the bundled native library, without the wrapper's Kotlin/JNA dependency graph.

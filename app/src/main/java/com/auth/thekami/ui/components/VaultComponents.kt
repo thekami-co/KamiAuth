@@ -69,10 +69,10 @@ internal fun VaultPage(title: String, onBack: () -> Unit, modifier: Modifier = M
                        actions: @Composable RowScope.() -> Unit = {},
                        snackbar: @Composable () -> Unit = {},
                        content: @Composable ColumnScope.() -> Unit) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    Scaffold(modifier.nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets.safeDrawing,
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(modifier.scrollFeedback().nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = snackbar, topBar = {
-        TopAppBar(title = { Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.SemiBold,
+        MediumTopAppBar(title = { Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action)) }
         }, actions = actions, scrollBehavior = scrollBehavior, windowInsets = VaultTopBarInsets,

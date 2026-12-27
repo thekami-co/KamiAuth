@@ -10,6 +10,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected as isSelected
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -49,7 +54,8 @@ import tech.thekami.kamiauth.otp.*
 @Composable
 internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewModel, appearance: AccountAppearance,
                          showUsername: Boolean, copyHaptics: Boolean = false,
-                         onCopied: () -> Unit = {}, onActions: (() -> Unit)? = null) {
+                         onCopied: () -> Unit = {}, onActions: (() -> Unit)? = null,
+                         pinned: Boolean = false, selected: Boolean = false, onSelect: (() -> Unit)? = null) {
     val now = if (entry.type == OtpType.TOTP) {
         viewModel.seconds.collectAsStateWithLifecycle(initialValue = System.currentTimeMillis() / 1000).value
     } else 0L
@@ -87,15 +93,21 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
     val compact = appearance.density == AccountDensity.COMPACT
     val shape = RoundedCornerShape(8.dp)
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().clip(shape).combinedClickable(
-        enabled = current != null || onActions != null, onClickLabel = stringResource(R.string.copy_current_code),
-        onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = copy
-    ), shape = shape, color = colors.surfaceContainer) {
+    Surface(Modifier.fillMaxWidth().clip(shape).semantics { if (onSelect != null) isSelected = selected }.combinedClickable(
+        enabled = current != null || onActions != null, onClickLabel = stringResource(if (onSelect == null) R.string.copy_current_code else R.string.toggle_selection),
+        onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = onSelect ?: copy
+    ), shape = shape, color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
+        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null) {
         Box {
             if (window != null) CycleEdge(window.secondsRemaining, entry.period)
             Column(Modifier.fillMaxWidth().heightIn(min = minimumHeight).padding(horizontal = 16.dp,
                 vertical = if (compact) 10.dp else 18.dp), verticalArrangement = Arrangement.Center) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    if (selected || pinned) {
+                        if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.size(22.dp), tint = colors.primary)
+                        else Icon(painterResource(R.drawable.ic_account_pin), stringResource(R.string.pinned), Modifier.size(20.dp), tint = colors.primary)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)

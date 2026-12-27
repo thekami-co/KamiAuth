@@ -30,6 +30,9 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
     fun screenshots(allow: Boolean) = save { repository.setAllowScreenshots(allow) }
     fun recents(hidden: Boolean) = save { repository.setHideRecents(hidden) }
     fun copyHaptics(enabled: Boolean) = save { repository.setCopyHaptics(enabled) }
+    fun touchFeedback(enabled: Boolean) = save { repository.setTouchFeedback(enabled) }
+    fun focusSearch(enabled: Boolean) = save { repository.setFocusSearch(enabled) }
+    fun minimizeCopy(enabled: Boolean) = save { repository.setMinimizeCopy(enabled) }
     fun duration(value: AutoLockDuration) = save { repository.setAutoLockDuration(value) }
     fun theme(value: AppTheme) = save { repository.setTheme(value) }
     fun dynamicColor(enabled: Boolean) = save { repository.setDynamicColor(enabled) }

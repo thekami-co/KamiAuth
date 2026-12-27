@@ -6,7 +6,7 @@
     <string name="last_backup">Encrypted · Last saved %1$s</string>
     <string name="no_backup">No encrypted backup yet</string>
     <string name="duplicate_trash_question">Move this duplicate to Trash?</string>
-    <string name="privacy_text">No account or server is required. Setup keys are encrypted on this device. Codes are generated locally. Custom icons stay on this device and are not included in backups. Your chosen file provider may sync exports. Anyone with a plaintext export or setup QR can generate your codes.</string>
+    <string name="privacy_text">Codes work offline. Setup keys are encrypted on this device. Update checks use Google Play or GitHub and do not send your vault data. These services may receive network information such as your IP address. Change automatic checks in Settings → App updates. Custom icons stay on this device and are not included in backups. Your file provider may sync exports. Anyone with a plaintext export or setup QR can generate your codes.</string>
     <string name="version_build">Version %1$s · Build %2$d</string>
     <string name="no_link_app">No app can open this link</string>
     <string name="no_email_app">No email app available</string>
@@ -59,7 +59,7 @@
     <string name="done_action">Done</string>
     <string name="transfer_group">Transfer</string>
     <string name="import_hint">Files, QR and setup links</string>
-    <string name="export_hint">Unencrypted files or QR</string>
+    <string name="export_hint">Encrypted backup, plain files or QR</string>
     <string name="manage_group">Manage accounts</string>
     <string name="duplicates_summary">Review matches</string>
     <string name="trash_summary">Restore within 30 days</string>

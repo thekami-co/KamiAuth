@@ -51,7 +51,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     var andOtpChoice by remember { mutableStateOf(false) }
     var pasteUri by remember { mutableStateOf(false) }
     var importOptions by remember { mutableStateOf(false) }
-    var fileFormats by remember { mutableStateOf(false) }
+    var fileFormats by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var exportOptions by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it) } }
     val andOtp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, false) } }
@@ -122,12 +122,16 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         if (onQrImport != null) PreferenceLink(stringResource(R.string.scan_qr), stringResource(R.string.qr_sources)) { importOptions = false; onQrImport() }
         ActionRow(stringResource(R.string.enter_link), stringResource(R.string.review_link), null) { importOptions = false; pasteUri = true }
         ActionRow(stringResource(R.string.andotp_file), stringResource(R.string.andotp_format), Icons.Default.Lock) { importOptions = false; andOtpChoice = true }
-        ActionRow(stringResource(R.string.supported_formats), stringResource(R.string.formats_summary), null) { importOptions = false; fileFormats = true }
+        PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary)) { importOptions = false; fileFormats = true }
     }
-    if (fileFormats) AlertDialog(onDismissRequest = { fileFormats = false }, title = { Text(stringResource(R.string.supported_formats)) },
-        text = { Text(stringResource(R.string.formats_list), Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton({ fileFormats = false }) { Text(stringResource(R.string.done_action)) } })
+    if (fileFormats) ImportGuide(onDismiss = { fileFormats = false },
+        file = { fileFormats = false; launchPicker { open.launch(arrayOf("*/*")) } },
+        encryptedAndOtp = { fileFormats = false; andOtpChoice = true },
+        qr = onQrImport?.let { scan -> { fileFormats = false; scan() } })
     if (exportOptions) VaultSheet(stringResource(R.string.backup_export), { exportOptions = false }) {
+        Button({ exportOptions = false; backupPassword = true }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+            Text(stringResource(R.string.backup_create))
+        }
         Text(stringResource(R.string.export_privacy),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PreferenceLink(stringResource(R.string.qr_transfer), stringResource(R.string.qr_transfer_hint)) { exportOptions = false; qrViewModel.generateExportQr() }

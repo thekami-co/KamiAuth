@@ -84,7 +84,7 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
     val title = stringResource(if (trash) R.string.backup_trash else R.string.backup_duplicates)
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = { if (header != null) header() else VaultBar(title, onBack) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = PageWidth).fillMaxSize(), contentPadding = PaddingValues(PageGutter),
+            LazyColumn(Modifier.widthIn(max = PageWidth).fillMaxSize().scrollFeedback(), contentPadding = PaddingValues(PageGutter),
                 verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
                 error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
                 if (entries == null && report == null && error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

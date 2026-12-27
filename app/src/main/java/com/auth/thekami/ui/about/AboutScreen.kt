@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
 import com.auth.thekami.ui.onboarding.OnboardingScreen
+import com.auth.thekami.ui.settings.IndexRow
+import com.auth.thekami.updates.openPublicPage
 
 @Suppress("DEPRECATION")
 @Composable
@@ -49,6 +51,9 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
                     Text(stringResource(R.string.made_by), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+        IndexRow(R.string.github_title, { context.openPublicPage(ProjectUrl) }) {
+            Icon(painterResource(R.drawable.ic_brand_github), null)
         }
         PreferenceGroup(stringResource(R.string.project_group)) {
             PreferenceLink(stringResource(R.string.replay_welcome)) { tour = true }
