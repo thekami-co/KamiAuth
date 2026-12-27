@@ -12,13 +12,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -26,12 +26,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 internal data class SetupActions(val scan: () -> Unit, val manual: () -> Unit, val importFile: () -> Unit)
@@ -39,7 +39,6 @@ internal data class SetupActions(val scan: () -> Unit, val manual: () -> Unit, v
 @Composable
 internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions? = null, busy: Boolean = false, error: String? = null) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var sample by rememberSaveable { mutableIntStateOf(0) }
     val touch = LocalTouch.current
     BackHandler(choosing || busy) { if (!busy) choosing = false }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
@@ -66,26 +65,33 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions? = null,
             LaunchedEffect(choosing) { scroll.scrollTo(0) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                val height by animateDpAsState(when { short -> 72.dp; choosing -> 96.dp; else -> 156.dp },
-                    tween(300), label = "Shield size")
-                VaultMosaic(sample, choosing, Modifier.fillMaxWidth().height(height))
+                val height by animateDpAsState(when {
+                    short && choosing -> 56.dp
+                    short -> 104.dp
+                    choosing -> 96.dp
+                    else -> 184.dp
+                }, tween(340), label = "Shield size")
+                VaultMosaic(choosing, Modifier.fillMaxWidth().height(height))
                 Spacer(Modifier.height(if (short) 12.dp else 24.dp))
-                AnimatedContent(choosing, transitionSpec = {
-                    val direction = if (targetState) 1 else -1
-                    (fadeIn(tween(180, 60)) + slideInHorizontally(tween(240)) { direction * it / 8 }) togetherWith
-                        (fadeOut(tween(100)) + slideOutHorizontally(tween(160)) { -direction * it / 10 })
+                AnimatedContent(choosing, contentAlignment = Alignment.TopCenter, transitionSpec = {
+                    (fadeIn(tween(160, 80)) + slideInVertically(tween(260)) { -it / 12 }) togetherWith
+                        fadeOut(tween(100)) using SizeTransform { _, _ -> tween(340) }
                 }, label = "Welcome") { second ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val title = when { !second -> R.string.app_name; setup == null -> R.string.title_data_backup; else -> R.string.welcome_accounts }
-                        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                        Text(stringResource(title), Modifier.semantics { heading() },
+                            style = if (second) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        if (!second) {
-                            SetupHint(R.string.welcome_privacy_hint)
-                            DemoCode(sample, !choosing && !busy) { touch.tick(); sample = (sample + 1) % demoCodes.size }
-                        } else {
-                            if (setup != null) SetupChoices(setup, choosing && !busy)
-                            else SetupHint(R.string.help_backup)
+                        if (second) {
+                            if (setup == null) SetupHint(R.string.help_backup)
+                            else {
+                                Spacer(Modifier.height(4.dp))
+                                val enabled = choosing && !busy
+                                this@AnimatedContent.SetupChoice(0, R.string.scan_qr_code, R.drawable.ic_quick_scan, enabled, setup.scan)
+                                this@AnimatedContent.SetupChoice(1, R.string.enter_manually, R.drawable.ic_manual_keys, enabled, setup.manual)
+                                this@AnimatedContent.SetupChoice(2, R.string.setup_import, R.drawable.ic_nav_storage, enabled, setup.importFile)
+                            }
                             SetupHint(R.string.welcome_backup_hint)
                         }
                     }
@@ -112,39 +118,16 @@ private fun SetupHint(label: Int) {
 }
 
 @Composable
-private fun SetupChoices(actions: SetupActions, enabled: Boolean) {
-    PreferenceCard {
-        PreferenceLink(stringResource(R.string.scan_qr_code), stringResource(R.string.setup_scan_hint), enabled,
-            icon = { Icon(painterResource(R.drawable.ic_quick_scan), null) }, onOpen = actions.scan)
-        PreferenceDivider()
-        PreferenceLink(stringResource(R.string.enter_manually), stringResource(R.string.setup_manual_hint), enabled,
-            icon = { Icon(painterResource(R.drawable.ic_manual_keys), null) }, onOpen = actions.manual)
-        PreferenceDivider()
-        PreferenceLink(stringResource(R.string.setup_import), stringResource(R.string.setup_import_hint), enabled,
-            icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }, onOpen = actions.importFile)
-    }
-}
-
-private val demoCodes = listOf("481 206", "730 152", "094 683", "368 025", "512 947", "625 318")
-
-@Composable
-private fun DemoCode(sample: Int, enabled: Boolean, refresh: () -> Unit) {
-    // Illustrative values only. The demo never creates a seed, writes to the vault or uses the clipboard.
-    Surface(refresh, Modifier.fillMaxWidth(), enabled = enabled, shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.demo_code), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AnimatedContent(sample, transitionSpec = {
-                    (slideInVertically(tween(290)) { it } + fadeIn()) togetherWith
-                        (slideOutVertically(tween(220)) { -it } + fadeOut())
-                }, label = "Example code") { index ->
-                    Text(demoCodes[index], style = MaterialTheme.typography.headlineMedium.copy(
-                        textDirection = TextDirection.Ltr, fontFeatureSettings = "tnum", letterSpacing = 1.sp), fontWeight = FontWeight.Medium)
-                }
-            }
-            Icon(Icons.Default.Refresh, stringResource(R.string.demo_refresh), tint = MaterialTheme.colorScheme.primary)
+private fun AnimatedVisibilityScope.SetupChoice(index: Int, label: Int, icon: Int, enabled: Boolean, action: () -> Unit) {
+    val delay = 100 + index * 60
+    Box(Modifier.animateEnterExit(
+        enter = fadeIn(tween(160, delay)) + slideInVertically(tween(290, delay)) { -it * (index + 1) } +
+            scaleIn(tween(290, delay), initialScale = .76f, transformOrigin = TransformOrigin(.5f, 0f)),
+        exit = ExitTransition.None
+    )) {
+        PreferenceCard {
+            PreferenceLink(stringResource(label), enabled = enabled, onOpen = action,
+                icon = { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) })
         }
     }
 }
@@ -153,32 +136,31 @@ private data class Tile(val x: Int, val y: Int, val startX: Float, val startY: F
 
 /** A finite, locally generated dot field assembles into a shield with a keyhole cutout. */
 @Composable
-private fun VaultMosaic(sample: Int, ready: Boolean, modifier: Modifier) {
-    val tiles = remember(sample) {
-        val random = Random(418 + sample)
+private fun VaultMosaic(ready: Boolean, modifier: Modifier) {
+    val tiles = remember {
+        val random = Random(418)
         buildList {
             for (y in 0..16) for (x in -7..7) {
                 val width = if (y < 9) 7 else 7 - (y - 8) * (y - 8) / 9
                 if (abs(x) > width || y < abs(x) / 3) continue
                 if (x * x + (y - 7) * (y - 7) <= 4 || (abs(x) <= 1 && y in 8..11)) continue
-                add(Tile(x, y, random.nextFloat() - .5f, random.nextFloat() - .5f,
-                    random.nextFloat() * .32f, .55f + random.nextFloat() * .45f))
+                val angle = size * 2.399963f // Golden angle distributes the dots along a spiral.
+                val radius = 3f + random.nextFloat() * 5f
+                add(Tile(x, y, cos(angle) * radius, sin(angle) * radius,
+                    y * .018f + random.nextFloat() * .12f, .62f + random.nextFloat() * .38f))
             }
         }
     }
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(sample) {
-        progress.snapTo(if (sample == 0) 0f else .42f)
-        progress.animateTo(1f, tween(if (sample == 0) 880 else 520, easing = LinearEasing))
-    }
+    val progress = remember { Animatable(if (ready) 1f else 0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(900, easing = LinearEasing)) }
     val solid by animateFloatAsState(if (ready) 1f else 0f, tween(380), label = "Shield fill")
     val accent = MaterialTheme.colorScheme.primary
     Canvas(modifier) {
         val cell = size.minDimension / 18f
         for (tile in tiles) {
             val p = FastOutSlowInEasing.transform(((progress.value - tile.delay) / (1f - tile.delay)).coerceIn(0f, 1f))
-            val x = tile.startX * size.width * (1f - p) + tile.x * cell * p
-            val y = tile.startY * size.height * (1f - p) + (tile.y - 8) * cell * p
+            val x = (tile.startX * (1f - p) + tile.x * p) * cell
+            val y = (tile.startY * (1f - p) + (tile.y - 8) * p) * cell
             drawCircle(accent, cell * (.18f + .22f * p + .06f * solid), center + Offset(x, y),
                 alpha = (.22f + .78f * p) * (tile.strength + (1f - tile.strength) * solid))
         }
