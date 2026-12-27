@@ -32,6 +32,7 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".fileio.EnteKdfService" android:exported="false" android:process=":ente_kdf" />
         <service android:name=".shortcuts.AddAccountTile" android:exported="true"
             android:label="Add New Account" android:icon="@drawable/ic_quick_add"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

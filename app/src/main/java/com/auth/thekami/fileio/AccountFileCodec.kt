@@ -80,11 +80,11 @@ class AccountFileCodec @Inject constructor(
     }
 
     internal fun decryptVendor(vendor: BackupVendor, envelope: String, password: CharArray,
-                               enteMemoryBudget: () -> Long = { EnteKdfLimits.DefaultBudget }): DecodedAccounts {
+                               enteWorker: EnteKdf? = null): DecodedAccounts {
         if (vendor == BackupVendor.TWO_FAS) return decodeEncryptedTwoFas(envelope, password)
         val root = json.parseToJsonElement(envelope) as? JsonObject ?: throw ImportFailure("Invalid backup envelope")
         val bytes = when (vendor) {
-            BackupVendor.ENTE -> VendorBackup.ente(root, password, enteMemoryBudget)
+            BackupVendor.ENTE -> VendorBackup.ente(root, password, enteWorker)
             BackupVendor.AEGIS -> VendorBackup.aegis(root, password)
             BackupVendor.PROTON -> VendorBackup.proton(root, password)
             BackupVendor.TWO_FAS -> error("Handled above")

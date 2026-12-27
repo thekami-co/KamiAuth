@@ -35,7 +35,7 @@ class VendorImportTest {
         val sensitive = envelope.replace("8388608", "1073741824").replace("\"opsLimit\":2", "\"opsLimit\":4")
         val sensitiveInput = assertThrows(BackupPasswordRequired::class.java) { codec.decode(sensitive) }
         val insufficient = assertThrows(ImportFailure::class.java) {
-            codec.decryptVendor(sensitiveInput.vendor, sensitiveInput.envelope, "test".toCharArray()) { 0 }
+            codec.decryptVendor(sensitiveInput.vendor, sensitiveInput.envelope, "test".toCharArray())
         }
         assertTrue(insufficient.message.orEmpty().contains("1024 MiB"))
         // CI JVMs do not include the Android native runtime. Opt in on hosts with libsodium/JNA.

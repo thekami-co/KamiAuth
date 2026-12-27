@@ -24,21 +24,22 @@ class EnteKdfLimitsTest {
         }
     }
 
-    @Test fun nativeBudgetLeavesSystemHeadroom() {
+    @Test fun workerAllowsEnteSensitiveProfileOnFourGbPhoneButGuardsMemoryPressure() {
         fun budget(total: Long = 6144, available: Long = 2048, threshold: Long = 384,
                    low: Boolean = false, lowRam: Boolean = false, is64Bit: Boolean = true) =
-            EnteKdfLimits.androidBudget(total * mib, available * mib, threshold * mib, low, lowRam, is64Bit)
+            EnteKdfLimits.workerBudget(total * mib, available * mib, threshold * mib, low, lowRam, is64Bit)
 
         assertEquals(1024 * mib, budget())
-        assertEquals(768 * mib, budget(total = 3072))
-        assertEquals(640 * mib, budget(available = 1024))
+        EnteKdfLimits.requireBudget(1024 * mib, budget(total = 3708, available = 681))
+        assertEquals(256 * mib, budget(total = 2048))
+        assertTrue(budget(available = 490) < 1024 * mib)
         assertEquals(256 * mib, budget(is64Bit = false))
         assertEquals(256 * mib, budget(lowRam = true))
         assertEquals(0L, budget(low = true))
         assertEquals(0L, budget(available = 384))
         EnteKdfLimits.requireBudget(1024 * mib, budget())
         val error = assertThrows(ImportFailure::class.java) {
-            EnteKdfLimits.requireBudget(1024 * mib, budget(available = 1024))
+            EnteKdfLimits.requireBudget(1024 * mib, budget(available = 400))
         }
         assertTrue(error.message.orEmpty().contains("1024 MiB"))
     }

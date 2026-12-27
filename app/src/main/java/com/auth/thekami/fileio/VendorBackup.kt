@@ -30,6 +30,10 @@ internal interface SodiumApi : Library {
     fun crypto_secretstream_xchacha20poly1305_tag_final(): Byte
 }
 
+internal fun interface EnteKdf {
+    fun derive(password: ByteArray, salt: ByteArray, memory: Long, operations: Long, key: ByteArray)
+}
+
 /** Vendor KDFs are bounded before allocating memory; no keys or source text are logged. */
 internal object VendorBackup {
     private val sodium by lazy { Native.load("sodium", SodiumApi::class.java).also { check(it.sodium_init() >= 0) } }
@@ -47,13 +51,20 @@ internal object VendorBackup {
     fun validateEnteParameters(root: JsonObject) { enteParameters(root) }
 
     @Synchronized
-    fun ente(root: JsonObject, password: CharArray, memoryBudget: () -> Long): ByteArray {
+    fun deriveEnteKey(pass: ByteArray, salt: ByteArray, memory: Long, ops: Long, key: ByteArray): Boolean {
+        EnteKdfLimits.validate(memory, ops)
+        require(salt.size == 16 && key.size == 32)
+        val lib = sodium
+        return lib.crypto_pwhash(key, key.size.toLong(), pass, pass.size.toLong(), salt, ops,
+            NativeLong(memory), lib.crypto_pwhash_alg_argon2id13()) == 0
+    }
+
+    fun ente(root: JsonObject, password: CharArray, worker: EnteKdf?): ByteArray {
         val (memory, ops) = enteParameters(root)
         val salt = root.obj("kdfParams").base64("salt", 16..16)
         val header = root.base64("encryptionNonce", 24..24)
         val ciphertext = root.base64("encryptedData", 17..KamiBackup.MaxBytes)
-        EnteKdfLimits.requireBudget(memory, memoryBudget())
-        val plain = ByteArray(ciphertext.size - 17)
+        if (worker == null) EnteKdfLimits.requireBudget(memory, EnteKdfLimits.DefaultBudget)
         val key = ByteArray(32)
         val lib = try { sodium } catch (_: LinkageError) {
             throw ImportFailure("Encrypted Ente import is unavailable on this device. TXT import still works.")
@@ -61,10 +72,12 @@ internal object VendorBackup {
         val state = ByteArray(lib.crypto_secretstream_xchacha20poly1305_statebytes().toInt())
         val pass = passwordBytes(password)
         try {
-            if (lib.crypto_pwhash(key, key.size.toLong(), pass, pass.size.toLong(), salt, ops,
-                    NativeLong(memory), lib.crypto_pwhash_alg_argon2id13()) != 0) {
-                EnteKdfLimits.allocationFailure()
+            if (worker != null) {
+                worker.derive(pass, salt, memory, ops, key)
+            } else if (!deriveEnteKey(pass, salt, memory, ops, key)) {
+                EnteKdfLimits.allocationFailure(memory)
             }
+            val plain = ByteArray(ciphertext.size - 17)
             check(lib.crypto_secretstream_xchacha20poly1305_init_pull(state, header, key) == 0)
             val tag = ByteArray(1)
             val size = LongArray(1)

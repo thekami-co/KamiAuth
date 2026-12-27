@@ -1,9 +1,7 @@
 package com.auth.thekami.fileio
 
-import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
-import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.auth.thekami.migration.GoogleAuthMigrationParser
@@ -139,7 +137,11 @@ class FileExportImportViewModel @Inject constructor(
                         try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted .kami backup") }
                         finally { plain.fill(0) }
                     }
-                    is EncryptedInput.External -> codec.decryptVendor(input.vendor, input.envelope, chars, ::enteMemoryBudget)
+                    is EncryptedInput.External -> if (input.vendor == BackupVendor.ENTE) {
+                        withEnteWorker(context) { worker ->
+                            codec.decryptVendor(input.vendor, input.envelope, chars, worker)
+                        }
+                    } else codec.decryptVendor(input.vendor, input.envelope, chars)
                     is EncryptedInput.AndOtp -> {
                         val plain = AndOtpBackup.decrypt(input.bytes, chars, input.legacy)
                         try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted andOTP") }
@@ -150,13 +152,6 @@ class FileExportImportViewModel @Inject constructor(
         }
         prepare(decoded)
         clearEncrypted()
-    }
-
-    private fun enteMemoryBudget(): Long {
-        val manager = context.getSystemService(ActivityManager::class.java) ?: return 0
-        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-        return EnteKdfLimits.androidBudget(memory.totalMem, memory.availMem, memory.threshold,
-            memory.lowMemory, manager.isLowRamDevice, Process.is64Bit())
     }
 
     private suspend fun prepare(decoded: DecodedAccounts) {
