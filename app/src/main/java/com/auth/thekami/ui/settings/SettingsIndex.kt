@@ -1,6 +1,5 @@
 package com.auth.thekami.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +48,7 @@ internal fun SettingsLayout(page: SettingsPage, searching: Boolean, back: () -> 
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(back) { Icon(Icons.Default.Close, stringResource(if (searching) R.string.close_search else R.string.close_account_action)) }
                 Box(Modifier.weight(1f).padding(start = 6.dp)) {
-                    AnimatedVisibility(collapsed || searching) {
+                    androidx.compose.animation.AnimatedVisibility(collapsed || searching) {
                         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
