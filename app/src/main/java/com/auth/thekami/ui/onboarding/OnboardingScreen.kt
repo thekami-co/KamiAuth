@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,7 +36,7 @@ import kotlin.random.Random
 internal data class SetupActions(val scan: () -> Unit, val manual: () -> Unit, val importFile: () -> Unit)
 
 @Composable
-internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions? = null, busy: Boolean = false, error: String? = null) {
+internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: Boolean, error: String?) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val touch = LocalTouch.current
     BackHandler(choosing || busy) { if (!busy) choosing = false }
@@ -47,9 +46,6 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions? = null,
             Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
                 if (choosing) IconButton({ choosing = false }, Modifier.align(Alignment.CenterStart), enabled = !busy) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action))
-                }
-                if (setup == null) IconButton(onFinish, Modifier.align(Alignment.CenterEnd)) {
-                    Icon(Icons.Default.Close, stringResource(R.string.close_account_action))
                 }
                 val progress = stringResource(R.string.setup_step, if (choosing) 2 else 1)
                 Row(Modifier.semantics { contentDescription = progress }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -79,19 +75,16 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions? = null,
                 }, label = "Welcome") { second ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val title = when { !second -> R.string.app_name; setup == null -> R.string.title_data_backup; else -> R.string.welcome_accounts }
+                        val title = if (second) R.string.welcome_accounts else R.string.app_name
                         Text(stringResource(title), Modifier.semantics { heading() },
                             style = if (second) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         if (second) {
-                            if (setup == null) SetupHint(R.string.help_backup)
-                            else {
-                                Spacer(Modifier.height(4.dp))
-                                val enabled = choosing && !busy
-                                this@AnimatedContent.SetupChoice(0, R.string.scan_qr_code, R.drawable.ic_quick_scan, enabled, setup.scan)
-                                this@AnimatedContent.SetupChoice(1, R.string.enter_manually, R.drawable.ic_manual_keys, enabled, setup.manual)
-                                this@AnimatedContent.SetupChoice(2, R.string.setup_import, R.drawable.ic_nav_storage, enabled, setup.importFile)
-                            }
+                            Spacer(Modifier.height(4.dp))
+                            val enabled = choosing && !busy
+                            this@AnimatedContent.SetupChoice(0, R.string.scan_qr_code, R.drawable.ic_quick_scan, enabled, setup.scan)
+                            this@AnimatedContent.SetupChoice(1, R.string.enter_manually, R.drawable.ic_manual_keys, enabled, setup.manual)
+                            this@AnimatedContent.SetupChoice(2, R.string.setup_import, R.drawable.ic_nav_storage, enabled, setup.importFile)
                             SetupHint(R.string.welcome_backup_hint)
                         }
                     }
@@ -100,11 +93,11 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions? = null,
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val button = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp)
-            if (choosing && setup != null) {
+            if (choosing) {
                 TextButton(onFinish, button, enabled = !busy) { Text(stringResource(R.string.setup_later)) }
             } else {
-                Button({ if (choosing) onFinish() else { touch.tick(); choosing = true } }, button, enabled = !busy) {
-                    Text(stringResource(if (choosing) R.string.done_action else R.string.continue_action))
+                Button({ touch.tick(); choosing = true }, button, enabled = !busy) {
+                    Text(stringResource(R.string.continue_action))
                 }
             }
         }

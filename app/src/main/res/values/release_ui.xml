@@ -6,7 +6,6 @@
     <string name="last_backup">Encrypted · Last saved %1$s</string>
     <string name="no_backup">No encrypted backup yet</string>
     <string name="duplicate_trash_question">Move this duplicate to Trash?</string>
-    <string name="version_build">Version %1$s · Build %2$d</string>
     <string name="no_link_app">No app can open this link</string>
     <string name="no_email_app">No email app available</string>
     <string name="trash_retention">Restore within 30 days. Expired accounts are removed when KamiAuth runs.</string>
@@ -146,14 +145,12 @@
     <string name="unreadable_account">Unreadable account</string>
     <string name="erase_warning">This removes the selected data from the vault and cannot be undone.</string>
     <string name="trash_restore_hint">The account can be restored for 30 days.</string>
-    <string name="made_by">Made by TheKami</string>
-    <string name="project_group">Project and privacy</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="terms_of_service">Terms of Service</string>
     <string name="how_to_use">How to use KamiAuth</string>
     <string name="credit_title">Third-party licenses and credits</string>
     <string name="credit_hint">Open-source acknowledgements</string>
-    <string name="github_title">KamiAuth on GitHub</string>
+    <string name="github_title">We’re open source. Take a peek!</string>
     <string name="github_hint">Source code, releases and issues</string>
     <string name="rate_app">Rate on Google Play</string>
     <string name="rate_hint">Open the Play Store listing</string>

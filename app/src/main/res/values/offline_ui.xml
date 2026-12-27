@@ -2,7 +2,6 @@
     <string name="theme_signature">TheKami signature palette</string>
     <string name="theme_system_dark">Following Android’s dark mode</string>
     <string name="theme_system_light">Following Android’s light mode</string>
-    <string name="replay_welcome">Replay welcome tour</string>
     <string name="all_accounts_tab">All</string>
     <string name="import_gallery_action">Import from gallery</string>
     <string name="manual_action">Enter details manually</string>
