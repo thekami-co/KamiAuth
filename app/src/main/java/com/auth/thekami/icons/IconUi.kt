@@ -23,10 +23,11 @@ import com.auth.thekami.R
 import com.auth.thekami.ui.components.IssuerBrand
 import com.auth.thekami.ui.components.PreferenceLink
 import com.auth.thekami.ui.components.VaultSheet
+import com.auth.thekami.ui.components.VaultSheetFrame
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @Composable
 private fun Brand(brand: IssuerBrand, size: Dp) {
@@ -69,7 +70,7 @@ internal fun IconPackPreference(vm: IconViewModel = hiltViewModel()) {
             try { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
             catch (_: android.content.ActivityNotFoundException) { vm.pickerUnavailable() }
             catch (_: SecurityException) { vm.pickerUnavailable() }
-        }, enabled = !busy) {
+        }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy) {
             Text(stringResource(R.string.import_icon_pack))
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -118,9 +119,8 @@ internal fun ChooseAccountIcon(id: String, vm: IconViewModel = hiltViewModel()) 
             source.filter { it.title.contains(term, true) || it.source.contains(term, true) }
         }
     }
-    ModalBottomSheet(onDismissRequest = { open = false; vm.clearError() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        LazyColumn(Modifier.fillMaxWidth().imePadding(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+    VaultSheetFrame(label, { open = false; vm.clearError() }) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.search_icons)) })

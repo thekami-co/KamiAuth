@@ -7,17 +7,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import com.auth.thekami.R
-import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.provisioningIdentity
@@ -65,6 +66,7 @@ internal class AccountManagementViewModel @Inject constructor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAccount: (String) -> Unit,
                                      vm: AccountManagementViewModel = hiltViewModel(),
@@ -82,53 +84,57 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
     }
     val report = if (!trash) vm.active.collectAsStateWithLifecycle().value else null
     val title = stringResource(if (trash) R.string.backup_trash else R.string.backup_duplicates)
-    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = { if (header != null) header() else VaultBar(title, onBack) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = PageWidth).fillMaxSize().scrollFeedback(), contentPadding = PaddingValues(PageGutter),
-                verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
-                error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-                if (entries == null && report == null && error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                if (trash) {
-                    item { Text(stringResource(R.string.trash_retention)) }
-                    if (entries?.isEmpty() == true) item { SectionHeading(stringResource(if (query.isBlank()) R.string.trash_empty else R.string.no_matches)) }
-                    if (!entries.isNullOrEmpty() && query.isBlank()) item {
-                        val question = stringResource(R.string.empty_trash_question)
-                        TextButton({ ask(question, vm::empty) }, enabled = !busy) { Text(stringResource(R.string.empty_trash)) }
-                    }
-                    items(entries.orEmpty(), key = { it.id }) { entry ->
-                        val deleted = java.text.DateFormat.getDateInstance().format(java.util.Date(entry.deletedAt))
-                        val days = ((TrashRetentionMillis - (System.currentTimeMillis() - entry.deletedAt).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L).coerceAtLeast(0L)
-                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    IssuerIcon(entry.issuer)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(entry.issuer ?: entry.name ?: stringResource(R.string.unreadable_account), style = MaterialTheme.typography.titleMedium)
-                                        if (entry.issuer != null) entry.name?.let { Text(it) }
-                                        Text("Deleted $deleted · $days days left", style = MaterialTheme.typography.bodySmall)
-                                    }
+    VaultScaffold(title, onBack, header = header) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(PageGutter),
+            verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
+            error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+            if (entries == null && report == null && error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (trash) {
+                item { Text(stringResource(R.string.trash_retention)) }
+                if (entries?.isEmpty() == true) item { SectionHeading(stringResource(if (query.isBlank()) R.string.trash_empty else R.string.no_matches)) }
+                if (!entries.isNullOrEmpty() && query.isBlank()) item {
+                    val question = stringResource(R.string.empty_trash_question)
+                    TextButton({ ask(question, vm::empty) }, enabled = !busy) { Text(stringResource(R.string.empty_trash)) }
+                }
+                items(entries.orEmpty(), key = { it.id }) { entry ->
+                    val deleted = java.text.DateFormat.getDateInstance().format(java.util.Date(entry.deletedAt))
+                    val days = ((TrashRetentionMillis - (System.currentTimeMillis() - entry.deletedAt).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L).coerceAtLeast(0L)
+                    PreferenceCard {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IssuerIcon(entry.issuer)
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.issuer ?: entry.name ?: stringResource(R.string.unreadable_account), style = MaterialTheme.typography.titleMedium)
+                                    if (entry.issuer != null) entry.name?.let { Text(it) }
+                                    Text(pluralStringResource(R.plurals.trash_days_left, days.toInt(), deleted, days),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                            }
+                            val question = stringResource(R.string.erase_question)
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton({ vm.restore(entry.id) }, enabled = !busy && entry.name != null) { Text(stringResource(R.string.backup_restore)) }
-                                val question = stringResource(R.string.erase_question)
                                 TextButton({ ask(question) { vm.erase(entry.id) } }, enabled = !busy) {
                                     Text(stringResource(R.string.erase_account), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
                     }
-                } else {
-                    item { Text(stringResource(R.string.duplicates_hint)) }
-                    if ((report?.unreadable ?: 0) > 0) item { Text(stringResource(R.string.duplicates_unreadable)) }
-                    if (report?.groups?.isEmpty() == true) item { Text(stringResource(R.string.duplicates_empty)) }
-                    report?.groups.orEmpty().forEach { group ->
-                        item { HorizontalDivider() }
-                        items(group, key = { it.id }) { account ->
-                            val entry = account.otpAuthUri
-                            ActionRow(entry.issuer ?: entry.accountName, "${entry.accountName} · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(account.createdAt))}", null) {
-                                openAccount(account.id)
+                }
+            } else {
+                item { Text(stringResource(R.string.duplicates_hint)) }
+                if ((report?.unreadable ?: 0) > 0) item { Text(stringResource(R.string.duplicates_unreadable)) }
+                if (report?.groups?.isEmpty() == true) item { Text(stringResource(R.string.duplicates_empty)) }
+                report?.groups.orEmpty().forEach { group ->
+                    items(group, key = { it.id }) { account ->
+                        val entry = account.otpAuthUri
+                        val question = stringResource(R.string.duplicate_trash_question)
+                        val created = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(account.createdAt))
+                        PreferenceCard {
+                            PreferenceLink(entry.issuer ?: entry.accountName, if (entry.issuer == null) created else "${entry.accountName} · $created",
+                                enabled = !busy) { openAccount(account.id) }
+                            TextButton({ ask(question) { vm.trash(account.id) } }, Modifier.align(Alignment.End).padding(end = 8.dp), enabled = !busy) {
+                                Text(stringResource(R.string.move_to_trash), color = MaterialTheme.colorScheme.error)
                             }
-                            val question = stringResource(R.string.duplicate_trash_question)
-                            TextButton({ ask(question) { vm.trash(account.id) } }, enabled = !busy) { Text(stringResource(R.string.move_to_trash)) }
                         }
                     }
                 }

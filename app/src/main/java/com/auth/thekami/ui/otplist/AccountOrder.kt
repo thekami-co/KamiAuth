@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,19 +55,8 @@ internal fun AccountSortSheet(selected: AccountSort, dismiss: () -> Unit, reorde
     LaunchedEffect(selected, requested) { if (requested == selected) dismiss() }
     VaultSheet(stringResource(R.string.edit_order), dismiss) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.selectableGroup()) {
-                listOf(AccountSort.ISSUER, AccountSort.ACCOUNT, AccountSort.FREQUENT, AccountSort.RECENT,
-                    AccountSort.NEWEST, AccountSort.MANUAL, AccountSort.ISSUER_DESC, AccountSort.OLDEST).forEachIndexed { i, mode ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(mode == selected, !busy, Role.RadioButton) {
-                        if (mode == selected) dismiss() else { requested = mode; vm.sort(mode) }
-                    }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(mode.sortLabel), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        RadioButton(mode == selected, onClick = null, enabled = !busy)
-                    }
-                }
-            }
+        PreferenceOptions(selected, AccountSort.entries, { stringResource(it.sortLabel) }, !busy) { mode ->
+            if (mode == selected) dismiss() else { requested = mode; vm.sort(mode) }
         }
         PreferenceLink(stringResource(R.string.reorder_accounts), enabled = !busy,
             icon = { Icon(painterResource(R.drawable.ic_order_handle), null) }, onOpen = reorder)
@@ -117,22 +104,18 @@ internal fun ReorderScreen(back: () -> Unit, settings: AppSettings, vm: OtpListV
         else -> null
     }
     val ready = !vault.loading && problem == null && draft.original == order
-    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-        VaultBar(stringResource(R.string.reorder_accounts), exit)
-    }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = PageWidth).fillMaxSize().padding(horizontal = PageGutter)) {
-                when {
-                    problem != null -> Text(problem, Modifier.padding(vertical = 16.dp))
-                    !ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else -> {
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                        ReorderList(draft, accounts, settings.showUsername, !busy, Modifier.weight(1f))
-                        Button({ vm.saveOrder(order, draft.ids.toList(), back) },
-                            Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
-                            enabled = !busy && (dirty || settings.sort != AccountSort.MANUAL)) {
-                            Text(stringResource(R.string.reorder_save))
-                        }
+    VaultScaffold(stringResource(R.string.reorder_accounts), exit) {
+        Column(Modifier.fillMaxSize().padding(horizontal = PageGutter)) {
+            when {
+                problem != null -> Text(problem, Modifier.padding(vertical = 16.dp))
+                !ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                else -> {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    ReorderList(draft, accounts, settings.showUsername, !busy, Modifier.weight(1f))
+                    Button({ vm.saveOrder(order, draft.ids.toList(), back) },
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
+                        enabled = !busy && (dirty || settings.sort != AccountSort.MANUAL)) {
+                        Text(stringResource(R.string.reorder_save))
                     }
                 }
             }
@@ -182,7 +165,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
             if (speed != 0f) list.scrollBy(speed.coerceIn(-edge / 4f, edge / 4f))
         }
     }
-    LazyColumn(modifier.fillMaxWidth().scrollFeedback(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { Text(stringResource(R.string.reorder_hint), Modifier.padding(vertical = 10.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         itemsIndexed(ids, key = { _, id -> id }) { index, id ->

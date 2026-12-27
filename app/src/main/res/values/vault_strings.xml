@@ -62,10 +62,21 @@
     <string name="project_website">TheKami website</string>
     <string name="made_by_version">Version %1$s · Made by TheKami</string>
     <string name="no_browser">No browser available</string>
-    <string name="welcome_privacy_hint">Your codes stay on this device. No account or internet required.</string>
+    <string name="welcome_privacy_hint">Generate sign-in codes on your phone, even offline. No KamiAuth account needed.</string>
     <string name="welcome_backup_hint">Losing your phone can lock you out. Keep an encrypted backup elsewhere and its password safe.</string>
-    <string name="welcome_accounts">Bring your accounts</string>
+    <string name="welcome_accounts">Add your first account</string>
+    <string name="setup_step">Step %1$d of 2</string>
+    <string name="setup_scan_hint">Use your camera or a saved QR image</string>
+    <string name="setup_manual_hint">Type the setup key from your service</string>
+    <string name="setup_import">Import or restore</string>
+    <string name="setup_import_hint">Use a KamiAuth backup or another app’s export</string>
+    <string name="import_file_hint">Select a supported export to review before saving</string>
+    <string name="setup_later">Set up later</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">Deleted %1$s · %2$d day left</item>
+        <item quantity="other">Deleted %1$s · %2$d days left</item>
+    </plurals>
     <string name="continue_action">Continue</string>
-    <string name="start_fresh">Start fresh</string>
+    <string name="restore_kami">Open a .kami backup</string>
     <string name="back_action">Back</string>
 </resources>

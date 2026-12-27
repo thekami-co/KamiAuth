@@ -1,40 +1,36 @@
 package com.auth.thekami.fileio
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withResumed
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import com.auth.thekami.ui.components.*
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
+import com.auth.thekami.R
+import com.auth.thekami.ui.components.*
 import com.auth.thekami.ui.export.ExportDialog
 import com.auth.thekami.ui.export.ExportViewModel
 import com.auth.thekami.ui.settings.PreferenceAnchor
-import com.auth.thekami.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,48 +80,60 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     val context = LocalContext.current
     val backupStatus = if (lastBackup <= 0L) stringResource(R.string.no_backup) else
         stringResource(R.string.last_backup, android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date(lastBackup)))
-    VaultPage(stringResource(R.string.title_data_backup), safeBack) {
+    val setup = onImported != null
+    fun chooseFile() = launchPicker { open.launch(arrayOf("*/*")) }
+    VaultPage(stringResource(if (setup) R.string.setup_import else R.string.title_data_backup), safeBack) {
         TransferFeedback(state)
         if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 
-        BackupGroup(stringResource(R.string.backup_title)) {
-            PreferenceAnchor("create", target, container = MaterialTheme.colorScheme.surfaceContainer) {
-                BackupRow(stringResource(R.string.backup_create), backupStatus, ready,
-                    icon = { Icon(Icons.Default.Lock, null) }) { backupPassword = true }
+        if (setup) {
+            PreferenceGroup(stringResource(R.string.backup_restore)) {
+                PreferenceLink(stringResource(R.string.restore_kami), stringResource(R.string.restore_hint), ready,
+                    icon = { Icon(Icons.Default.Lock, null) }, onOpen = ::chooseFile)
             }
-            BackupDivider()
-            PreferenceAnchor("restore", target, container = MaterialTheme.colorScheme.surfaceContainer) {
-                BackupRow(stringResource(R.string.backup_restore), stringResource(R.string.restore_hint), ready) {
-                    launchPicker { open.launch(arrayOf("*/*")) }
-                }
+            PreferenceGroup(stringResource(R.string.backup_import)) {
+                PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary), ready) { fileFormats = true }
+                PreferenceDivider()
+                PreferenceLink(stringResource(R.string.choose_file), stringResource(R.string.import_file_hint), ready, onOpen = ::chooseFile)
+                PreferenceDivider()
+                PreferenceLink(stringResource(R.string.enter_link), stringResource(R.string.review_link), ready) { pasteUri = true }
+            }
+            return@VaultPage
+        }
+        PreferenceGroup(stringResource(R.string.backup_title)) {
+            PreferenceAnchor("create", target) {
+                PreferenceLink(stringResource(R.string.backup_create), backupStatus, ready) { backupPassword = true }
+            }
+            PreferenceDivider()
+            PreferenceAnchor("restore", target) {
+                PreferenceLink(stringResource(R.string.backup_restore), stringResource(R.string.restore_hint), ready, onOpen = ::chooseFile)
             }
         }
-        BackupGroup(stringResource(R.string.transfer_group)) {
-            PreferenceAnchor("import", target, container = MaterialTheme.colorScheme.surfaceContainer) {
-                BackupRow(stringResource(R.string.backup_import), stringResource(R.string.import_hint), ready) { importOptions = true }
+        PreferenceGroup(stringResource(R.string.transfer_group)) {
+            PreferenceAnchor("import", target) {
+                PreferenceLink(stringResource(R.string.backup_import), stringResource(R.string.import_hint), ready) { importOptions = true }
             }
-            BackupDivider()
-            PreferenceAnchor("export", target, container = MaterialTheme.colorScheme.surfaceContainer) {
-                BackupRow(stringResource(R.string.backup_export), stringResource(R.string.export_hint), ready) { exportOptions = true }
+            PreferenceDivider()
+            PreferenceAnchor("export", target) {
+                PreferenceLink(stringResource(R.string.backup_export), stringResource(R.string.export_hint), ready) { exportOptions = true }
             }
         }
-        if (onDuplicates != null || onTrash != null) BackupGroup(stringResource(R.string.manage_group)) {
-            if (onDuplicates != null) BackupRow(stringResource(R.string.backup_duplicates), stringResource(R.string.duplicates_summary), ready, action = onDuplicates)
-            if (onDuplicates != null && onTrash != null) BackupDivider()
-            if (onTrash != null) BackupRow(stringResource(R.string.backup_trash), stringResource(R.string.trash_summary), ready,
-                icon = { Icon(Icons.Default.Delete, null) }, action = onTrash)
+        if (onDuplicates != null || onTrash != null) PreferenceGroup(stringResource(R.string.manage_group)) {
+            if (onDuplicates != null) PreferenceLink(stringResource(R.string.backup_duplicates), stringResource(R.string.duplicates_summary), ready, onOpen = onDuplicates)
+            if (onDuplicates != null && onTrash != null) PreferenceDivider()
+            if (onTrash != null) PreferenceLink(stringResource(R.string.backup_trash), stringResource(R.string.trash_summary), ready, onOpen = onTrash)
         }
     }
     if (importOptions) VaultSheet(stringResource(R.string.backup_import), { importOptions = false }) {
-        PreferenceLink(stringResource(R.string.choose_file)) { importOptions = false; launchPicker { open.launch(arrayOf("*/*")) } }
+        PreferenceLink(stringResource(R.string.choose_file)) { importOptions = false; chooseFile() }
         if (onQrImport != null) PreferenceLink(stringResource(R.string.scan_qr), stringResource(R.string.qr_sources)) { importOptions = false; onQrImport() }
-        ActionRow(stringResource(R.string.enter_link), stringResource(R.string.review_link), null) { importOptions = false; pasteUri = true }
-        ActionRow(stringResource(R.string.andotp_file), stringResource(R.string.andotp_format), Icons.Default.Lock) { importOptions = false; andOtpChoice = true }
+        PreferenceLink(stringResource(R.string.enter_link), stringResource(R.string.review_link)) { importOptions = false; pasteUri = true }
+        PreferenceLink(stringResource(R.string.andotp_file), stringResource(R.string.andotp_format), icon = { Icon(Icons.Default.Lock, null) }) { importOptions = false; andOtpChoice = true }
         PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary)) { importOptions = false; fileFormats = true }
     }
     if (fileFormats) ImportGuide(onDismiss = { fileFormats = false },
-        file = { fileFormats = false; launchPicker { open.launch(arrayOf("*/*")) } },
+        file = { fileFormats = false; chooseFile() },
         encryptedAndOtp = { fileFormats = false; andOtpChoice = true },
         qr = onQrImport?.let { scan -> { fileFormats = false; scan() } })
     if (exportOptions) VaultSheet(stringResource(R.string.backup_export), { exportOptions = false }) {
@@ -135,8 +143,8 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         Text(stringResource(R.string.export_privacy),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PreferenceLink(stringResource(R.string.qr_transfer), stringResource(R.string.qr_transfer_hint)) { exportOptions = false; qrViewModel.generateExportQr() }
-        ActionRow(stringResource(R.string.uri_format), stringResource(R.string.uri_hint), null) { exportOptions = false; exportText = true; plaintextWarning = true }
-        ActionRow(stringResource(R.string.native_format), stringResource(R.string.native_hint), null) { exportOptions = false; exportText = false; plaintextWarning = true }
+        PreferenceLink(stringResource(R.string.uri_format), stringResource(R.string.uri_hint)) { exportOptions = false; exportText = true; plaintextWarning = true }
+        PreferenceLink(stringResource(R.string.native_format), stringResource(R.string.native_hint)) { exportOptions = false; exportText = false; plaintextWarning = true }
     }
     if (pasteUri) PasteOtpDialog(onDismiss = { pasteUri = false }, onSubmit = {
         pasteUri = false
@@ -144,10 +152,10 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     })
     if (andOtpChoice) VaultSheet(stringResource(R.string.encrypted_andotp), { andOtpChoice = false }) {
         Text(stringResource(R.string.andotp_hint), style = MaterialTheme.typography.bodyMedium)
-        ActionRow(stringResource(R.string.andotp_password), stringResource(R.string.andotp_current), null) {
+        PreferenceLink(stringResource(R.string.andotp_password), stringResource(R.string.andotp_current)) {
             andOtpChoice = false; launchPicker { andOtp.launch(arrayOf("*/*")) }
         }
-        ActionRow(stringResource(R.string.andotp_legacy), stringResource(R.string.legacy_hint), null) {
+        PreferenceLink(stringResource(R.string.andotp_legacy), stringResource(R.string.legacy_hint)) {
             andOtpChoice = false; launchPicker { legacy.launch(arrayOf("*/*")) }
         }
     }
@@ -170,16 +178,6 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     ImportPreviewDialog(state, viewModel::reset, viewModel::confirm, onImported)
     qr.qrBatches?.let { ExportDialog(it, qr.currentBatchIndex, qrViewModel::nextBatch, qrViewModel::previousBatch, qrViewModel::dismiss) }
 }
-
-@Composable
-private fun BackupGroup(title: String, content: @Composable () -> Unit) = PreferenceGroup(title) { content() }
-
-@Composable
-private fun BackupRow(title: String, summary: String, enabled: Boolean,
-                      icon: (@Composable () -> Unit)? = null, action: () -> Unit) = PreferenceLink(title, summary, enabled, icon, action)
-
-@Composable
-private fun BackupDivider() = PreferenceDivider()
 
 @Composable
 private fun PasteOtpDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
@@ -213,7 +211,8 @@ internal fun TransferFeedback(state: TransferState) {
 internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confirm: () -> Unit,
                                  onImported: (() -> Unit)? = null) {
     val preview = state.preview ?: return
-    AlertDialog(onDismissRequest = { if (!state.busy) cancel() },
+    val finish = onImported?.takeIf { preview.completed && preview.rows.any { it.status == ImportStatus.IMPORTED } }
+    AlertDialog(onDismissRequest = { if (!state.busy) (finish ?: cancel).invoke() },
         title = { Text(if (preview.completed) stringResource(R.string.import_results) else stringResource(R.string.review_format, preview.format)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,11 +233,11 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
         confirmButton = {
             if (!preview.completed && preview.rows.any { it.status == ImportStatus.READY }) {
                 TextButton(confirm, enabled = !state.busy) { Text(stringResource(R.string.import_accounts)) }
-            } else if (onImported != null && preview.rows.any { it.status == ImportStatus.IMPORTED }) {
-                TextButton(onImported, enabled = !state.busy) { Text(stringResource(R.string.go_home)) }
+            } else if (finish != null) {
+                TextButton(finish, enabled = !state.busy) { Text(stringResource(R.string.go_home)) }
             }
         },
-        dismissButton = { TextButton(cancel, enabled = !state.busy) { Text(stringResource(R.string.close_account_action)) } })
+        dismissButton = { if (finish == null) TextButton(cancel, enabled = !state.busy) { Text(stringResource(R.string.close_account_action)) } })
 }
 
 @Composable

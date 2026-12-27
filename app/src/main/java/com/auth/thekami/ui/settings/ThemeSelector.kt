@@ -7,21 +7,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.auth.thekami.R
 import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.ui.components.LocalTouch
 import com.auth.thekami.ui.components.PreferenceDivider
+import com.auth.thekami.ui.components.PreferenceRow
 import com.auth.thekami.ui.theme.ThemePalette
 import com.auth.thekami.ui.theme.paletteFor
 
@@ -33,28 +32,18 @@ internal fun ThemePreference(selected: AppTheme, enabled: Boolean, onSelect: (Ap
         AppTheme.entries.sortedBy { it != AppTheme.SYSTEM }.forEachIndexed { index, option ->
             if (index > 0) PreferenceDivider()
             val checked = option == selected
-            val shape = MaterialTheme.shapes.medium
-            Surface(
-                modifier = Modifier.fillMaxWidth().clip(shape).selectable(checked, enabled, Role.RadioButton) {
+            val description = when (option) {
+                AppTheme.DARK, AppTheme.LIGHT -> stringResource(R.string.theme_signature)
+                AppTheme.SYSTEM -> stringResource(if (systemDark) R.string.theme_system_dark else R.string.theme_system_light)
+                else -> null
+            }
+            PreferenceRow(option.label, description,
+                modifier = Modifier.selectable(checked, enabled, Role.RadioButton) {
                     if (!checked) { feedback.tick(); onSelect(option) }
                 },
-                shape = shape,
-                color = androidx.compose.ui.graphics.Color.Transparent,
-            ) {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ThemeSwatch(paletteFor(option, systemDark))
-                    Column(Modifier.weight(1f)) {
-                        Text(option.label, style = MaterialTheme.typography.titleSmall)
-                        val description = when (option) {
-                            AppTheme.DARK, AppTheme.LIGHT -> "TheKami signature palette"
-                            AppTheme.SYSTEM -> "Currently follows Android’s ${if (systemDark) "dark" else "light"} mode"
-                            else -> null
-                        }
-                        if (description != null) Text(description, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (checked) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                }
-            }
+                enabled = enabled,
+                icon = { ThemeSwatch(paletteFor(option, systemDark)) },
+                trailing = { RadioButton(checked, onClick = null, enabled = enabled) })
         }
     }
 }

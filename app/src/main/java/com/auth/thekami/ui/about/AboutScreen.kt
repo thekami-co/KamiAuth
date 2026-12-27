@@ -14,14 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
 import com.auth.thekami.ui.onboarding.OnboardingScreen
-import com.auth.thekami.ui.settings.IndexRow
 import com.auth.thekami.updates.openPublicPage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Suppress("DEPRECATION")
 @Composable
@@ -30,7 +29,7 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
     var tour by rememberSaveable { mutableStateOf(false) }
     if (tour) {
         BackHandler { tour = false }
-        OnboardingScreen(onImport = {}, onScan = {}, onFinish = { tour = false }, busy = false, error = null, replay = true)
+        OnboardingScreen(onFinish = { tour = false })
         return
     }
     var credits by rememberSaveable { mutableStateOf(false) }
@@ -38,7 +37,7 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
     val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
     VaultPage(stringResource(R.string.title_about), onNavigateUp) {
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        PreferenceCard {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
                     Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(58.dp))

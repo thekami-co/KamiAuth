@@ -1,16 +1,12 @@
 package com.auth.thekami.ui.addaccount
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.BackHandler
-import android.content.ActivityNotFoundException
-import androidx.compose.material3.AlertDialog
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.res.stringResource
-import com.auth.thekami.R
-import com.auth.thekami.ui.components.PreferenceChoice
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,64 +15,57 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.animation.AnimatedVisibility
-import com.auth.thekami.ui.components.SectionHeading
-import com.auth.thekami.ui.components.PageGutter
-import com.auth.thekami.ui.components.PageWidth
-import com.auth.thekami.ui.components.VaultTopBarInsets
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.auth.thekami.R
 import com.auth.thekami.fileio.FileExportImportViewModel
 import com.auth.thekami.fileio.ImportPreviewDialog
 import com.auth.thekami.fileio.TransferFeedback
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.auth.thekami.ui.components.PageGutter
+import com.auth.thekami.ui.components.PreferenceChoice
+import com.auth.thekami.ui.components.SectionHeading
+import com.auth.thekami.ui.components.VaultScaffold
 import kotlinx.coroutines.launch
 import tech.thekami.kamiauth.otp.OtpAlgorithm
-import tech.thekami.kamiauth.otp.OtpType
 import tech.thekami.kamiauth.otp.OtpAuthUri
+import tech.thekami.kamiauth.otp.OtpType
 import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 
 private const val TAB_SCAN = 0
@@ -155,23 +144,8 @@ fun AddAccountScreen(
         }
         return
     }
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.add_account)) },
-                windowInsets = VaultTopBarInsets,
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_action))
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-        Column(modifier = Modifier.widthIn(max = PageWidth).fillMaxWidth()) {
+    VaultScaffold(stringResource(R.string.add_account), onNavigateUp, snackbar = { SnackbarHost(snackbarHostState) }) {
+        Column(modifier = Modifier.fillMaxSize()) {
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == TAB_SCAN,
@@ -203,13 +177,12 @@ fun AddAccountScreen(
                     onQrCodeDetected = ::acceptQr,
                     openGallery = galleryPending,
                     onGalleryOpened = { galleryPending = false },
-                    enabled = transferState.preview == null,
+                    enabled = transferState.preview == null && !transferState.busy,
                     onGalleryStart = { cameraActive = false },
                     onImageError = { snackbarHostState.showSnackbar(context.getString(it)) }
                 )
             }
         }
-    }
     }
     ImportPreviewDialog(transferState, {
         cameraActive = false
@@ -248,6 +221,7 @@ private fun ScanTabContent(
         onGalleryStart()
         try { galleryLauncher.launch("image/*") }
         catch (_: ActivityNotFoundException) { coroutineScope.launch { onImageError(R.string.no_gallery_app) } }
+        catch (_: SecurityException) { coroutineScope.launch { onImageError(R.string.gallery_qr_error) } }
     }
     LaunchedEffect(openGallery) {
         if (openGallery) {
@@ -258,30 +232,29 @@ private fun ScanTabContent(
 
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        if (decoding) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center))
-        } else if (hasCameraPermission && cameraActive) {
-            if (enabled) QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(PageGutter),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                SectionHeading(stringResource(R.string.scan_qr), stringResource(R.string.scan_account_hint))
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = onRequestCamera, enabled = enabled) {
-                    Text(stringResource(if (hasCameraPermission) R.string.start_camera else R.string.enable_camera))
+            if (decoding) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center))
+            } else if (hasCameraPermission && cameraActive) {
+                if (enabled) QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(PageGutter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    SectionHeading(stringResource(R.string.scan_qr), stringResource(R.string.scan_account_hint))
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = onRequestCamera, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        Text(stringResource(if (hasCameraPermission) R.string.start_camera else R.string.enable_camera))
+                    }
                 }
             }
         }
-
-        }
         OutlinedButton(
             onClick = ::chooseImage, enabled = enabled && !decoding,
-            modifier = Modifier.padding(horizontal = PageGutter, vertical = 12.dp).fillMaxWidth()
+            modifier = Modifier.padding(horizontal = PageGutter, vertical = 12.dp).fillMaxWidth().heightIn(min = 52.dp)
         ) {
             Text(stringResource(R.string.choose_gallery))
         }

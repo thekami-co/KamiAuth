@@ -5,16 +5,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.auth.thekami.ui.settings.SettingsViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -24,13 +23,15 @@ import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.ui.about.AboutScreen
 import com.auth.thekami.ui.addaccount.AddAccountScreen
 import com.auth.thekami.ui.onboarding.OnboardingScreen
-import com.auth.thekami.ui.otplist.EditAccountScreen
+import com.auth.thekami.ui.onboarding.SetupActions
 import com.auth.thekami.ui.otplist.AccountAction
 import com.auth.thekami.ui.otplist.AccountManagementScreen
+import com.auth.thekami.ui.otplist.EditAccountScreen
 import com.auth.thekami.ui.otplist.OtpListScreen
 import com.auth.thekami.ui.otplist.ReorderScreen
-import com.auth.thekami.ui.settings.SettingsScreen
 import com.auth.thekami.ui.settings.SettingsPage
+import com.auth.thekami.ui.settings.SettingsScreen
+import com.auth.thekami.ui.settings.SettingsViewModel
 
 @Composable
 fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: () -> Unit) {
@@ -52,6 +53,13 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     }
     val setup: SettingsViewModel = hiltViewModel()
     val finishSetup: () -> Unit = { setup.finishOnboarding("") }
+    val setupActions = remember(nav) {
+        SetupActions(
+            scan = { nav.navigate("setup_scan") { launchSingleTop = true } },
+            manual = { nav.navigate("setup_manual") { launchSingleTop = true } },
+            importFile = { nav.navigate("setup_file") { launchSingleTop = true } }
+        )
+    }
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     NavHost(nav, startDestination = start,
         enterTransition = { fadeIn(tween(190)) + slideInHorizontally(tween(240)) { direction * it / 12 } },
@@ -62,10 +70,11 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         composable(Screen.Welcome.route) {
             val busy by setup.busy.collectAsStateWithLifecycle()
             val error by setup.error.collectAsStateWithLifecycle()
-            OnboardingScreen({ nav.navigate("setup_file") }, { nav.navigate("setup_scan") }, finishSetup, busy, error)
+            OnboardingScreen(finishSetup, setupActions, busy, error)
         }
-        composable("setup_file") { BackupScreen(back, onImported = finishSetup) }
+        composable("setup_file") { BackupScreen(back, onImported = finishSetup, onQrImport = setupActions.scan) }
         composable("setup_scan") { AddAccountScreen(finishSetup, back, onImported = finishSetup) }
+        composable("setup_manual") { AddAccountScreen(finishSetup, back, manual = true) }
         composable(Screen.Appearance.route) {
             SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.APPEARANCE)
         }
@@ -115,14 +124,20 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         }
     }
     LaunchedEffect(settings.onboardingDone) {
-        if (settings.onboardingDone && nav.currentDestination?.route in setOf(Screen.Welcome.route, "setup_file", "setup_scan")) {
+        if (settings.onboardingDone && nav.currentDestination?.route in setOf(Screen.Welcome.route, "setup_file", "setup_scan", "setup_manual")) {
             nav.navigate(Screen.OtpList.route) { popUpTo(Screen.Welcome.route) { inclusive = true } }
         }
     }
     LaunchedEffect(shortcut) {
         when (shortcut) {
-            MainActivity.ACTION_ADD -> { manual(); consumeShortcut() }
-            MainActivity.ACTION_SCAN -> { scan(); consumeShortcut() }
+            MainActivity.ACTION_ADD -> {
+                if (settings.onboardingDone) manual() else setupActions.manual()
+                consumeShortcut()
+            }
+            MainActivity.ACTION_SCAN -> {
+                if (settings.onboardingDone) scan() else setupActions.scan()
+                consumeShortcut()
+            }
         }
     }
 }
