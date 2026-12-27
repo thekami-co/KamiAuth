@@ -115,6 +115,36 @@ jobs:
           cp "$apk" "release-assets/KamiAuth-$TAG.apk"
           cp "$aab" "release-assets/KamiAuth-$TAG.aab"
 
+      - name: Check native symbol coverage in the signed bundle
+        if: steps.release.outputs.tag != ''
+        run: |
+          python3 -B - <<'PY'
+          import os, re, zipfile
+          with zipfile.ZipFile('app/build/outputs/bundle/release/app-release.aab') as bundle:
+              files = {entry.filename for entry in bundle.infolist() if entry.file_size}
+          libs = {f.removeprefix('base/lib/') for f in files if f.startswith('base/lib/') and f.endswith('.so')}
+          prefix = 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/'
+          symbols = {re.sub(r'\.(dbg|sym)$', '', f.removeprefix(prefix)) for f in files if f.startswith(prefix)}
+          missing = sorted(libs - symbols)
+          summary = f'Native symbols included for {len(libs & symbols)} of {len(libs)} libraries (including ABI variants).'
+          print(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as report:
+              print(summary, file=report)
+              for lib in missing:
+                  print(f'- No symbols: `{lib}`', file=report)
+          if libs and not libs & symbols:
+              print('::warning::No embedded native symbols. Check NDK installation and pre-stripped dependencies.')
+          PY
+
+      - name: Retain native debug symbols separately
+        if: steps.release.outputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-debug-symbols-${{ steps.release.outputs.tag }}
+          path: app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Hand off the verified builds
         if: steps.release.outputs.tag != ''
         uses: actions/upload-artifact@v4

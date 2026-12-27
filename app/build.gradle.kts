@@ -53,6 +53,8 @@ android {
 
     buildTypes {
         release {
+            // Include available native symbols in the Play bundle, separately from installed code.
+            ndk.debugSymbolLevel = "FULL"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

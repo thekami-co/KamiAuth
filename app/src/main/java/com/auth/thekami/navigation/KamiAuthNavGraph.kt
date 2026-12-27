@@ -77,7 +77,9 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         }
         composable("reorder") { ReorderScreen(back, currentSettings.value) }
         composable(Screen.About.route) { AboutScreen(back) }
-        composable(Screen.Support.route) { AboutScreen(back) }
+        composable(Screen.Support.route) {
+            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.HELP)
+        }
         composable(Screen.Backup.route) { BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
         composable("backup/{target}") { entry -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,

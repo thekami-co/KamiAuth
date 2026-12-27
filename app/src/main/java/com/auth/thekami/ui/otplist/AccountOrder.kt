@@ -55,24 +55,26 @@ internal fun AccountSortSheet(selected: AccountSort, dismiss: () -> Unit, reorde
     val error by vm.error.collectAsStateWithLifecycle()
     var requested by remember { mutableStateOf<AccountSort?>(null) }
     LaunchedEffect(selected, requested) { if (requested == selected) dismiss() }
-    VaultSheet(stringResource(R.string.sort_accounts), dismiss) {
-        PreferenceLink(stringResource(R.string.reorder_accounts), enabled = !busy,
-            icon = { Icon(painterResource(R.drawable.ic_order_handle), null) }, onOpen = reorder)
-        PreferenceDivider()
+    VaultSheet(stringResource(R.string.edit_order), dismiss) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Text(stringResource(R.string.sort_usage_hint), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
-        Column(Modifier.selectableGroup()) {
-            AccountSort.entries.forEach { mode ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(mode == selected, !busy, Role.RadioButton) {
-                    if (mode == selected) dismiss() else { requested = mode; vm.sort(mode) }
-                }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    RadioButton(mode == selected, onClick = null, enabled = !busy)
-                    Text(stringResource(mode.sortLabel))
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.selectableGroup()) {
+                listOf(AccountSort.ISSUER, AccountSort.ACCOUNT, AccountSort.FREQUENT, AccountSort.RECENT,
+                    AccountSort.NEWEST, AccountSort.MANUAL, AccountSort.ISSUER_DESC, AccountSort.OLDEST).forEachIndexed { i, mode ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(mode == selected, !busy, Role.RadioButton) {
+                        if (mode == selected) dismiss() else { requested = mode; vm.sort(mode) }
+                    }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(mode.sortLabel), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        RadioButton(mode == selected, onClick = null, enabled = !busy)
+                    }
                 }
             }
         }
+        PreferenceLink(stringResource(R.string.reorder_accounts), enabled = !busy,
+            icon = { Icon(painterResource(R.drawable.ic_order_handle), null) }, onOpen = reorder)
+        Text(stringResource(R.string.sort_usage_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
     }
 }
 

@@ -67,16 +67,22 @@ internal class AccountManagementViewModel @Inject constructor(
 
 @Composable
 internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAccount: (String) -> Unit,
-                                     vm: AccountManagementViewModel = hiltViewModel()) {
+                                     vm: AccountManagementViewModel = hiltViewModel(),
+                                     header: (@Composable () -> Unit)? = null, query: String = "") {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmTitle by remember { mutableStateOf("") }
     fun ask(title: String, action: () -> Unit) { confirmTitle = title; confirm = action }
-    val entries = if (trash) vm.deleted.collectAsStateWithLifecycle().value else null
+    val deletedAccounts = if (trash) vm.deleted.collectAsStateWithLifecycle().value else null
+    val entries = remember(deletedAccounts, query) {
+        if (query.isBlank()) deletedAccounts else deletedAccounts?.filter {
+            "${it.issuer.orEmpty()} ${it.name.orEmpty()}".contains(query.trim(), ignoreCase = true)
+        }
+    }
     val report = if (!trash) vm.active.collectAsStateWithLifecycle().value else null
     val title = stringResource(if (trash) R.string.backup_trash else R.string.backup_duplicates)
-    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = { VaultBar(title, onBack) }) { padding ->
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = { if (header != null) header() else VaultBar(title, onBack) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(Modifier.widthIn(max = PageWidth).fillMaxSize(), contentPadding = PaddingValues(PageGutter),
                 verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
@@ -84,8 +90,8 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
                 if (entries == null && report == null && error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (trash) {
                     item { Text(stringResource(R.string.trash_retention)) }
-                    if (entries?.isEmpty() == true) item { SectionHeading(stringResource(R.string.trash_empty)) }
-                    if (!entries.isNullOrEmpty()) item {
+                    if (entries?.isEmpty() == true) item { SectionHeading(stringResource(if (query.isBlank()) R.string.trash_empty else R.string.no_matches)) }
+                    if (!entries.isNullOrEmpty() && query.isBlank()) item {
                         val question = stringResource(R.string.empty_trash_question)
                         TextButton({ ask(question, vm::empty) }, enabled = !busy) { Text(stringResource(R.string.empty_trash)) }
                     }

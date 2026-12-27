@@ -27,9 +27,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +68,10 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     val vault = result.vault
     val accounts = result.accounts
     val issuerCounts = result.issuerCounts
-    val query by viewModel.query.collectAsStateWithLifecycle()
+    val homeQuery by viewModel.query.collectAsStateWithLifecycle()
+    var trash by rememberSaveable { mutableStateOf(false) }
+    var trashQuery by remember { mutableStateOf("") }
+    val query = if (trash) trashQuery else homeQuery
     var search by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
@@ -81,14 +88,28 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     val closeSearch = {
         keyboard?.hide()
         viewModel.query.value = ""
+        trashQuery = ""
         search = false
     }
-    BackHandler(menu || search) { if (menu) menu = false else closeSearch() }
-    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-        HomeToolbar(search, query, { viewModel.query.value = it.take(256) }, closeSearch,
-            { menu = false; search = true }, { menu = false; onSettings() },
-            if (vault.accounts.size > 1) ({ menu = false; sorting = true }) else null)
-    }) { insets ->
+    BackHandler(menu || search || trash) {
+        when { menu -> menu = false; search -> closeSearch(); else -> trash = false }
+    }
+    val header: @Composable () -> Unit = {
+        Box {
+            Column {
+                HomeToolbar(search, query, { if (trash) trashQuery = it.take(256) else viewModel.query.value = it.take(256) },
+                    closeSearch, { search = true }, { closeSearch(); onSettings() },
+                    if (trash) null else ({ keyboard?.hide(); sorting = true }))
+                if (!search) HomeTabs(trash) { trash = it }
+            }
+            MenuShade(menu) { menu = false }
+        }
+    }
+    if (trash) {
+        AccountManagementScreen(true, { trash = false }, {}, header = header, query = trashQuery)
+        return
+    }
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = header) { insets ->
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
         val bottomInset = insets.calculateBottomPadding()
         // Keep the controls clear of navigation and IME; the grid can scroll behind the bar.
@@ -100,9 +121,9 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                 val fontScale = LocalDensity.current.fontScale
                 val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
                 val gap = when (settings.accountAppearance.density) {
-                    AccountDensity.COMPACT -> 6.dp
-                    AccountDensity.COMFORTABLE -> 10.dp
-                    AccountDensity.SPACIOUS -> 14.dp
+                    AccountDensity.COMPACT -> 8.dp
+                    AccountDensity.COMFORTABLE -> 16.dp
+                    AccountDensity.SPACIOUS -> 20.dp
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
@@ -155,14 +176,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                 }
             }
             if (!search) {
-                AnimatedVisibility(menu, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .22f)).clickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClickLabel = stringResource(R.string.close_add_menu),
-                        onClick = { menu = false },
-                    ))
-                }
+                MenuShade(menu) { menu = false }
                 AddAccountMenu(
                     expanded = menu,
                     onToggle = { menu = !menu },
@@ -170,16 +184,45 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                     onGallery = { menu = false; onGallery() },
                     onManual = { menu = false; onManual() },
                     maxMenuHeight = (maxHeight - bottomInset - 96.dp).coerceAtLeast(48.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 20.dp).padding(bottom = bottomInset + 20.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp).padding(bottom = bottomInset + 16.dp),
                 )
             }
         }
     }
-    if (sorting) AccountSortSheet(settings.sort, { sorting = false }, { sorting = false; onReorder() })
+    if (sorting) AccountSortSheet(settings.sort, { sorting = false }, { sorting = false; closeSearch(); onReorder() })
     val selected = vault.accounts.find { it.id == selectedId }
     if (selected != null) AccountActions(selected, { selectedId = null }) { action ->
         selectedId = null
         onAccountAction(selected.id, action)
+    }
+}
+
+@Composable
+private fun BoxScope.MenuShade(visible: Boolean, close: () -> Unit) {
+    AnimatedVisibility(visible, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .58f)).clickable(
+            interactionSource = null, indication = null, onClickLabel = stringResource(R.string.close_add_menu), onClick = close))
+    }
+}
+
+@Composable
+private fun HomeTabs(trash: Boolean, select: (Boolean) -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        .horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(false, true).forEach { deleted ->
+            val active = deleted == trash
+            val fill = if (active) accent else MaterialTheme.colorScheme.surfaceContainerHigh
+            val ink = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            Row(Modifier.clip(CircleShape).background(fill).selectable(active, role = Role.Tab) { select(deleted) }
+                .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (deleted) Icon(Icons.Default.Delete, null, Modifier.size(16.dp), tint = ink)
+                Text(stringResource(if (deleted) R.string.backup_trash else R.string.all_accounts_tab), color = ink,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
 }
 
@@ -189,26 +232,17 @@ private fun AddAccountMenu(expanded: Boolean, onToggle: () -> Unit, onScan: () -
     val motion = updateTransition(expanded, label = "Quick add")
     val progress by motion.animateFloat(transitionSpec = { tween(if (targetState) 260 else 180) },
         label = "Menu expansion") { if (it) 1f else 0f }
-    val pivot = if (LocalLayoutDirection.current == LayoutDirection.Rtl) .12f else .88f
     Column(modifier, horizontalAlignment = Alignment.End) {
-        // Animate the panel as one layer, without measuring the list or moving the FAB on each frame.
         if (expanded || motion.currentState || motion.isRunning) {
-            Surface(Modifier.padding(bottom = 12.dp).width(244.dp).heightIn(max = maxMenuHeight).graphicsLayer {
-                transformOrigin = TransformOrigin(pivot, 1f)
-                alpha = progress
-                scaleX = .92f + .08f * progress
-                scaleY = .78f + .22f * progress
-                translationY = 16.dp.toPx() * (1f - progress)
-            }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                    AddOption(stringResource(R.string.scan_qr_code), expanded, { Icon(painterResource(R.drawable.ic_quick_scan), null) }, onScan)
-                    AddOption(stringResource(R.string.from_gallery), expanded, { Icon(painterResource(R.drawable.ic_gallery), null) }, onGallery)
-                    AddOption(stringResource(R.string.enter_manually), expanded, { Icon(Icons.Default.Edit, null) }, onManual)
-                }
+            Column(Modifier.padding(end = 4.dp, bottom = 12.dp).heightIn(max = maxMenuHeight).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AddOption(R.string.import_gallery_action, R.drawable.ic_gallery, expanded, { progress }, .24f, onGallery)
+                AddOption(R.string.manual_action, R.drawable.ic_manual_keys, expanded, { progress }, .12f, onManual)
+                AddOption(R.string.scan_qr_code, R.drawable.ic_quick_scan, expanded, { progress }, 0f, onScan)
             }
         }
-        FloatingActionButton(onToggle, containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary, shape = RoundedCornerShape(20.dp)) {
+        FloatingActionButton(onToggle, containerColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.colorScheme.surface, shape = CircleShape) {
             Icon(Icons.Default.Add, if (expanded) stringResource(R.string.close_add_menu) else stringResource(R.string.add_account),
                 Modifier.size(28.dp).graphicsLayer { rotationZ = 45f * progress })
         }
@@ -216,14 +250,21 @@ private fun AddAccountMenu(expanded: Boolean, onToggle: () -> Unit, onScan: () -
 }
 
 @Composable
-private fun AddOption(label: String, enabled: Boolean, icon: @Composable () -> Unit, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = 54.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
-        }
-        Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall)
+private fun AddOption(label: Int, icon: Int, enabled: Boolean, progress: () -> Float, delay: Float, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.graphicsLayer {
+        val fraction = ((progress() - delay) / (1f - delay)).coerceIn(0f, 1f)
+        alpha = fraction
+        translationY = (1f - fraction) * 28.dp.toPx()
+        scaleX = .94f + .06f * fraction
+        scaleY = scaleX
+    }.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.weight(1f, fill = false).background(colors.onSurface, RoundedCornerShape(8.dp))
+            .padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.surface)
+        Spacer(Modifier.width(8.dp))
+        Icon(painterResource(icon), null, Modifier.size(48.dp).background(colors.onSurface, RoundedCornerShape(16.dp))
+            .padding(12.dp), tint = colors.surface)
     }
 }
 
@@ -232,13 +273,13 @@ private fun AddOption(label: String, enabled: Boolean, icon: @Composable () -> U
 private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit, closeSearch: () -> Unit,
                         startSearch: () -> Unit, openSettings: () -> Unit, sort: (() -> Unit)?) {
     AnimatedContent(search, label = "Vault toolbar") { searching ->
-        if (!searching) TopAppBar(
+        if (!searching) CenterAlignedTopAppBar(
             title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(openSettings) { Icon(Icons.Default.Menu, stringResource(R.string.settings_title)) } },
             actions = {
-                IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) }
                 if (sort != null) IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
-                IconButton(openSettings) { Icon(Icons.Default.Settings, stringResource(R.string.settings_title)) }
+                IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) }
             },
             windowInsets = VaultTopBarInsets, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         ) else {
@@ -246,13 +287,16 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
             val keyboard = LocalSoftwareKeyboardController.current
             TopAppBar(title = {
                 TextField(query, update, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                    placeholder = { Text(stringResource(R.string.search_accounts)) },
-                    colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    placeholder = { Text(stringResource(R.string.search_inline), maxLines = 1) },
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-            }, navigationIcon = { IconButton(closeSearch) { Icon(Icons.Default.Close, stringResource(R.string.close_search)) } },
-                actions = { if (query.isNotEmpty()) IconButton({ update("") }) { Icon(Icons.Default.Clear, stringResource(R.string.clear_search)) } },
+            }, navigationIcon = { IconButton(openSettings) { Icon(Icons.Default.Menu, stringResource(R.string.settings_title)) } },
+                actions = {
+                    if (sort != null) IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
+                    IconButton(closeSearch) { Icon(Icons.Default.Close, stringResource(R.string.close_search)) }
+                }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 windowInsets = VaultTopBarInsets)
             LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
         }

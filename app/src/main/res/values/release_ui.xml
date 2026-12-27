@@ -50,7 +50,7 @@
     <string name="setting_dynamic">Use wallpaper colors</string>
     <string name="setting_identity">Account identity</string>
     <string name="setting_density">Card spacing</string>
-    <string name="setting_current">Show current OTP</string>
+    <string name="setting_current">Show codes</string>
     <string name="setting_next">Show next OTP</string>
     <string name="setting_sort">Default sorting</string>
     <string name="setting_username">Show account names</string>

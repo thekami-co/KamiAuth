@@ -4,7 +4,7 @@
     <string name="help_group">Help and information</string>
     <string name="general_title">General</string>
     <string name="general_summary">Account order, code visibility and shortcuts</string>
-    <string name="next_visibility_hint">Shows the upcoming code in the last 5 seconds, even when the current code is hidden.</string>
+    <string name="next_visibility_hint">Show a preview alongside the current code. Hiding the current code hides both.</string>
     <string name="identity_large">Large logo and name</string>
     <string name="identity_name">Name only</string>
     <string name="identity_small">Small logo and name</string>

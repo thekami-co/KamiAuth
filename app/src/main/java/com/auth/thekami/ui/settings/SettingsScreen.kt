@@ -38,7 +38,7 @@ import com.auth.thekami.settings.LockMethod
 
 internal enum class SettingsPage(val title: Int) {
     INDEX(R.string.settings_title), GENERAL(R.string.general_title), APPEARANCE(R.string.appearance_title),
-    SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts)
+    SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts), HELP(R.string.support_group)
 }
 
 private data class PreferenceTarget(val id: String, val label: Int, val page: SettingsPage, val keywords: String)
@@ -48,7 +48,8 @@ private val preferenceTargets = listOf(
     PreferenceTarget("relock", R.string.setting_duration, SettingsPage.SECURITY, "automatic timeout background immediate seconds"),
     PreferenceTarget("capture", R.string.setting_capture, SettingsPage.SECURITY, "screen capture privacy"),
     PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
-    PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette"),
+    PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette appearance"),
+    PreferenceTarget("help", R.string.support_group, SettingsPage.HELP, "offline help guide troubleshooting instructions"),
     PreferenceTarget("dynamic", R.string.setting_dynamic, SettingsPage.APPEARANCE, "dynamic color material you"),
     PreferenceTarget("identity", R.string.setting_identity, SettingsPage.APPEARANCE, "issuer logo name"),
     PreferenceTarget("packs", R.string.icon_packs, SettingsPage.APPEARANCE, "aegis zip logo import remove"),
@@ -117,9 +118,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     }
 
     key(page) {
-        VaultPage(stringResource(page.title), ::navigateUp, actions = {
-            if (page == SettingsPage.INDEX && !searching) IconButton({ searching = true }) { Icon(Icons.Default.Search, stringResource(R.string.search_settings)) }
-        }) {
+        SettingsLayout(page, searching, ::navigateUp, { searching = true }) {
                     when (page) {
                         SettingsPage.INDEX -> {
                             AnimatedContent(searching, label = "Settings search") { isSearching ->
@@ -150,7 +149,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                                     "trash" -> "recently deleted"
                                                     else -> "duplicate accounts"
                                                 }) }
-                                            val about = matches("${stringResource(R.string.title_about)} support help email issue github discord donation privacy licenses version social")
+                                            val about = matches("${stringResource(R.string.title_about)} privacy licenses credits version build")
                                             results.forEach { hit -> ActionRow(stringResource(hit.label), stringResource(hit.page.title), null) {
                                                 closeSearch(); selected = hit.id; page = hit.page
                                             } }
@@ -159,23 +158,12 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                                             if (!about && results.isEmpty() && backupTargets.isEmpty()) Text(stringResource(R.string.no_settings))
                                         }
                                     } else {
-                                        PreferenceGroup(stringResource(R.string.vault_group)) {
-                                            PreferenceLink(stringResource(R.string.title_security), stringResource(R.string.security_summary), icon = { Icon(Icons.Default.Lock, null) }) { page = SettingsPage.SECURITY }
-                                            PreferenceDivider()
-                                            PreferenceLink(stringResource(R.string.title_data_backup), stringResource(R.string.data_summary), icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }) { onBackup(null) }
-                                        }
-                                        PreferenceGroup(stringResource(R.string.preferences_title)) {
-                                            PreferenceLink(stringResource(R.string.general_title), stringResource(R.string.general_summary), icon = { Icon(Icons.Default.Settings, null) }) { page = SettingsPage.GENERAL }
-                                            PreferenceDivider()
-                                            PreferenceLink(stringResource(R.string.appearance_title), stringResource(R.string.appearance_summary), icon = { Icon(painterResource(R.drawable.ic_nav_palette), null) }) { page = SettingsPage.APPEARANCE }
-                                        }
-                                        PreferenceGroup(stringResource(R.string.help_group)) {
-                                            PreferenceLink(stringResource(R.string.title_about), stringResource(R.string.about_summary), icon = { Icon(Icons.Default.Info, null) }, onOpen = onAbout)
-                                        }
+                                        SettingsIndex({ onBackup(null) }, { page = it }, onAbout)
                                     }
                                 }
                             }
                         }
+                        SettingsPage.HELP -> OfflineGuide()
                         SettingsPage.APPEARANCE -> {
                             PreferenceGroup(stringResource(R.string.theme_group)) {
                                 PreferenceAnchor("theme", selected) {
@@ -225,7 +213,8 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                             PreferenceGroup(stringResource(R.string.visibility_group), stringResource(R.string.visibility_hint)) {
                                 PreferenceAnchor("current", selected) { Toggle(stringResource(R.string.setting_current), settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
                                 PreferenceDivider()
-                                PreferenceAnchor("next", selected) { Toggle(stringResource(R.string.setting_next), settings.accountAppearance.showNext, !busy, viewModel::showNext,
+                                PreferenceAnchor("next", selected) { Toggle(stringResource(R.string.setting_next), settings.accountAppearance.showCurrent && settings.accountAppearance.showNext,
+                                    !busy && settings.accountAppearance.showCurrent, viewModel::showNext,
                                     summary = stringResource(R.string.next_visibility_hint)) }
                             }
                             PreferenceGroup(stringResource(R.string.interaction_group), stringResource(R.string.card_gestures)) {
