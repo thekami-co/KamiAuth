@@ -6,7 +6,6 @@
     <string name="last_backup">Encrypted · Last saved %1$s</string>
     <string name="no_backup">No encrypted backup yet</string>
     <string name="duplicate_trash_question">Move this duplicate to Trash?</string>
-    <string name="privacy_text">Codes work offline. Setup keys are encrypted on this device. Update checks use Google Play or GitHub and do not send your vault data. These services may receive network information such as your IP address. Change automatic checks in Settings → App updates. Custom icons stay on this device and are not included in backups. Your file provider may sync exports. Anyone with a plaintext export or setup QR can generate your codes.</string>
     <string name="version_build">Version %1$s · Build %2$d</string>
     <string name="no_link_app">No app can open this link</string>
     <string name="no_email_app">No email app available</string>
@@ -96,7 +95,9 @@
     <string name="password_max">Use up to 256 characters.</string>
     <string name="password_mismatch">Passwords do not match.</string>
     <string name="search_settings">Search settings</string>
-    <string name="search_settings_hint">Search by preference name or keyword.</string>
+    <string name="settings_suggestions">Suggestions</string>
+    <string name="settings_data_short">Data</string>
+    <string name="settings_local_backup">Local backup</string>
     <string name="no_settings">No matching settings</string>
     <string name="preferences_title">Preferences</string>
     <string name="data_summary">Import, export and recover accounts</string>
@@ -147,8 +148,9 @@
     <string name="trash_restore_hint">The account can be restored for 30 days.</string>
     <string name="made_by">Made by TheKami</string>
     <string name="project_group">Project and privacy</string>
-    <string name="privacy_info">Privacy information</string>
-    <string name="privacy_details">How the vault and exports handle data</string>
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="terms_of_service">Terms of Service</string>
+    <string name="how_to_use">How to use KamiAuth</string>
     <string name="credit_title">Third-party licenses and credits</string>
     <string name="credit_hint">Open-source acknowledgements</string>
     <string name="github_title">KamiAuth on GitHub</string>

@@ -25,10 +25,11 @@ import androidx.compose.ui.unit.sp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
 import com.auth.thekami.ui.about.ProjectUrl
+import com.auth.thekami.ui.about.HowToUseUrl
 import com.auth.thekami.updates.*
 
 @Composable
-internal fun SettingsLayout(page: SettingsPage, searching: Boolean, back: () -> Unit, search: () -> Unit,
+internal fun SettingsLayout(page: SettingsPage, back: () -> Unit, search: () -> Unit,
                             content: @Composable ColumnScope.() -> Unit) {
     if (page != SettingsPage.INDEX) {
         VaultPage(stringResource(page.title), back, content = content)
@@ -37,7 +38,6 @@ internal fun SettingsLayout(page: SettingsPage, searching: Boolean, back: () -> 
     val scroll = rememberScrollState()
     val threshold = with(LocalDensity.current) { 44.dp.roundToPx() }
     val collapsed by remember(scroll, threshold) { derivedStateOf { scroll.value >= threshold } }
-    LaunchedEffect(searching) { if (searching) scroll.scrollTo(0) }
     val title = stringResource(R.string.settings_title)
     val searchAction: @Composable () -> Unit = {
         FilledIconButton(search, shape = RoundedCornerShape(12.dp),
@@ -49,17 +49,17 @@ internal fun SettingsLayout(page: SettingsPage, searching: Boolean, back: () -> 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = PageWidth).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(back) { Icon(Icons.Default.Close, stringResource(if (searching) R.string.close_search else R.string.close_account_action)) }
+                IconButton(back) { Icon(Icons.Default.Close, stringResource(R.string.close_account_action)) }
                 Box(Modifier.weight(1f).padding(start = 6.dp)) {
-                    androidx.compose.animation.AnimatedVisibility(collapsed || searching) {
+                    androidx.compose.animation.AnimatedVisibility(collapsed) {
                         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (collapsed && !searching) searchAction()
+                if (collapsed) searchAction()
             }
             Column(Modifier.fillMaxWidth().weight(1f).scrollFeedback().verticalScroll(scroll).padding(horizontal = PageGutter)) {
-                if (!searching) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 32.sp)
                         Text(stringResource(R.string.vault_local), style = MaterialTheme.typography.bodySmall,
@@ -77,7 +77,7 @@ internal fun SettingsLayout(page: SettingsPage, searching: Boolean, back: () -> 
 @Composable
 internal fun SettingsIndex(data: () -> Unit, open: (SettingsPage) -> Unit, about: () -> Unit) {
     val play = LocalUpdates.current.play
-    IndexRow(R.string.data_label, data) { Icon(painterResource(R.drawable.ic_nav_storage), null) }
+    IndexRow(R.string.title_data_backup, data) { Icon(painterResource(R.drawable.ic_nav_storage), null) }
     IndexRow(R.string.title_security, { open(SettingsPage.SECURITY) }) { Icon(painterResource(R.drawable.ic_vault_shield), null) }
     IndexRow(R.string.theme_label, { open(SettingsPage.APPEARANCE) }) { Icon(painterResource(R.drawable.ic_vault_moon), null) }
     IndexRow(R.string.general_title, { open(SettingsPage.GENERAL) }) { Icon(Icons.Default.Settings, null) }
@@ -124,6 +124,9 @@ private fun CommunityCard(title: Int, subtitle: Int, action: () -> Unit, icon: @
 @Composable
 internal fun SupportIndex(faq: () -> Unit) {
     val context = LocalContext.current
+    IndexRow(R.string.how_to_use, { context.openPublicPage(HowToUseUrl) }) {
+        Icon(painterResource(R.drawable.ic_support_external_link), null)
+    }
     IndexRow(R.string.faq_title, faq) { Icon(painterResource(R.drawable.ic_nav_help), null) }
     IndexRow(R.string.suggest_feature, { context.openPublicPage("$ProjectUrl/issues/new?title=Feature%20request%3A%20") }) {
         Icon(painterResource(R.drawable.ic_suggestion), null)

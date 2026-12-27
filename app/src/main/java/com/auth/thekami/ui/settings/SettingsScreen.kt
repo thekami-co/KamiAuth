@@ -5,7 +5,16 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.auth.thekami.R
 import androidx.compose.ui.unit.dp
@@ -51,7 +59,7 @@ private val preferenceTargets = listOf(
     PreferenceTarget("capture", R.string.setting_capture, SettingsPage.SECURITY, "screen capture privacy"),
     PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
     PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette appearance"),
-    PreferenceTarget("help", R.string.support_group, SettingsPage.HELP, "offline help guide troubleshooting instructions"),
+    PreferenceTarget("help", R.string.support_group, SettingsPage.HELP, "offline help guide how to use KamiAuth blog troubleshooting instructions"),
     PreferenceTarget("faq", R.string.faq_title, SettingsPage.FAQ, "help support code not working"),
     PreferenceTarget("updates", R.string.app_updates, SettingsPage.UPDATES, "automatic checks release github play store version"),
     PreferenceTarget("touch", R.string.touch_feedback, SettingsPage.GENERAL, "scroll haptic vibration add"),
@@ -69,6 +77,107 @@ private val preferenceTargets = listOf(
     PreferenceTarget("haptics", R.string.setting_haptics, SettingsPage.GENERAL, "haptic feedback vibration clipboard touch"),
     PreferenceTarget("shortcuts", R.string.setting_shortcuts, SettingsPage.SHORTCUTS, "general tiles scan add")
 )
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (SettingsPage, String?) -> Unit,
+                           backup: (String?) -> Unit, about: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val touch = LocalTouch.current
+    LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
+    LaunchedEffect(query) { scroll.scrollTo(0) }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = PageWidth).fillMaxSize().padding(horizontal = PageGutter)) {
+            OutlinedTextField(query, { query = it.take(128) },
+                Modifier.padding(top = 10.dp).fillMaxWidth().focusRequester(focus),
+                singleLine = true, shape = RoundedCornerShape(16.dp),
+                placeholder = { Text(stringResource(R.string.search_settings), maxLines = 1) },
+                leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(20.dp)) },
+                trailingIcon = {
+                    IconButton({
+                        if (query.isEmpty()) close() else {
+                            query = ""
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }
+                    }) {
+                        Icon(Icons.Default.Close, stringResource(if (query.isEmpty()) R.string.close_search else R.string.clear_search), Modifier.size(18.dp))
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.surfaceContainerHigh, unfocusedContainerColor = colors.surfaceContainerHigh,
+                    focusedBorderColor = colors.outline, unfocusedBorderColor = colors.outlineVariant,
+                    focusedLeadingIconColor = colors.onSurfaceVariant, focusedTrailingIconColor = colors.onSurfaceVariant))
+
+            Column(Modifier.fillMaxWidth().weight(1f).scrollFeedback().verticalScroll(scroll).padding(vertical = 18.dp)) {
+                if (query.isBlank()) {
+                    Text(stringResource(R.string.settings_suggestions), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Suggestion(R.string.settings_data_short) { backup(null) }
+                        Suggestion(R.string.settings_local_backup) { backup("create") }
+                        Suggestion(R.string.title_security) { open(SettingsPage.SECURITY, null) }
+                        Suggestion(R.string.theme_label) { open(SettingsPage.APPEARANCE, null) }
+                    }
+                } else {
+                    val words = remember(query) { query.trim().replace('–', '-').split(Regex("\\s+")) }
+                    fun matches(terms: String) = words.all { terms.contains(it, ignoreCase = true) }
+                    val results = preferenceTargets.filter { target ->
+                        matches("${context.getString(target.label)} ${context.getString(target.page.title)} ${target.keywords}") &&
+                            (target.id != "password" || settings.lockMethod == LockMethod.PASSWORD) &&
+                            (target.id != "dynamic" || (android.os.Build.VERSION.SDK_INT >= 31 && settings.theme == AppTheme.SYSTEM)) &&
+                            (target.id != "recents" || android.os.Build.VERSION.SDK_INT >= 33) &&
+                            (target.id != "relock" || settings.lockMethod != LockMethod.NONE)
+                    }
+                    val data = stringResource(R.string.title_data_backup)
+                    val backupTargets = listOf("import" to R.string.backup_import, "export" to R.string.backup_export,
+                        "create" to R.string.backup_create, "restore" to R.string.backup_restore,
+                        "trash" to R.string.backup_trash, "duplicates" to R.string.backup_duplicates)
+                        .filter { (id, title) -> matches("$data ${context.getString(title)} " + when (id) {
+                            "import" -> "accounts file QR andOTP link HTML Ente Aegis supported formats gallery Bitwarden CSV JSON TXT 2FAS Proton FreeOTP"
+                            "export" -> "accounts QR transfer plaintext JSON TXT"
+                            "create", "restore" -> "local encrypted kami"
+                            "trash" -> "recently deleted"
+                            else -> "duplicate accounts"
+                        }) }
+                    val showAbout = matches("${stringResource(R.string.title_about)} ${stringResource(R.string.privacy_policy)} ${stringResource(R.string.terms_of_service)} licenses credits version build")
+                    if (!showAbout && results.isEmpty() && backupTargets.isEmpty()) {
+                        Text(stringResource(R.string.no_settings), color = colors.onSurfaceVariant)
+                    } else Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
+                        Column {
+                            results.forEach { hit ->
+                                PreferenceLink(stringResource(hit.label), stringResource(hit.page.title)) { touch.tick(); open(hit.page, hit.id) }
+                            }
+                            backupTargets.forEach { (id, title) ->
+                                PreferenceLink(stringResource(title), data) { touch.tick(); backup(id) }
+                            }
+                            if (showAbout) PreferenceLink(stringResource(R.string.title_about)) { touch.tick(); about() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Suggestion(label: Int, action: () -> Unit) {
+    val feedback = LocalTouch.current
+    TextButton(onClick = { feedback.tick(); action() }, shape = CircleShape,
+        modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+        Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -97,11 +206,10 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     val error by viewModel.error.collectAsStateWithLifecycle()
     val available = BiometricAuthenticator.available(context)
     var page by rememberSaveable { mutableStateOf(startPage) }
-    var search by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
-    fun closeSearch() { keyboard?.hide(); searching = false; search = "" }
+    fun closeSearch() { keyboard?.hide(); searching = false }
     fun navigateUp() {
         if (page == SettingsPage.INDEX && searching) closeSearch()
         else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.GENERAL
@@ -109,8 +217,6 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         else if (page == SettingsPage.INDEX || startPage != SettingsPage.INDEX) onBack()
         else { page = SettingsPage.INDEX; selected = null }
     }
-    val words = remember(search) { search.trim().replace('–', '-').split(Regex("\\s+")) }
-    fun matches(terms: String) = words.all { terms.contains(it, ignoreCase = true) }
     BackHandler(page != SettingsPage.INDEX || searching) { navigateUp() }
     var pending by remember { mutableStateOf<LockMethod?>(null) }
     var needsCurrentPassword by remember { mutableStateOf(false) }
@@ -125,51 +231,17 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         }
     }
 
+    if (searching && page == SettingsPage.INDEX) {
+        SettingsSearch(settings, ::closeSearch,
+            open = { destination, target -> closeSearch(); selected = target; page = destination },
+            backup = { closeSearch(); onBackup(it) }, about = { closeSearch(); onAbout() })
+        return
+    }
     key(page) {
-        SettingsLayout(page, searching, ::navigateUp, { searching = true }) {
+        SettingsLayout(page, ::navigateUp, { searching = true }) {
                     when (page) {
-                        SettingsPage.INDEX -> {
-                            AnimatedContent(searching, label = "Settings search") { isSearching ->
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (isSearching) {
-                                        val focus = remember { FocusRequester() }
-                                        OutlinedTextField(search, { search = it.take(128) }, Modifier.fillMaxWidth().focusRequester(focus),
-                                            singleLine = true, label = { Text(stringResource(R.string.search_settings)) },
-                                            trailingIcon = { IconButton({ if (search.isBlank()) closeSearch() else search = "" }) {
-                                                Icon(Icons.Default.Clear, stringResource(if (search.isBlank()) R.string.close_search else R.string.clear_search))
-                                            } })
-                                        LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
-                                        if (search.isBlank()) Text(stringResource(R.string.search_settings_hint)) else {
-                                            val results = preferenceTargets.filter { target ->
-                                                matches("${context.getString(target.label)} ${context.getString(target.page.title)} ${target.keywords}") &&
-                                                    (target.id != "password" || settings.lockMethod == LockMethod.PASSWORD) &&
-                                                    (target.id != "dynamic" || (android.os.Build.VERSION.SDK_INT >= 31 && settings.theme == AppTheme.SYSTEM)) &&
-                                                    (target.id != "recents" || android.os.Build.VERSION.SDK_INT >= 33) &&
-                                                    (target.id != "relock" || settings.lockMethod != LockMethod.NONE)
-                                            }
-                                            val backupTargets = listOf("import" to R.string.backup_import, "export" to R.string.backup_export,
-                                                "create" to R.string.backup_create, "restore" to R.string.backup_restore,
-                                                "trash" to R.string.backup_trash, "duplicates" to R.string.backup_duplicates)
-                                                .filter { (id, title) -> matches("${context.getString(R.string.title_data_backup)} ${context.getString(title)} " + when (id) {
-                                                    "import" -> "accounts file QR andOTP link HTML Ente Aegis supported formats gallery Bitwarden CSV JSON TXT 2FAS Proton FreeOTP"
-                                                    "export" -> "accounts QR transfer plaintext JSON TXT"
-                                                    "create", "restore" -> "encrypted kami"
-                                                    "trash" -> "recently deleted"
-                                                    else -> "duplicate accounts"
-                                                }) }
-                                            val about = matches("${stringResource(R.string.title_about)} privacy licenses credits version build")
-                                            results.forEach { hit -> ActionRow(stringResource(hit.label), stringResource(hit.page.title), null) {
-                                                closeSearch(); selected = hit.id; page = hit.page
-                                            } }
-                                            backupTargets.forEach { (id, title) -> ActionRow(stringResource(title), stringResource(R.string.title_data_backup), null) { closeSearch(); onBackup(id) } }
-                                            if (about) PreferenceLink(stringResource(R.string.title_about)) { closeSearch(); onAbout() }
-                                            if (!about && results.isEmpty() && backupTargets.isEmpty()) Text(stringResource(R.string.no_settings))
-                                        }
-                                    } else {
-                                        SettingsIndex({ onBackup(null) }, { page = it }, onAbout)
-                                    }
-                                }
-                            }
+                        SettingsPage.INDEX -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsIndex({ onBackup(null) }, { page = it }, onAbout)
                         }
                         SettingsPage.FAQ -> OfflineGuide()
                         SettingsPage.HELP -> SupportIndex { selected = null; page = SettingsPage.FAQ }
