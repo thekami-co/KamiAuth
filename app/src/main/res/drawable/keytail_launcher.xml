@@ -4,8 +4,6 @@
     <!-- Centre the entire silhouette inside the 66 dp adaptive icon safe zone. -->
     <group android:translateX="290" android:translateY="294.5">
         <path android:fillColor="@color/keytail_lime" android:pathData="@string/keytail_tail" />
-        <path android:fillColor="@color/keytail_green" android:pathData="@string/keytail_left_ear" />
-        <path android:fillColor="@color/keytail_green" android:pathData="@string/keytail_right_ear" />
-        <path android:fillColor="@color/keytail_green" android:fillType="evenOdd" android:pathData="@string/keytail_awake" />
+        <path android:fillColor="@color/keytail_green" android:fillType="evenOdd" android:pathData="@string/keytail_body" />
     </group>
 </vector>

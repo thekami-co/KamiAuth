@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
@@ -19,7 +23,8 @@ import com.auth.thekami.R
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun KeytailSplash(onFinished: () -> Unit) {
+internal fun KeytailSplash(ready: Boolean, onFinished: () -> Unit) {
+    var settled by remember { mutableStateOf(false) }
     // The first frame matches Android 12's unbacked 288 dp splash vector.
     Box(Modifier.fillMaxSize().background(colorResource(R.color.startup_background)),
         contentAlignment = Alignment.Center) {
@@ -27,10 +32,10 @@ internal fun KeytailSplash(onFinished: () -> Unit) {
             modifier = Modifier.size(288.dp),
             factory = { context ->
                 ImageView(context).apply {
-                    val animation = context.getDrawable(R.drawable.keytail_awakening) as AnimatedVectorDrawable
+                    val animation = context.getDrawable(R.drawable.keytail_sway) as AnimatedVectorDrawable
                     setImageDrawable(animation)
                     animation.registerAnimationCallback(object : Animatable2.AnimationCallback() {
-                        override fun onAnimationEnd(drawable: Drawable) = onFinished()
+                        override fun onAnimationEnd(drawable: Drawable) { settled = true }
                     })
                     animation.start()
                 }
@@ -44,8 +49,10 @@ internal fun KeytailSplash(onFinished: () -> Unit) {
         )
     }
     // Never strand startup if a device drops the render-thread callback.
-    LaunchedEffect(Unit) {
-        delay(2500)
-        onFinished()
+    LaunchedEffect(settled, ready) {
+        if (!settled) {
+            delay(2500)
+            settled = true
+        } else if (ready) onFinished()
     }
 }

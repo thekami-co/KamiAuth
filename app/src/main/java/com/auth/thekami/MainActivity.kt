@@ -77,6 +77,10 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         shortcut = shortcutOf(intent)
         showSplash = savedInstanceState == null && shortcut == null && ValueAnimator.areAnimatorsEnabled()
+        if (showSplash && Build.VERSION.SDK_INT >= 31) {
+            // Swap identical first frames without the platform's additional exit fade.
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
         lifecycleScope.launch {
             repository.settings.catch { settingsFailed = true; settings = null; applyProtection(true) }
                 .collect { next ->
@@ -91,6 +95,10 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             val config = settings
+            if (showSplash && !settingsFailed) {
+                KeytailSplash(ready = config != null) { showSplash = false }
+                return@setContent
+            }
             val screenState = rememberSaveableStateHolder()
             KamiAuthTheme(config?.theme ?: AppTheme.SYSTEM, config?.dynamicColor ?: false) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -98,7 +106,6 @@ class MainActivity : FragmentActivity() {
                         settingsFailed -> Box(contentAlignment = Alignment.Center) {
                             Text("Security settings cannot be read. Your vault has not been deleted.")
                         }
-                        showSplash -> KeytailSplash { showSplash = false }
                         config == null -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         config.lockMethod == LockMethod.NONE || unlocked -> screenState.SaveableStateProvider("vault") {
                             com.auth.thekami.ui.components.TouchHost(config.touchFeedback) {
