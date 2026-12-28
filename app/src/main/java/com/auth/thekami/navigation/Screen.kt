@@ -2,8 +2,8 @@ package com.auth.thekami.navigation
 
 sealed class Screen(val route: String) {
     data object Welcome : Screen("welcome")
-    data object Settings : Screen("settings")
     data object About : Screen("about")
+    data object Credits : Screen("credits")
     data object OtpList : Screen("otp_list")
     data object AddAccount : Screen("add_account")
     data object Manual : Screen("manual")

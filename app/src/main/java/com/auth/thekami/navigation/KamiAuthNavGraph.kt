@@ -21,6 +21,7 @@ import com.auth.thekami.MainActivity
 import com.auth.thekami.fileio.BackupScreen
 import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.ui.about.AboutScreen
+import com.auth.thekami.ui.about.CreditsScreen
 import com.auth.thekami.ui.addaccount.AddAccountScreen
 import com.auth.thekami.ui.onboarding.OnboardingScreen
 import com.auth.thekami.ui.onboarding.SetupActions
@@ -41,7 +42,6 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     val back: () -> Unit = { nav.popBackStack() }
     val manual: () -> Unit = { nav.navigate(Screen.Manual.route) { launchSingleTop = true } }
     val scan: () -> Unit = { nav.navigate(Screen.AddAccount.route) { launchSingleTop = true } }
-    val openSettings: () -> Unit = { nav.navigate(Screen.Settings.route) { launchSingleTop = true } }
     val reorder: () -> Unit = { nav.navigate("reorder") { launchSingleTop = true } }
     val backup: () -> Unit = { nav.navigate(Screen.Backup.route) { launchSingleTop = true } }
     val backupTarget: (String?) -> Unit = { target ->
@@ -81,14 +81,11 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         composable(Screen.Security.route) {
             SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.SECURITY)
         }
-        composable(Screen.Settings.route,
-            enterTransition = { slideInHorizontally(tween(320)) { -it } },
-            popExitTransition = { slideOutHorizontally(tween(260)) { -it } },
-            popEnterTransition = { fadeIn(tween(180)) }) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder)
-        }
         composable("reorder") { ReorderScreen(back, currentSettings.value) }
-        composable(Screen.About.route) { AboutScreen(back) }
+        composable(Screen.About.route) {
+            AboutScreen(back) { nav.navigate(Screen.Credits.route) { launchSingleTop = true } }
+        }
+        composable(Screen.Credits.route) { CreditsScreen(back) }
         composable("recovery", enterTransition = { fadeIn(tween(230)) }) {
             BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
         }
@@ -115,15 +112,18 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                 copyHaptics = currentSettings.value.copyHaptics)
         }
         composable(Screen.OtpList.route) {
-            com.auth.thekami.updates.UpdatePromptTarget(checkOnResume = true)
             val config = currentSettings.value
-            OtpListScreen(config, openSettings, manual, scan,
-                { nav.navigate("add_gallery") { launchSingleTop = true } },
-                { id, action ->
-                    val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
-                    nav.navigate(route) { launchSingleTop = true }
-                }, backup, { nav.navigate("trash") { launchSingleTop = true } },
-                { nav.navigate("recovery") { launchSingleTop = true } }, reorder)
+            SwipeSettingsHost(home = { swipe, open ->
+                OtpListScreen(config, open, manual, scan,
+                    { nav.navigate("add_gallery") { launchSingleTop = true } },
+                    { id, action ->
+                        val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
+                        nav.navigate(route) { launchSingleTop = true }
+                    }, backup, { nav.navigate("trash") { launchSingleTop = true } },
+                    { nav.navigate("recovery") { launchSingleTop = true } }, reorder, swipe)
+            }, settings = { swipe, close ->
+                SettingsScreen(config, close, { nav.navigate(Screen.About.route) }, backupTarget, reorder, menuSwipe = swipe)
+            })
         }
     }
     LaunchedEffect(settings.onboardingDone) {

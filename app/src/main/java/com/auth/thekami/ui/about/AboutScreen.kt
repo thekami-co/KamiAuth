@@ -1,24 +1,22 @@
 package com.auth.thekami.ui.about
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.*
 import com.auth.thekami.updates.openPublicPage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutScreen(onNavigateUp: () -> Unit) {
+fun AboutScreen(onNavigateUp: () -> Unit, onCredits: () -> Unit) {
     val context = LocalContext.current
-    var credits by rememberSaveable { mutableStateOf(false) }
+    val touch = LocalTouch.current
 
     VaultPage(stringResource(R.string.title_about), onNavigateUp) {
         IndexRow(R.string.github_title, { context.openPublicPage(ProjectUrl) }) {
@@ -30,18 +28,18 @@ fun AboutScreen(onNavigateUp: () -> Unit) {
         IndexRow(R.string.terms_of_service, { context.openPublicPage(TermsUrl) }) {
             Icon(painterResource(R.drawable.ic_support_external_link), null)
         }
-        PreferenceCard {
-            PreferenceLink(stringResource(R.string.credit_title), stringResource(R.string.credit_hint)) { credits = true }
+        IndexRow(R.string.credit_title, onCredits) {
+            Icon(painterResource(R.drawable.ic_support_handshake), null)
         }
-    }
-    if (credits) {
-        val text by produceState("", context) {
-            value = withContext(Dispatchers.IO) {
-                try { context.assets.open("third_party_notices.txt").bufferedReader().use { it.readText() } }
-                catch (_: java.io.IOException) { context.getString(R.string.credits_error) }
+        FlowRow(Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TheKamiSocialLinks.forEach { link ->
+                FilledTonalIconButton(onClick = { touch.tick(); context.openPublicPage(link.url) },
+                    modifier = Modifier.size(48.dp)) {
+                    Icon(painterResource(link.icon), link.label, Modifier.size(22.dp))
+                }
             }
         }
-        AlertDialog({ credits = false }, title = { Text(stringResource(R.string.credit_title)) }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton({ credits = false }) { Text(stringResource(R.string.done_action)) } })
     }
 }

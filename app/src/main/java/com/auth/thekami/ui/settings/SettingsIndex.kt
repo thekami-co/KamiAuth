@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.ui.about.HowToUseUrl
 import com.auth.thekami.ui.about.ProjectUrl
+import com.auth.thekami.ui.about.SupportGuideUrl
+import com.auth.thekami.ui.about.SupportKoriUrl
 import com.auth.thekami.ui.components.*
 import com.auth.thekami.updates.*
 
@@ -88,6 +90,17 @@ internal fun SupportIndex(faq: () -> Unit) {
         Icon(painterResource(R.drawable.ic_bug_report), null)
     }
     Text(stringResource(R.string.support_safety), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PreferenceGroup(stringResource(R.string.contribute_title)) {
+        PreferenceLink(stringResource(R.string.support_this_app), stringResource(R.string.support_this_app_description),
+            icon = { Icon(painterResource(R.drawable.ic_support_heart), null) }) {
+            context.openPublicPage(SupportKoriUrl)
+        }
+        PreferenceDivider()
+        PreferenceLink(stringResource(R.string.more_ways_to_support), stringResource(R.string.more_ways_to_support_description),
+            icon = { Icon(painterResource(R.drawable.ic_support_external_link), null) }) {
+            context.openPublicPage(SupportGuideUrl)
+        }
+    }
 }
 
 @Composable

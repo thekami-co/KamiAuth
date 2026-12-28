@@ -56,6 +56,7 @@ internal fun PreferenceAnchor(id: String, selected: String?,
 @Composable
 internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Unit, onBackup: (String?) -> Unit,
                    onReorder: () -> Unit, startPage: SettingsPage = SettingsPage.INDEX,
+                   menuSwipe: Modifier = Modifier,
                    viewModel: SettingsViewModel = hiltViewModel()) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -99,7 +100,8 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         return
     }
     pages.SaveableStateProvider(page.name) {
-        VaultPage(stringResource(page.title), ::navigateUp, close = page == SettingsPage.INDEX, actions = {
+        val index = page == SettingsPage.INDEX
+        VaultPage(stringResource(page.title), ::navigateUp, modifier = if (index) menuSwipe else Modifier, close = index, actions = {
             if (page == SettingsPage.INDEX) SettingsSearchButton { searching = true }
         }) {
             when (page) {
@@ -200,28 +202,26 @@ private fun AppearancePreferences(settings: AppSettings, selected: String?, busy
 private fun GeneralPreferences(settings: AppSettings, selected: String?, busy: Boolean, viewModel: SettingsViewModel,
                                onReorder: () -> Unit, onShortcuts: () -> Unit) {
     val context = LocalContext.current
-    PreferenceGroup(stringResource(R.string.list_group), stringResource(R.string.sort_hint)) {
+    PreferenceGroup(stringResource(R.string.list_group)) {
         PreferenceAnchor("sort", selected) {
             PreferenceChoice(stringResource(R.string.setting_sort), settings.sort, AccountSort.entries, { context.getString(it.sortLabel) }, !busy, viewModel::sort)
         }
         PreferenceDivider()
         PreferenceAnchor("reorder", selected) {
-            PreferenceLink(stringResource(R.string.reorder_accounts), stringResource(R.string.reorder_summary), enabled = !busy, onOpen = onReorder)
+            PreferenceLink(stringResource(R.string.reorder_accounts), enabled = !busy, onOpen = onReorder)
         }
         PreferenceDivider()
         PreferenceAnchor("username", selected) {
-            Toggle(stringResource(R.string.setting_username), settings.showUsername, !busy, viewModel::showUsername,
-                summary = stringResource(R.string.usernames_hint))
+            Toggle(stringResource(R.string.setting_username), settings.showUsername, !busy, viewModel::showUsername)
         }
     }
-    PreferenceGroup(stringResource(R.string.visibility_group), stringResource(R.string.visibility_hint)) {
+    PreferenceGroup(stringResource(R.string.visibility_group)) {
         PreferenceAnchor("current", selected) { Toggle(stringResource(R.string.setting_current), settings.accountAppearance.showCurrent, !busy, viewModel::showCurrent) }
         PreferenceDivider()
         PreferenceAnchor("next", selected) { Toggle(stringResource(R.string.setting_next), settings.accountAppearance.showCurrent && settings.accountAppearance.showNext,
-            !busy && settings.accountAppearance.showCurrent, viewModel::showNext,
-            summary = stringResource(R.string.next_visibility_hint)) }
+            !busy && settings.accountAppearance.showCurrent, viewModel::showNext) }
     }
-    PreferenceGroup(stringResource(R.string.interaction_group), stringResource(R.string.card_gestures)) {
+    PreferenceGroup(stringResource(R.string.interaction_group)) {
         PreferenceAnchor("trashButton", selected) {
             Toggle(stringResource(R.string.show_trash_button), settings.showTrashButton, !busy, viewModel::trashButton)
         }
@@ -230,8 +230,7 @@ private fun GeneralPreferences(settings: AppSettings, selected: String?, busy: B
         PreferenceDivider()
         PreferenceAnchor("minimize", selected) { Toggle(stringResource(R.string.minimize_copy), settings.minimizeOnCopy, !busy, viewModel::minimizeCopy) }
         PreferenceDivider()
-        PreferenceAnchor("touch", selected) { Toggle(stringResource(R.string.touch_feedback), settings.touchFeedback, !busy, viewModel::touchFeedback,
-            summary = stringResource(R.string.touch_hint)) }
+        PreferenceAnchor("touch", selected) { Toggle(stringResource(R.string.touch_feedback), settings.touchFeedback, !busy, viewModel::touchFeedback) }
         PreferenceDivider()
         PreferenceAnchor("haptics", selected) { Toggle(stringResource(R.string.setting_haptics), settings.copyHaptics, !busy, viewModel::copyHaptics) }
         PreferenceDivider()

@@ -62,6 +62,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                   onManual: () -> Unit, onScan: () -> Unit, onGallery: () -> Unit,
                   onAccountAction: (String, AccountAction) -> Unit, onBackup: () -> Unit,
                   onTrash: () -> Unit, onRecovery: () -> Unit, onReorder: () -> Unit,
+                  menuSwipe: Modifier,
                   viewModel: OtpListViewModel = hiltViewModel()) {
     val result by viewModel.displayed.collectAsStateWithLifecycle()
     val vault = result.vault
@@ -114,14 +115,16 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
             if (selecting) SelectionHeader(selected.size, accounts.size, busy,
                 { selected = accounts.mapTo(hashSetOf()) { it.id } }, { selected = emptySet() })
             else HomeToolbar(search, query, { viewModel.query.value = it.take(256) },
-                closeSearch, { touch.tick(); search = true }, { touch.tick(); closeSearch(); onSettings() },
+                closeSearch, { touch.tick(); search = true }, { closeSearch(); onSettings() },
                 { touch.tick(); keyboard?.hide(); sorting = true })
             MenuShade(menu) { menu = false }
         }
     }
-    val recovery = !search && !selecting && !sorting && !menu && accounts.isNotEmpty() && !vault.loading && vault.error == null
+    val gesturesEnabled = !search && !selecting && !sorting && !menu
+    val recovery = gesturesEnabled && accounts.isNotEmpty() && !vault.loading && vault.error == null
+    val swipe = if (gesturesEnabled) menuSwipe else Modifier
     RecoveryPull(recovery, !grid.canScrollForward && !grid.isScrollInProgress, onRecovery) {
-        Scaffold(Modifier.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing, topBar = header,
+        Scaffold(swipe.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing, topBar = header,
             bottomBar = {
                 if (selecting) SelectionDock(accounts.filter { it.id in selected }, busy, error,
                     onOpen = { id, action -> selected = emptySet(); onAccountAction(id, action) },

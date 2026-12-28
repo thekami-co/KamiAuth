@@ -1,6 +1,8 @@
+## AndroidSVG | Apache 2.0
 AndroidSVG 1.4 — Copyright 2013–2018 Cave Rock Software Ltd.
 https://github.com/BigBadaboom/androidsvg (Apache License 2.0)
 
+## Instagram icon | Font Awesome · CC BY 4.0
 Instagram monochrome brand icon: Font Awesome Free
 6.7.2 by Fonticons, Inc. Copyright 2024 Fonticons, Inc.
 https://github.com/FortAwesome/Font-Awesome/tree/6.7.2/svgs/brands
@@ -8,9 +10,11 @@ Converted from SVG to Android vectors; centered and tinted for contrast.
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Trademarks belong to their respective owners; no endorsement is implied.
 
+## Google and Microsoft | Trademark notices
 Google G and Microsoft four-square marks identify account issuers. These
 trademarks belong to Google LLC and Microsoft Corporation respectively.
 
+## GitHub Octicons | MIT
 GitHub Octicons — mark-github-24, https://github.com/github/octicons
 Copyright (c) 2026 GitHub Inc.
 
@@ -34,11 +38,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The GitHub mark identifies account issuers; it does not imply endorsement.
+
+## Simple Icons | CC0 1.0 and trademark notices
 Discord, GitLab, Dropbox, Twitch, Proton and Bitwarden marks use SVG paths
 from Simple Icons v14.15.0, converted to colored Android vectors.
 https://github.com/simple-icons/simple-icons/tree/14.15.0 (CC0 1.0 project).
 Marks remain subject to their owners' trademark terms.
 
+## Font Awesome Free | Brand icons · CC BY 4.0
 Font Awesome Free 7.2.0 by Fonticons, Inc. (copyright 2026), CC BY 4.0:
 https://github.com/FortAwesome/Font-Awesome/tree/7.2.0/svgs/brands
 https://creativecommons.org/licenses/by/4.0/
@@ -48,12 +55,14 @@ Firefox (firefox-browser.svg), and Reddit (reddit.svg). Source paths retained;
 converted to Android vectors, centered and tinted. Marks identify issuers
 only; their owners' trademark terms apply and no endorsement is implied.
 
+## Android and security libraries | AndroidX, Bouncy Castle, Lazysodium, JNA and libsodium
 Other notices: AndroidX/Compose https://source.android.com/license;
 Bouncy Castle https://www.bouncycastle.org/licence.html;
 Lazysodium https://github.com/terl/lazysodium-android (MPL-2.0);
 JNA https://github.com/java-native-access/jna (LGPL-2.1 or Apache-2.0);
 libsodium https://github.com/jedisct1/libsodium (ISC).
 
+## Lucide and Feather | ISC and MIT
 Lucide — heart-handshake and external-link, converted to Android vectors.
 https://github.com/lucide-icons/lucide
 
@@ -94,6 +103,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Apache License 2.0 | Full license for AndroidSVG
 AndroidSVG license
 
                                  Apache License
@@ -273,6 +283,7 @@ AndroidSVG license
 
    END OF TERMS AND CONDITIONS
 
+## 2FA Directory | Service names and domains · MIT
 Service names and domains (issuer_domains.tsv) adapted from 2FA Directory
 https://api.2fa.directory/v3/all.json · https://github.com/2factorauth/twofactorauth
 

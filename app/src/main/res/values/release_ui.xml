@@ -14,7 +14,14 @@
     <string name="empty_trash_question">Empty Trash?</string>
     <string name="erase_question">Permanently delete this account?</string>
     <string name="erase_account">Delete permanently</string>
-    <string name="duplicates_hint">Matching accounts share the same setup. Nothing is merged automatically.</string>
+    <string name="duplicates_hint">Compare matching accounts before moving a copy to Trash.</string>
+    <string name="account_added_date">Added %1$s</string>
+    <string name="actions_for">Actions for %1$s</string>
+    <string name="incomplete_duplicate_scan">Some accounts could not be checked</string>
+    <plurals name="matching_accounts">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
     <string name="duplicates_unreadable">Unreadable accounts are excluded.</string>
     <string name="duplicates_empty">No duplicates found.</string>
     <string name="support_group">Support</string>
@@ -107,10 +114,7 @@
     <string name="invalid_logo_domain">Enter a public domain such as example.com, without a path or email address.</string>
     <string name="cards_group">Account cards</string>
     <string name="visibility_group">Code visibility</string>
-    <string name="visibility_hint">Tap to copy even when hidden.</string>
     <string name="list_group">Account list</string>
-    <string name="sort_hint">Sorting changes the Home list. Your custom order is always saved separately.</string>
-    <string name="usernames_hint">Shown for matching services to tell accounts apart.</string>
     <string name="interaction_group">Interaction</string>
     <string name="tiles_group">Add account</string>
     <string name="tiles_hint">Swipe down twice, tap Edit and add KamiAuth to Quick Settings.</string>
@@ -147,7 +151,7 @@
     <string name="terms_of_service">Terms of Service</string>
     <string name="how_to_use">How to use KamiAuth</string>
     <string name="credit_title">Third-party licenses and credits</string>
-    <string name="credit_hint">Open-source acknowledgements</string>
+    <string name="credits_page">Licenses and credits</string>
     <string name="github_title">Curious? Peek at our code!</string>
     <string name="github_hint">Source code, releases and issues</string>
     <string name="rate_app">Rate on Google Play</string>

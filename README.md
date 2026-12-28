@@ -36,6 +36,7 @@ The `.aab` is an Android App Bundle for distribution. The source archives are fo
 | Change the layout | In **Settings → Theme**, choose Device, Dark or Light. All three support wallpaper colors on Android 12+. Adjust card spacing, labels and logos here too. Supported Android 13+ launchers can theme the Keytail app icon. |
 | Control visibility | In **Settings → General**, choose whether to show usernames, current codes and next codes. Hiding the current code also hides the next one. Configure haptics, startup search and minimize-on-copy here. |
 | Add accounts quickly | Edit Android Quick Settings and add **KamiAuth** (the cat with a plus). Tap the tile to scan a QR, choose an image or enter a setup key. |
+| Open Settings | Swipe right on Home or tap the menu icon. Swipe left on the main Settings page to return. Tap the search icon to find a setting. |
 | Reach Trash and Recovery | Swipe down to bring the floating buttons back. The Trash shortcut can be hidden in **Settings → General**. At the end of your accounts, swipe up again and release at the prompt to open Recovery. |
 | Undo a deletion | Open **Settings → Data & Backup → Trash** and restore the account within 30 days. Emptying Trash or permanently deleting an entry cannot be undone in the app. |
 
@@ -148,4 +149,4 @@ For permission requests, contact [info@thekami.tech](mailto:info@thekami.tech). 
 
 ## Support KamiAuth
 
-Help by testing releases, improving documentation, reporting reproducible bugs or starring the repository. Donations are optional: [SupportKori](https://www.supportkori.com/thekami) · [More ways to support TheKami](https://blog.thekami.tech/posts/support-thekami/support-thekami/).
+Help by testing releases, improving documentation, reporting reproducible bugs or starring the repository. In the app, open **Settings → Support** for [optional donations on SupportKori](https://supportkori.com/thekami) and [more ways to support TheKami](https://blog.thekami.tech/posts/support-thekami/support-thekami/).

@@ -4,7 +4,6 @@
     <string name="help_group">Help and information</string>
     <string name="general_title">General</string>
     <string name="general_summary">Account order, code visibility and shortcuts</string>
-    <string name="next_visibility_hint">Show a preview alongside the current code. Hiding the current code hides both.</string>
     <string name="identity_large">Large logo and name</string>
     <string name="identity_name">Name only</string>
     <string name="identity_small">Small logo and name</string>
@@ -20,7 +19,6 @@
     <string name="sort_oldest">Oldest first</string>
     <string name="sort_usage_hint">Recently used and Most used are based on the codes you copy.</string>
     <string name="reorder_accounts">Reorder accounts</string>
-    <string name="reorder_summary">Arrange cards in your own order</string>
     <string name="reorder_hint">Drag a handle or tap a row to choose a position. Saving switches Home to Custom.</string>
     <string name="reorder_empty">Add at least two accounts to change their order.</string>
     <string name="reorder_action">Move %1$s, position %2$d of %3$d</string>

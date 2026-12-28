@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">KamiAuth</string>
-    <string name="support_this_app">Support This App</string>
-    <string name="support_this_app_description">Support the continued development of TheKami Authenticator.</string>
-    <string name="more_ways_to_support">More Ways to Support TheKami</string>
-    <string name="more_ways_to_support_description">See other ways to help TheKami, including free options.</string>
-    <string name="support_browser_unavailable">No browser available to open this link.</string>
+    <string name="support_this_app">Support our work</string>
+    <string name="support_this_app_description">Make an optional donation on SupportKori.</string>
+    <string name="more_ways_to_support">How to support TheKami</string>
+    <string name="more_ways_to_support_description">Read the guide, including free ways to help.</string>
 </resources>

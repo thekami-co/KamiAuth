@@ -1,20 +1,19 @@
 package com.auth.thekami.ui.about
 
+import com.auth.thekami.R
+
 internal const val ProjectUrl = "https://github.com/thekami-co/KamiAuth"
 internal const val HowToUseUrl = "https://blog.thekami.tech/posts/kamiauth-how-to-use"
 internal const val TermsUrl = "https://blog.thekami.tech/posts/kamiauth-terms"
 internal const val PrivacyPolicyUrl = "https://blog.thekami.tech/posts/kamiauth-privacy-policy"
-internal const val DiscordUrl = "https://discord.gg/BG8WUr3ace"
-internal const val SupportKoriUrl = "https://www.supportkori.com/thekami"
+internal const val SupportKoriUrl = "https://supportkori.com/thekami"
 internal const val SupportGuideUrl = "https://blog.thekami.tech/posts/support-thekami/support-thekami/"
 
-internal data class SocialLink(val label: String, val handle: String, val url: String)
+internal data class SocialLink(val label: String, val icon: Int, val url: String)
 
 internal val TheKamiSocialLinks = listOf(
-    SocialLink("GitHub", "thekami-co", "https://github.com/thekami-co"),
-    SocialLink("Discord", "TheKami community", DiscordUrl),
-    SocialLink("YouTube", "@thekamiofficial", "https://youtube.com/@thekamiofficial"),
-    SocialLink("X", "@thekamiofficial", "https://x.com/thekamiofficial"),
-    SocialLink("Instagram", "@thekami.tech", "https://www.instagram.com/thekami.tech/"),
-    SocialLink("Facebook", "TheKami on Facebook", "https://www.facebook.com/share/1JRRfhoeC4/")
+    SocialLink("Instagram", R.drawable.ic_brand_instagram, "https://www.instagram.com/thekami.tech/"),
+    SocialLink("LinkedIn", R.drawable.ic_brand_linkedin, "https://www.linkedin.com/company/thekamiofficial/"),
+    SocialLink("X", R.drawable.ic_social_x, "https://x.com/thekamiofficial"),
+    SocialLink("Discord", R.drawable.ic_brand_discord, "https://www.thekami.tech/discord")
 )

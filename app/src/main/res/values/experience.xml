@@ -46,7 +46,6 @@
     <string name="suggest_feature">Suggest a feature</string>
     <string name="report_a_bug">Report a bug</string>
     <string name="touch_feedback">Touch feedback</string>
-    <string name="touch_hint">Subtle haptics for scrolling, selection and adding accounts.</string>
     <string name="focus_search">Focus search on app start</string>
     <string name="minimize_copy">Minimize on copy from Home</string>
 </resources>
