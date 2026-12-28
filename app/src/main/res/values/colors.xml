@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="launcher_cat">#91DC39</color>
+    <color name="launcher_tail">#BBEB71</color>
+    <color name="launcher_outline">#38621B</color>
     <color name="keytail_green">#C1FF72</color>
     <color name="keytail_lime">#E1FFB9</color>
     <color name="startup_background">#100A09</color>

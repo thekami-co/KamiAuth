@@ -2,8 +2,14 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="1024" android:viewportHeight="1024">
     <!-- Centre the entire silhouette inside the 66 dp adaptive icon safe zone. -->
-    <group android:translateX="290" android:translateY="294.5">
-        <path android:fillColor="@color/keytail_lime" android:pathData="@string/keytail_tail" />
-        <path android:fillColor="@color/keytail_green" android:fillType="evenOdd" android:pathData="@string/keytail_body" />
+    <group android:translateX="290" android:translateY="294.5"
+        android:pivotX="222" android:pivotY="217.5" android:scaleX="0.97" android:scaleY="0.97">
+        <!-- Paint both outlines first so no dark seam crosses the tail joint. -->
+        <path android:pathData="@string/keytail_tail" android:strokeColor="@color/launcher_outline"
+            android:strokeWidth="22" android:strokeLineJoin="round" />
+        <path android:pathData="@string/keytail_body" android:strokeColor="@color/launcher_outline"
+            android:strokeWidth="22" android:strokeLineJoin="round" />
+        <path android:fillColor="@color/launcher_tail" android:pathData="@string/keytail_tail" />
+        <path android:fillColor="@color/launcher_cat" android:fillType="evenOdd" android:pathData="@string/keytail_body" />
     </group>
 </vector>
