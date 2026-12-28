@@ -126,7 +126,7 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
                             "trash" -> "recently deleted"
                             else -> "duplicate accounts"
                         }) }
-                    val showAbout = matches("${stringResource(R.string.title_about)} ${stringResource(R.string.privacy_policy)} ${stringResource(R.string.terms_of_service)} ${stringResource(R.string.github_title)} GitHub licenses credits")
+                    val showAbout = matches("${stringResource(R.string.title_about)} ${stringResource(R.string.privacy_policy)} ${stringResource(R.string.terms_of_service)} ${stringResource(R.string.github_title)} GitHub source available licenses credits")
                     if (!showAbout && results.isEmpty() && backupTargets.isEmpty()) {
                         Text(stringResource(R.string.no_settings), color = colors.onSurfaceVariant)
                     } else PreferenceCard {

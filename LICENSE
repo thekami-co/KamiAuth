@@ -1,0 +1,72 @@
+KamiAuth Source-Available License 1.0
+
+Copyright (c) 2026 TheKami and the respective KamiAuth contributors.
+All rights reserved except as expressly granted below.
+
+1. Scope
+
+This license applies to the original KamiAuth code, documentation, artwork
+and builds that carry this license (the Software). The official project is
+https://github.com/thekami-co/KamiAuth, maintained by TheKami. Each copyright
+holder licenses only the rights they control.
+
+2. Permissions
+
+Subject to these terms, you may, worldwide and without paying a license fee:
+
+  a. Install and use official releases for your own authentication needs,
+     including for your work accounts. You may keep private backup copies.
+  b. Read, clone, study, audit, build, run and modify the source privately
+     for personal use, testing or contributing to the official project.
+  c. Create a clearly identified GitHub fork, push changes to it and run
+     tests solely to prepare, discuss and submit contributions to the
+     official project. You may share patches with that project through its
+     issues and pull requests. Do not publish builds from your fork.
+  d. Share links to the official repository and official releases.
+
+Keep the copyright, license and attribution notices in copies and forks.
+
+3. Restrictions
+
+Unless separately authorized in writing by the relevant rights holders,
+you may not, directly or through another party:
+
+  a. Republish, mirror, distribute, sublicense, sell or otherwise make the
+     Software or modified versions available to others, except under 2(c).
+  b. Upload or offer any original, modified, renamed or repackaged version
+     on Google Play, another app store, an APK site, a website, a public
+     release page or any other distribution channel, even for free.
+  c. Incorporate the Software or any portion of it into a separate project,
+     product, library or service, or operate a service based on it.
+  d. Claim the Software as your own or use the KamiAuth or TheKami names,
+     logos or artwork to brand another offering or imply endorsement.
+
+These conditions do not limit rights provided by law, rights separately
+granted under GitHub's terms for public repositories, or your rights in
+code you own independently. Third-party components remain subject to their
+own licenses. See app/src/main/assets/third_party_notices.txt.
+
+4. Contributions
+
+You retain ownership of your contributions. By intentionally submitting a
+contribution for inclusion in KamiAuth under these terms, you confirm you
+have the right to submit it and grant TheKami a worldwide, perpetual,
+irrevocable, royalty-free, non-exclusive license to use, reproduce, modify,
+display, distribute and sublicense your contribution as part of KamiAuth,
+including official source releases, app store builds and future versions.
+You also license your contribution to recipients under this license.
+Identify any third-party material and its terms when submitting it.
+
+5. Termination and disclaimer
+
+Your permissions under this license terminate automatically if you breach
+these terms. Termination does not revoke licenses already granted for your
+contributions.
+
+To the extent permitted by applicable law, the Software is provided "as is",
+without warranties of any kind, including merchantability, fitness for a
+particular purpose and non-infringement. The copyright holders and
+contributors are not liable for damages arising from use of the Software,
+including data loss or loss of access to accounts.
+
+For separate permissions, contact info@thekami.tech.

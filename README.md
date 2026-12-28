@@ -4,6 +4,8 @@
 
 [Download the APK](https://github.com/thekami-co/KamiAuth/releases/latest) · [Google Play](https://play.google.com/store/apps/details?id=com.auth.thekami) · [How to use KamiAuth](https://blog.thekami.tech/posts/kamiauth-how-to-use) · [Report a bug](https://github.com/thekami-co/KamiAuth/issues) · [Contribute](#contributing)
 
+**Source available:** You can inspect the code, build it privately and submit improvements. The [license](LICENSE) restricts redistribution and reuse in other products.
+
 **Moving from another authenticator?** [Check the supported formats](#import-compatibility) and keep your old authenticator until you have successfully signed in with KamiAuth.
 
 ## Install and update
@@ -125,6 +127,8 @@ The [Android CI workflow](.github/workflows/ci.yml) runs on pull requests and pu
 
 ## Contributing
 
+Read the [contribution terms in section 4](LICENSE) before submitting a patch. You keep ownership of your work and grant TheKami permission to ship it as part of KamiAuth.
+
 1. Search [existing issues](https://github.com/thekami-co/KamiAuth/issues) before opening a new one. For larger features or changes to file formats, discuss the proposal first.
 2. Fork the repository and keep each pull request focused. Preserve existing vault data, backup compatibility and offline operation. Include regression tests for changes to OTP behavior, storage or imports.
 3. Run the relevant checks above. For UI changes, try light and dark themes, larger text, a small screen and Android Back. Use only synthetic accounts in examples and screenshots.
@@ -134,7 +138,11 @@ The [Android CI workflow](.github/workflows/ci.yml) runs on pull requests and pu
 
 **Sensitive reports:** Email [android@thekami.tech](mailto:android@thekami.tech) privately. For general inquiries, contact [info@thekami.tech](mailto:info@thekami.tech).
 
-**Licensing:** This repository currently has no project-wide license file. Please contact the maintainers about reuse or redistribution. Bundled libraries have their own [third-party notices](app/src/main/assets/third_party_notices.txt).
+## License
+
+KamiAuth uses the [KamiAuth Source-Available License 1.0](LICENSE). It allows private builds and contributions, including GitHub forks for pull requests. It is not an OSI open-source license. Do not publish fork builds, mirror the project, reuse it in another product or upload it to Google Play or other stores without separate permission. Share the official download links instead.
+
+For permission requests, contact [info@thekami.tech](mailto:info@thekami.tech). Third-party components keep their [own licenses and credits](app/src/main/assets/third_party_notices.txt).
 
 ## Support KamiAuth
 
