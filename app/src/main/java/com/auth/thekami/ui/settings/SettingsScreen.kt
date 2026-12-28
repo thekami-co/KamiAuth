@@ -159,11 +159,12 @@ private fun UpdatePreferences() {
 @Composable
 private fun AppearancePreferences(settings: AppSettings, selected: String?, busy: Boolean, viewModel: SettingsViewModel) {
     val context = LocalContext.current
-    PreferenceGroup(stringResource(R.string.setting_theme)) {
+    PreferenceCard {
         PreferenceAnchor("theme", selected) {
-            ThemePreference(settings.theme, !busy, viewModel::theme)
+            PreferenceChoice(stringResource(R.string.setting_theme), settings.theme, AppTheme.entries,
+                { it.label }, !busy, viewModel::theme)
         }
-        if (android.os.Build.VERSION.SDK_INT >= 31 && settings.theme == AppTheme.SYSTEM) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
             PreferenceDivider()
             PreferenceAnchor("dynamic", selected) {
                 Toggle(stringResource(R.string.setting_dynamic), settings.dynamicColor, !busy, viewModel::dynamicColor,
@@ -187,6 +188,11 @@ private fun AppearancePreferences(settings: AppSettings, selected: String?, busy
         }
         PreferenceDivider()
         PreferenceAnchor("packs", selected) { com.auth.thekami.icons.IconPackPreference() }
+        PreferenceDivider()
+        PreferenceAnchor("onlineLogos", selected) {
+            Toggle(stringResource(R.string.online_logos), settings.accountAppearance.onlineLogos, !busy, viewModel::onlineLogos,
+                summary = stringResource(R.string.online_logos_hint))
+        }
     }
 }
 
@@ -216,6 +222,10 @@ private fun GeneralPreferences(settings: AppSettings, selected: String?, busy: B
             summary = stringResource(R.string.next_visibility_hint)) }
     }
     PreferenceGroup(stringResource(R.string.interaction_group), stringResource(R.string.card_gestures)) {
+        PreferenceAnchor("trashButton", selected) {
+            Toggle(stringResource(R.string.show_trash_button), settings.showTrashButton, !busy, viewModel::trashButton)
+        }
+        PreferenceDivider()
         PreferenceAnchor("focus", selected) { Toggle(stringResource(R.string.focus_search), settings.focusSearch, !busy, viewModel::focusSearch) }
         PreferenceDivider()
         PreferenceAnchor("minimize", selected) { Toggle(stringResource(R.string.minimize_copy), settings.minimizeOnCopy, !busy, viewModel::minimizeCopy) }
@@ -232,9 +242,8 @@ private fun GeneralPreferences(settings: AppSettings, selected: String?, busy: B
 @Composable
 private fun ShortcutPreferences() {
     PreferenceGroup(stringResource(R.string.tiles_group), stringResource(R.string.tiles_hint)) {
-        PreferenceRow(stringResource(R.string.tile_add), stringResource(R.string.tile_add_hint))
-        PreferenceDivider()
-        PreferenceRow(stringResource(R.string.scan_qr), stringResource(R.string.tile_scan_hint))
+        PreferenceRow(stringResource(R.string.app_name), stringResource(R.string.tile_add_hint),
+            icon = { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_keytail_add), null) })
     }
 }
 

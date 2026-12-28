@@ -69,8 +69,8 @@ internal class AccountManagementViewModel @Inject constructor(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAccount: (String) -> Unit,
-                                     vm: AccountManagementViewModel = hiltViewModel(),
-                                     header: (@Composable () -> Unit)? = null, query: String = "") {
+                                     vm: AccountManagementViewModel = hiltViewModel()) {
+    var query by remember { mutableStateOf("") }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -84,13 +84,17 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
     }
     val report = if (!trash) vm.active.collectAsStateWithLifecycle().value else null
     val title = stringResource(if (trash) R.string.backup_trash else R.string.backup_duplicates)
-    VaultScaffold(title, onBack, header = header) {
+    VaultScaffold(title, onBack) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(PageGutter),
             verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
             if (entries == null && report == null && error == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (trash) {
                 item { Text(stringResource(R.string.trash_retention)) }
+                if (!deletedAccounts.isNullOrEmpty()) item {
+                    OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(R.string.search_accounts)) })
+                }
                 if (entries?.isEmpty() == true) item { SectionHeading(stringResource(if (query.isBlank()) R.string.trash_empty else R.string.no_matches)) }
                 if (!entries.isNullOrEmpty() && query.isBlank()) item {
                     val question = stringResource(R.string.empty_trash_question)

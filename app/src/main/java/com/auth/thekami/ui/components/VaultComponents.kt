@@ -64,12 +64,12 @@ internal fun VaultSheetFrame(title: String, onDismiss: () -> Unit, content: @Com
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VaultScaffold(title: String, onBack: () -> Unit, modifier: Modifier = Modifier,
-                          close: Boolean = false, header: (@Composable () -> Unit)? = null,
+                          close: Boolean = false,
                           actions: @Composable RowScope.() -> Unit = {},
                           snackbar: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val compact = LocalConfiguration.current.screenHeightDp < 480
-    val scrolling = if (header == null && !compact) modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else modifier
+    val scrolling = if (!compact) modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else modifier
     Scaffold(scrolling.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = snackbar, topBar = {
             val heading: @Composable () -> Unit = {
@@ -85,7 +85,6 @@ internal fun VaultScaffold(title: String, onBack: () -> Unit, modifier: Modifier
             val colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
                 scrolledContainerColor = MaterialTheme.colorScheme.background)
             when {
-                header != null -> header()
                 compact -> TopAppBar(title = heading, navigationIcon = navigation, actions = actions,
                     windowInsets = VaultTopBarInsets, colors = colors)
                 else -> MediumTopAppBar(title = heading, navigationIcon = navigation, actions = actions,

@@ -64,8 +64,7 @@ internal fun EditAccountScreen(id: String, onBack: () -> Unit, appearance: Accou
         } else if (action == AccountAction.EDIT) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             AccountCard(id, entry, viewModel, appearance.copy(identity = AccountIdentity.LOGO_AND_NAME), true,
-                copyHaptics = copyHaptics, onCopied = { viewModel.copied(id) })
-            com.auth.thekami.icons.ChooseAccountIcon(id)
+                logoDomain = account.details.logoDomain, copyHaptics = copyHaptics, onCopied = { viewModel.copied(id) })
             ManualEntryTabContent(entry, editBusy, onDirtyChange = { dirty = it }, editing = true, details = account.details,
                 accountControls = { canAdvance ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

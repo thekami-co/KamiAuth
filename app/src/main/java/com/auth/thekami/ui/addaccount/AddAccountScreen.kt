@@ -55,6 +55,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auth.thekami.R
+import com.auth.thekami.icons.LogoDomains
 import com.auth.thekami.fileio.FileExportImportViewModel
 import com.auth.thekami.fileio.ImportPreviewDialog
 import com.auth.thekami.fileio.TransferFeedback
@@ -324,7 +325,7 @@ internal fun ManualEntryTabContent(
         secret != initial?.secret.orEmpty() || type != (initial?.type ?: OtpType.TOTP) ||
         algorithm != (initial?.algorithm ?: OtpAlgorithm.SHA1) || digits != (initial?.digits ?: 6) ||
         period != (initial?.period ?: 30L).toString() || counter != savedCounter ||
-        notes != details.notes || tags != originalTags
+        notes != details.notes || tags != originalTags || fields.logoDomain != details.logoDomain
     SideEffect { onDirtyChange(dirty) }
 
     val serviceError = when {
@@ -347,7 +348,11 @@ internal fun ManualEntryTabContent(
     val timed = type == OtpType.TOTP
     val parameter = AccountInput.parameter(if (timed) period else counter, timed)
     val parameterError = if (parameter != null) null else if (timed) R.string.invalid_period else R.string.invalid_counter
-    val moreError = noteError ?: tagError ?: parameterError
+    val domain = remember(fields.logoDomain) {
+        if (fields.logoDomain.isBlank()) "" else LogoDomains.normalize(fields.logoDomain)
+    }
+    val domainError = if (domain == null) R.string.invalid_logo_domain else null
+    val moreError = domainError ?: noteError ?: tagError ?: parameterError
     val firstError = serviceError ?: nameError ?: keyError ?: moreError
     var attempted by remember { mutableStateOf(false) }
 
@@ -370,6 +375,8 @@ internal fun ManualEntryTabContent(
         }
         AnimatedVisibility(advanced) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FormField(fields.logoDomain, { fields.logoDomain = it }, R.string.logo_domain,
+                    domainError.takeIf { attempted }, !busy, KeyboardType.Uri)
                 OutlinedTextField(notes, { fields.notes = it }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(stringResource(R.string.private_notes)) }, minLines = 2, maxLines = 4,
                     isError = noteError != null, supportingText = fieldError(noteError))
@@ -397,12 +404,12 @@ internal fun ManualEntryTabContent(
         }
         Button(onClick = {
             attempted = true
-            if (firstError != null || parameter == null || parsedTags == null) {
+            if (firstError != null || parameter == null || parsedTags == null || domain == null) {
                 if (moreError != null) fields.advanced = true
             } else {
                 onSubmit(issuer, accountName.ifBlank { issuer.trim() }, secret, type, algorithm, digits,
                     if (timed) parameter else 30L, if (timed) 0L else parameter,
-                    AccountDetails(notes, parsedTags))
+                    AccountDetails(notes, parsedTags, domain))
             }
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy) {
             Text(stringResource(when {

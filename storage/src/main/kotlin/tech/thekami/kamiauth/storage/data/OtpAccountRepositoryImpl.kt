@@ -61,7 +61,7 @@ class OtpAccountRepositoryImpl @Inject constructor(
             val entry = (parsed as? OtpResult.Success)?.value ?: return null
             val detail = payload?.let {
                 val tags = it.getJSONArray("tags")
-                AccountDetails(it.getString("notes"), List(tags.length()) { i -> tags.getString(i) })
+                AccountDetails(it.getString("notes"), List(tags.length()) { i -> tags.getString(i) }, it.optString("logoDomain", ""))
             } ?: AccountDetails()
             OtpAccount(row.id, entry, row.createdAt, row.pinned, row.lastUsedAt, row.usageCount, detail)
         } catch (_: JSONException) {
@@ -81,7 +81,8 @@ class OtpAccountRepositoryImpl @Inject constructor(
         }
         val uri = uriBuilder.build(entry)
         val text = if (details == AccountDetails()) uri else JSONObject().put("version", 1).put("uri", uri)
-            .put("notes", details.notes).put("tags", JSONArray(details.tags)).toString()
+            .put("notes", details.notes).put("tags", JSONArray(details.tags))
+            .putOpt("logoDomain", details.logoDomain.ifEmpty { null }).toString()
         val bytes = text.toByteArray(Charsets.UTF_8)
         return try {
             (cipher.encrypt(bytes) as? CryptoResult.Success)?.value ?: fail(StorageError.EncryptionFailed)

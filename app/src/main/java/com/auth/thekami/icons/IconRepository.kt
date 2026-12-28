@@ -16,16 +16,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption.*
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-
-internal sealed interface IconChoice {
-    data class BuiltIn(val brand: IssuerBrand) : IconChoice
-    data class Pack(val file: File) : IconChoice
-    data class Gallery(val uri: Uri) : IconChoice
-}
 
 internal data class ResolvedIcon(val bitmap: Bitmap? = null, val brand: IssuerBrand? = null)
 internal data class IconIndex(val packs: List<InstalledPack> = emptyList(), val revision: Long = 0)
@@ -34,6 +27,7 @@ internal data class IconIndex(val packs: List<InstalledPack> = emptyList(), val 
 internal class IconRepository @Inject constructor(@ApplicationContext private val context: Context) {
     private val root by lazy { File(context.noBackupFilesDir, "account-icons") }
     private val disk by lazy { IconPackDisk(root) }
+    private val websites = WebsiteLogos(context)
     private val writes = Mutex()
     private val cache = LruCache<String, Bitmap>(32)
     private val current = MutableStateFlow(IconIndex())
@@ -66,38 +60,6 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
         }
     }
 
-    suspend fun select(id: String, value: IconChoice?) = withContext(Dispatchers.IO) {
-        writes.withLock {
-            load()
-            root.mkdirs()
-            val dest = choice(id)
-            if (value == null) Files.deleteIfExists(dest.toPath()) else {
-                val tmp = File.createTempFile("manual-", ".tmp", root)
-                try {
-                    tmp.outputStream().use { out ->
-                        when (value) {
-                            is IconChoice.BuiltIn -> out.write(value.brand.name.toByteArray())
-                            is IconChoice.Pack -> {
-                                val data = value.file.inputStream().use { it.readBounded(IconPackArchive.MaxImage) }
-                                IconRasterizer.render("png", data, out)
-                            }
-                            is IconChoice.Gallery -> {
-                                val data = checkNotNull(context.contentResolver.openInputStream(value.uri)).use {
-                                    it.readBounded(IconRasterizer.MaxGallery)
-                                }
-                                IconRasterizer.render(null, data, out)
-                            }
-                        }
-                        out.fd.sync()
-                    }
-                    Files.move(tmp.toPath(), dest.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-                } finally { tmp.delete() }
-            }
-            current.update { it.copy(revision = it.revision + 1) }
-        }
-        Unit
-    }
-
     suspend fun removeChoices(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
         writes.withLock {
             var success = true
@@ -128,22 +90,29 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
         } catch (_: Exception) { null }
     }
 
-    suspend fun preview(file: File) = withContext(Dispatchers.IO) { decode(file) }
-
     // Reads don't take the writer mutex. Never wait for a pack import before displaying a code.
-    suspend fun resolve(snapshot: IconIndex, id: String, issuer: String?, name: String): ResolvedIcon? = withContext(Dispatchers.IO) {
+    suspend fun resolve(snapshot: IconIndex, id: String, issuer: String?, name: String,
+                        domain: String, online: Boolean): ResolvedIcon? = withContext(Dispatchers.IO) {
+        if (domain.isNotEmpty()) {
+            IssuerBrand.match(domain)?.let { return@withContext ResolvedIcon(brand = it) }
+            websites.find(null, domain, online)?.let { file ->
+                decode(file)?.let { return@withContext ResolvedIcon(bitmap = it) }
+            }
+        }
+        // Keep showing previously saved choices; new accounts use automatic matching.
         val manual = choice(id)
         if (manual.length() in 1L..32L) {
             val brand = try { IssuerBrand.valueOf(manual.inputStream().use { it.readBounded(32) }.decodeToString()) }
             catch (_: Exception) { null }
             if (brand != null) return@withContext ResolvedIcon(brand = brand)
         } else decode(manual, "${manual.path}:${snapshot.revision}")?.let { return@withContext ResolvedIcon(bitmap = it) }
-        val key = iconMatchKey(issuer, name) ?: return@withContext null
-        for (pack in snapshot.packs) for (file in pack.matching(key)) {
+        val key = iconMatchKey(issuer, name)
+        if (key != null) for (pack in snapshot.packs) for (file in pack.matching(key)) {
             ensureActive()
             decode(file)?.let { return@withContext ResolvedIcon(bitmap = it) }
         }
-        null
+        if (domain.isNotEmpty() || IssuerBrand.match(issuer, name) != null) return@withContext null
+        websites.find(issuer, "", online)?.let { decode(it) }?.let { ResolvedIcon(bitmap = it) }
     }
 }
 

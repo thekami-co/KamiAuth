@@ -25,7 +25,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.settings.AppSettings
-import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.LockMethod
 import com.auth.thekami.ui.components.*
 
@@ -36,7 +35,9 @@ private val preferenceTargets = listOf(
     PreferenceTarget("relock", R.string.setting_duration, SettingsPage.SECURITY, "automatic timeout background immediate seconds"),
     PreferenceTarget("capture", R.string.setting_capture, SettingsPage.SECURITY, "screen capture privacy"),
     PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
-    PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "TheKami Dark Light Tokyo Night Cappadocia Midnight Ocean system palette appearance"),
+    PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "device dark light system appearance"),
+    PreferenceTarget("onlineLogos", R.string.online_logos, SettingsPage.APPEARANCE, "logo domain website icon download favicon"),
+    PreferenceTarget("trashButton", R.string.show_trash_button, SettingsPage.GENERAL, "home floating trash shortcut"),
     PreferenceTarget("help", R.string.support_group, SettingsPage.HELP, "offline help guide how to use KamiAuth blog troubleshooting instructions report bug suggest feature"),
     PreferenceTarget("faq", R.string.faq_title, SettingsPage.FAQ, "help support code not working"),
     PreferenceTarget("updates", R.string.app_updates, SettingsPage.UPDATES, "automatic checks release github play store version"),
@@ -111,7 +112,7 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
                     val results = preferenceTargets.filter { target ->
                         matches("${context.getString(target.label)} ${context.getString(target.page.title)} ${target.keywords}") &&
                             (target.id != "password" || settings.lockMethod == LockMethod.PASSWORD) &&
-                            (target.id != "dynamic" || (android.os.Build.VERSION.SDK_INT >= 31 && settings.theme == AppTheme.SYSTEM)) &&
+                            (target.id != "dynamic" || android.os.Build.VERSION.SDK_INT >= 31) &&
                             (target.id != "recents" || android.os.Build.VERSION.SDK_INT >= 33) &&
                             (target.id != "relock" || settings.lockMethod != LockMethod.NONE)
                     }

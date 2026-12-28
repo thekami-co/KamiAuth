@@ -39,8 +39,7 @@ enum class LockMethod(val label: String) {
 
 // Keep LIGHT, DARK and SYSTEM as stable keys for existing installations.
 enum class AppTheme(val label: String) {
-    DARK("TheKami Dark"), LIGHT("TheKami Light"), TOKYO_NIGHT("Tokyo Night"),
-    CAPPADOCIA("Cappadocia"), MIDNIGHT_OCEAN("Midnight Ocean"), SYSTEM("Follow system");
+    SYSTEM("Device"), DARK("Dark"), LIGHT("Light");
 
     fun resolve(systemDark: Boolean): AppTheme = when (this) {
         SYSTEM -> if (systemDark) DARK else LIGHT
@@ -48,7 +47,11 @@ enum class AppTheme(val label: String) {
     }
 
     companion object {
-        fun fromStored(value: String?): AppTheme = entries.firstOrNull { it.name == value } ?: SYSTEM
+        fun fromStored(value: String?): AppTheme = when (value) {
+            "TOKYO_NIGHT", "MIDNIGHT_OCEAN", "DARK" -> DARK
+            "CAPPADOCIA", "LIGHT" -> LIGHT
+            else -> SYSTEM
+        }
     }
 }
 enum class AccountIdentity { LOGO, NAME, LOGO_AND_NAME }
@@ -58,7 +61,8 @@ data class AccountAppearance(
     val identity: AccountIdentity = AccountIdentity.LOGO,
     val density: AccountDensity = AccountDensity.COMFORTABLE,
     val showCurrent: Boolean = true,
-    val showNext: Boolean = true
+    val showNext: Boolean = true,
+    val onlineLogos: Boolean = false
 )
 
 data class AppSettings(
@@ -78,6 +82,7 @@ data class AppSettings(
     val lastBackup: Long = 0L,
     val showGestureHint: Boolean = true,
     val touchFeedback: Boolean = true,
+    val showTrashButton: Boolean = true,
     val focusSearch: Boolean = false,
     val minimizeOnCopy: Boolean = false
 )
@@ -88,6 +93,8 @@ class AppSettingsRepository @Inject constructor(
 ) {
     private object Keys {
         val TOUCH = booleanPreferencesKey("touch_feedback")
+        val TRASH_BUTTON = booleanPreferencesKey("home_trash_button")
+        val ONLINE_LOGOS = booleanPreferencesKey("online_logos")
         val FOCUS_SEARCH = booleanPreferencesKey("focus_search")
         val MINIMIZE_COPY = booleanPreferencesKey("minimize_on_copy")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
@@ -128,7 +135,8 @@ class AppSettingsRepository @Inject constructor(
                 identity = AccountIdentity.entries.find { it.name == prefs[Keys.IDENTITY] } ?: AccountIdentity.LOGO,
                 density = AccountDensity.entries.find { it.name == prefs[Keys.DENSITY] } ?: AccountDensity.COMFORTABLE,
                 showCurrent = prefs[Keys.SHOW_CURRENT] ?: true,
-                showNext = prefs[Keys.SHOW_NEXT] ?: true
+                showNext = prefs[Keys.SHOW_NEXT] ?: true,
+                onlineLogos = prefs[Keys.ONLINE_LOGOS] ?: false
             ),
             sort = AccountSort.entries.find { it.name == prefs[Keys.SORT] } ?: AccountSort.MANUAL,
             showUsername = prefs[Keys.SHOW_USERNAME] ?: true,
@@ -137,6 +145,7 @@ class AppSettingsRepository @Inject constructor(
             lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L,
             showGestureHint = prefs[Keys.GESTURE_HINT_SEEN] != true,
             touchFeedback = prefs[Keys.TOUCH] ?: true,
+            showTrashButton = prefs[Keys.TRASH_BUTTON] ?: true,
             focusSearch = prefs[Keys.FOCUS_SEARCH] ?: false,
             minimizeOnCopy = prefs[Keys.MINIMIZE_COPY] ?: false
         )
@@ -151,6 +160,8 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setTouchFeedback(value: Boolean) { context.settingsDataStore.edit { it[Keys.TOUCH] = value } }
+    suspend fun setTrashButton(value: Boolean) { context.settingsDataStore.edit { it[Keys.TRASH_BUTTON] = value } }
+    suspend fun setOnlineLogos(value: Boolean) { context.settingsDataStore.edit { it[Keys.ONLINE_LOGOS] = value } }
     suspend fun setFocusSearch(value: Boolean) { context.settingsDataStore.edit { it[Keys.FOCUS_SEARCH] = value } }
     suspend fun setMinimizeCopy(value: Boolean) { context.settingsDataStore.edit { it[Keys.MINIMIZE_COPY] = value } }
     suspend fun setCopyHaptics(enabled: Boolean) {

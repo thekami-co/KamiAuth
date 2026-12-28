@@ -31,6 +31,8 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
     fun recents(hidden: Boolean) = save { repository.setHideRecents(hidden) }
     fun copyHaptics(enabled: Boolean) = save { repository.setCopyHaptics(enabled) }
     fun touchFeedback(enabled: Boolean) = save { repository.setTouchFeedback(enabled) }
+    fun trashButton(enabled: Boolean) = save { repository.setTrashButton(enabled) }
+    fun onlineLogos(enabled: Boolean) = save { repository.setOnlineLogos(enabled) }
     fun focusSearch(enabled: Boolean) = save { repository.setFocusSearch(enabled) }
     fun minimizeCopy(enabled: Boolean) = save { repository.setMinimizeCopy(enabled) }
     fun duration(value: AutoLockDuration) = save { repository.setAutoLockDuration(value) }

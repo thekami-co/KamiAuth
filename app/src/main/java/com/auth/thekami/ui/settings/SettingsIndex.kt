@@ -40,7 +40,7 @@ internal fun SettingsIndex(data: () -> Unit, open: (SettingsPage) -> Unit, about
     val context = LocalContext.current
     if (play) {
         IndexRow(R.string.more_apps, { context.openPublicPage(PlayDeveloperPage, play = true) }) {
-            Icon(painterResource(R.drawable.ic_apps_grid), null)
+            Icon(painterResource(R.drawable.ic_play_store), null)
         }
     }
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }

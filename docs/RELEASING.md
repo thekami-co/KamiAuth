@@ -17,8 +17,12 @@ commits a version bump to `main`.
 After JVM tests, Android instrumentation, and both signed builds pass, the
 publisher revalidates the version and uses the same outputs. It uploads
 `KamiAuth-v<version>.apk` and `KamiAuth-v<version>.aab` as separate assets,
-then makes the release public as **KamiAuth v<version>**. Notes are generated
-unless `docs/releases/<version>.md` provides curated notes. Download directly
+then makes the release public as **KamiAuth v<version>**. Write a descriptive
+commit body for each change. Group user-facing changes under Added, Updated
+and Removed as applicable. Keep sensitive details out of commit messages.
+Put the complete release summary in `docs/releases/<version>.md`. If absent,
+CI uses the subjects and bodies of all commits since the last public release.
+Download directly
 from **Releases → Assets**; do not download the automatic source archive or
 the internal Actions handoff artifact. No debug builds are uploaded, and
 nothing is sent to Google Play.

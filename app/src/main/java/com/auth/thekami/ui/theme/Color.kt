@@ -11,9 +11,6 @@ internal data class ThemePalette(val accent: Color, val scheme: ColorScheme, val
 private val palettes = mapOf(
     AppTheme.DARK to palette(true, 0x100A09, 0xC1FF72, 0x211F1D, 0xC1FF72, 0xF5EDE8, 0xC9C0B8, 0x928A82),
     AppTheme.LIGHT to palette(false, 0xFFFFFF, 0x719F37, 0xF5F5F5, 0x42651A, 0x20251D, 0x4E5848, 0x687361),
-    AppTheme.TOKYO_NIGHT to palette(true, 0x1A1B2E, 0xBB9AF7, 0x24283B, 0xBB9AF7, 0xF0ECFA, 0xCBC3DB, 0x9D91B3),
-    AppTheme.CAPPADOCIA to palette(false, 0xE9DCC9, 0xA65D42, 0xF5EBDD, 0x783A27, 0x322319, 0x594337, 0x836755),
-    AppTheme.MIDNIGHT_OCEAN to palette(true, 0x101E2B, 0x5EEAD4, 0x1A3040, 0x5EEAD4, 0xEAF8FA, 0xB8D1D8, 0x82A5AF),
 )
 
 internal fun paletteFor(theme: AppTheme, systemDark: Boolean = false): ThemePalette =

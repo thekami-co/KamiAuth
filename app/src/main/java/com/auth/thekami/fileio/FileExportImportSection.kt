@@ -36,7 +36,7 @@ import com.auth.thekami.ui.settings.PreferenceAnchor
 @Composable
 fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBackup: Long = 0L,
                  onDuplicates: (() -> Unit)? = null, onTrash: (() -> Unit)? = null, onQrImport: (() -> Unit)? = null,
-                 target: String? = null,
+                 target: String? = null, recovery: Boolean = false,
                  viewModel: FileExportImportViewModel = hiltViewModel(),
                  qrViewModel: ExportViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -82,7 +82,13 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         stringResource(R.string.last_backup, android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date(lastBackup)))
     val setup = onImported != null
     fun chooseFile() = launchPicker { open.launch(arrayOf("*/*")) }
-    VaultPage(stringResource(if (setup) R.string.setup_import else R.string.title_data_backup), safeBack) {
+    val title = when {
+        setup -> R.string.setup_import
+        recovery -> R.string.recovery_title
+        else -> R.string.title_data_backup
+    }
+    VaultPage(stringResource(title), safeBack) {
+        if (recovery) Text(stringResource(R.string.welcome_backup_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         TransferFeedback(state)
         if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }

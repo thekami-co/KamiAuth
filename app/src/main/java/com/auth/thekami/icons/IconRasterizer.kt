@@ -11,7 +11,6 @@ import java.io.OutputStream
 
 internal object IconRasterizer {
     const val ThumbnailSize = 160
-    const val MaxGallery = 12 * 1024 * 1024
     private const val SvgNamespace = "http://www.w3.org/2000/svg"
     private const val XlinkNamespace = "http://www.w3.org/1999/xlink"
     private val elements = setOf("svg", "g", "defs", "title", "desc", "path", "rect", "circle", "ellipse", "line",

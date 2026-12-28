@@ -12,6 +12,8 @@
     <string name="guide_kami">Select a .kami backup or KamiAuth JSON export. Review the accounts before saving.</string>
     <string name="toggle_selection">Toggle selection</string>
     <string name="select_all">Select all</string>
+    <string name="selection_more">More</string>
+    <string name="selection_less">Less</string>
     <string name="selection_count">%1$d selected</string>
     <string name="pin">Pin</string>
     <string name="pinned">Pinned</string>

@@ -45,7 +45,9 @@
     <string name="no_matches">No matching accounts</string>
     <string name="try_another_search">Try another issuer, username or email.</string>
     <string name="import_accounts">Import accounts</string>
-    <string name="backup_reminder">Plan for recovery</string>
+    <string name="recovery_title">Recovery</string>
+    <string name="pull_recovery">Swipe up for recovery</string>
+    <string name="release_recovery">Release to open</string>
     <string name="open_navigation">Open navigation</string>
     <string name="search_accounts">Search accounts</string>
     <string name="close_search">Close search</string>

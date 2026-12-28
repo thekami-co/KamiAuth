@@ -27,6 +27,7 @@ internal class AccountDraft : ViewModel() {
         var period by mutableStateOf(initial?.period?.toString() ?: "30")
         var counterDraft by mutableStateOf<String?>(null)
         var notes by mutableStateOf(details.notes)
+        var logoDomain by mutableStateOf(details.logoDomain)
         var tags by mutableStateOf(details.tags.joinToString(", "))
         var advanced by mutableStateOf(false)
     }

@@ -3,10 +3,7 @@ package com.auth.thekami.icons
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,11 +20,7 @@ import com.auth.thekami.R
 import com.auth.thekami.ui.components.IssuerBrand
 import com.auth.thekami.ui.components.PreferenceLink
 import com.auth.thekami.ui.components.VaultSheet
-import com.auth.thekami.ui.components.VaultSheetFrame
-import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 private fun Brand(brand: IssuerBrand, size: Dp) {
@@ -36,12 +29,13 @@ private fun Brand(brand: IssuerBrand, size: Dp) {
 }
 
 @Composable
-internal fun AccountIcon(id: String, issuer: String?, name: String, size: Dp,
+internal fun AccountIcon(id: String, issuer: String?, name: String, size: Dp, domain: String, online: Boolean,
                          vm: IconViewModel = hiltViewModel(), fallback: @Composable () -> Unit) {
     val index by vm.repository.index.collectAsStateWithLifecycle()
-    key(id, issuer, name, index.revision) {
+    key(id, issuer, name, domain, online, index.revision) {
         val resolved by produceState<ResolvedIcon?>(null) {
-            value = try { vm.repository.resolve(index, id, issuer, name) }
+            if (index.revision == 0L) return@produceState
+            value = try { vm.repository.resolve(index, id, issuer, name, domain, online) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { null }
         }
@@ -81,78 +75,5 @@ internal fun IconPackPreference(vm: IconViewModel = hiltViewModel()) {
                     Text(stringResource(R.string.remove_pack))
                 } })
         }
-    }
-}
-
-private data class Pick(val title: String, val source: String, val choice: IconChoice)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChooseAccountIcon(id: String, vm: IconViewModel = hiltViewModel()) {
-    var open by rememberSaveable(id) { mutableStateOf(false) }
-    val index by vm.repository.index.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    val error by vm.error.collectAsStateWithLifecycle()
-    fun select(choice: IconChoice?) = vm.perform { vm.repository.select(id, choice); open = false }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) select(IconChoice.Gallery(uri))
-    }
-    val label = stringResource(R.string.choose_account_icon)
-    TextButton({ open = true }) { Text(label) }
-    if (!open) return
-    val builtIn = stringResource(R.string.built_in_icons)
-    val options by produceState<List<Pick>>(emptyList(), index, builtIn) {
-        value = withContext(Dispatchers.Default) {
-            buildList {
-                IssuerBrand.entries.forEach { add(Pick(it.name, builtIn, IconChoice.BuiltIn(it))) }
-                index.packs.forEach { pack -> pack.definition.icons.forEachIndexed { i, icon ->
-                    add(Pick(icon.name, "${pack.definition.name} · ${icon.category}", IconChoice.Pack(pack.image(i))))
-                } }
-            }
-        }
-    }
-    var query by remember { mutableStateOf("") }
-    val matches by produceState<List<Pick>>(emptyList(), options, query) {
-        val term = query.trim()
-        val source = options
-        value = if (term.isEmpty()) source else withContext(Dispatchers.Default) {
-            source.filter { it.title.contains(term, true) || it.source.contains(term, true) }
-        }
-    }
-    VaultSheetFrame(label, { open = false; vm.clearError() }) {
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-            item {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.search_icons)) })
-                PreferenceLink(stringResource(R.string.automatic_icon), enabled = !busy) { select(null) }
-                PreferenceLink(stringResource(R.string.choose_gallery), enabled = !busy) {
-                    try { gallery.launch("image/*") }
-                    catch (_: android.content.ActivityNotFoundException) { vm.pickerUnavailable() }
-                    catch (_: SecurityException) { vm.pickerUnavailable() }
-                }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (matches.isEmpty() && options.isNotEmpty()) Text(stringResource(R.string.no_icons))
-            }
-            items(matches) { item ->
-                ListItem(headlineContent = { Text(item.title) }, supportingContent = { Text(item.source) },
-                    modifier = Modifier.clickable(enabled = !busy) { select(item.choice) },
-                    leadingContent = {
-                        when (val choice = item.choice) {
-                            is IconChoice.BuiltIn -> Brand(choice.brand, 32.dp)
-                            is IconChoice.Pack -> Preview(choice.file, vm)
-                            is IconChoice.Gallery -> Unit
-                        }
-                    })
-            }
-        }
-    }
-}
-
-@Composable
-private fun Preview(file: File, vm: IconViewModel) {
-    key(file) {
-        val bitmap by produceState<android.graphics.Bitmap?>(null) { value = vm.repository.preview(file) }
-        Box(Modifier.size(32.dp)) { bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } }
     }
 }

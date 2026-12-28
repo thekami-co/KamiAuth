@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected as isSelected
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -53,7 +54,7 @@ import tech.thekami.kamiauth.otp.*
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewModel, appearance: AccountAppearance,
-                         showUsername: Boolean, copyHaptics: Boolean = false,
+                         showUsername: Boolean, logoDomain: String, copyHaptics: Boolean = false,
                          onCopied: () -> Unit = {}, onActions: (() -> Unit)? = null,
                          pinned: Boolean = false, selected: Boolean = false, onSelect: (() -> Unit)? = null) {
     val now = if (entry.type == OtpType.TOTP) {
@@ -91,20 +92,22 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
         AccountDensity.SPACIOUS -> 164.dp
     }
     val compact = appearance.density == AccountDensity.COMPACT
-    val shape = RoundedCornerShape(8.dp)
     val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(if (selected) 18.dp else 8.dp)
+    val fill by animateColorAsState(if (selected) colors.secondaryContainer else colors.surfaceContainer,
+        animationSpec = tween(165), label = "Account selection")
     Surface(Modifier.fillMaxWidth().clip(shape).semantics { if (onSelect != null) isSelected = selected }.combinedClickable(
         enabled = current != null || onActions != null, onClickLabel = stringResource(if (onSelect == null) R.string.copy_current_code else R.string.toggle_selection),
         onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = onSelect ?: copy
-    ), shape = shape, color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
-        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null) {
+    ), shape = shape, color = fill, border = if (selected) BorderStroke(2.dp, colors.primary) else null) {
         Box {
             if (window != null) CycleEdge(window.secondsRemaining, entry.period)
             Column(Modifier.fillMaxWidth().heightIn(min = minimumHeight).padding(horizontal = 16.dp,
                 vertical = if (compact) 10.dp else 18.dp), verticalArrangement = Arrangement.Center) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    if (selected || pinned) {
+                    if (onSelect != null || pinned) {
                         if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.size(22.dp), tint = colors.primary)
+                        else if (onSelect != null) Box(Modifier.size(22.dp).border(1.5.dp, colors.outline, CircleShape))
                         else Icon(painterResource(R.drawable.ic_account_pin), stringResource(R.string.pinned), Modifier.size(20.dp), tint = colors.primary)
                         Spacer(Modifier.width(8.dp))
                     }
@@ -117,7 +120,9 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
                     if (appearance.identity != AccountIdentity.NAME) {
                         Spacer(Modifier.width(12.dp))
                         val size = if (appearance.identity == AccountIdentity.LOGO) 26.dp else 21.dp
-                        AccountIcon(id, issuer, entry.accountName, size) { IssuerMark(issuer, entry.accountName, title, size) }
+                        AccountIcon(id, issuer, entry.accountName, size, logoDomain, appearance.onlineLogos) {
+                            IssuerMark(issuer, entry.accountName, title, size)
+                        }
                     }
                 }
                 Spacer(Modifier.height(if (compact) 4.dp else 8.dp))

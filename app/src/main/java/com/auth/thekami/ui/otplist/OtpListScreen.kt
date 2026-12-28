@@ -2,8 +2,8 @@ package com.auth.thekami.ui.otplist
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.ui.platform.LocalContext
 import com.auth.thekami.ui.components.LocalTouch
 import com.auth.thekami.ui.components.scrollFeedback
@@ -34,10 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
@@ -65,22 +61,22 @@ private val VaultMaximumWidth = 1040.dp
 internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                   onManual: () -> Unit, onScan: () -> Unit, onGallery: () -> Unit,
                   onAccountAction: (String, AccountAction) -> Unit, onBackup: () -> Unit,
-                  reminder: Boolean, onReorder: () -> Unit,
+                  onTrash: () -> Unit, onRecovery: () -> Unit, onReorder: () -> Unit,
                   viewModel: OtpListViewModel = hiltViewModel()) {
     val result by viewModel.displayed.collectAsStateWithLifecycle()
     val vault = result.vault
     val accounts = result.accounts
     val issuerCounts = result.issuerCounts
-    val homeQuery by viewModel.query.collectAsStateWithLifecycle()
-    var trash by rememberSaveable { mutableStateOf(false) }
-    var trashQuery by remember { mutableStateOf("") }
-    val query = if (trash) trashQuery else homeQuery
+    val query by viewModel.query.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf(settings.focusSearch) }
     val touch = LocalTouch.current
     val activity = LocalContext.current as? android.app.Activity
     var menu by remember { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    val showActions by remember(grid) {
+        derivedStateOf { !grid.canScrollBackward || !grid.lastScrolledForward }
+    }
     var previousSort by rememberSaveable { mutableStateOf(settings.sort) }
     LaunchedEffect(settings.sort, result.sort, vault.loading) {
         if (!vault.loading && result.sort == settings.sort && previousSort != settings.sort) {
@@ -104,130 +100,130 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     val closeSearch = {
         keyboard?.hide()
         viewModel.query.value = ""
-        trashQuery = ""
         search = false
     }
-    BackHandler(selecting || menu || search || trash) {
+    BackHandler(selecting || menu || search) {
         when {
             selecting -> if (!busy) selected = emptySet()
             menu -> menu = false
-            search -> closeSearch()
-            else -> trash = false
+            else -> closeSearch()
         }
     }
     val header: @Composable () -> Unit = {
         Box {
-            Column {
-                if (selecting) SelectionHeader(selected.size, accounts.size, busy,
-                    { selected = accounts.mapTo(hashSetOf()) { it.id } }, { selected = emptySet() })
-                else {
-                    HomeToolbar(search, query, { if (trash) trashQuery = it.take(256) else viewModel.query.value = it.take(256) },
-                        closeSearch, { touch.tick(); search = true }, { touch.tick(); closeSearch(); onSettings() },
-                        if (trash) null else ({ touch.tick(); keyboard?.hide(); sorting = true }))
-                    AnimatedVisibility(!search, enter = expandVertically(tween(200)) + fadeIn(tween(150)),
-                        exit = shrinkVertically(tween(180)) + fadeOut(tween(100))) {
-                        HomeTabs(trash) { touch.tick(); trash = it }
-                    }
-                }
-            }
+            if (selecting) SelectionHeader(selected.size, accounts.size, busy,
+                { selected = accounts.mapTo(hashSetOf()) { it.id } }, { selected = emptySet() })
+            else HomeToolbar(search, query, { viewModel.query.value = it.take(256) },
+                closeSearch, { touch.tick(); search = true }, { touch.tick(); closeSearch(); onSettings() },
+                { touch.tick(); keyboard?.hide(); sorting = true })
             MenuShade(menu) { menu = false }
         }
     }
-    if (trash) {
-        AccountManagementScreen(true, { trash = false }, {}, header = header, query = trashQuery)
-        return
-    }
-    Scaffold(Modifier.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing, topBar = header,
-        bottomBar = {
-            if (selecting) SelectionDock(accounts.filter { it.id in selected }, busy, error,
-                onOpen = { id, action -> selected = emptySet(); onAccountAction(id, action) },
-                onApply = { operation -> viewModel.applySelection(selected, operation) { selected = emptySet(); touch.success() } })
-        }) { insets ->
-        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val bottomInset = insets.calculateBottomPadding()
-        // Keep the controls clear of navigation and IME; the grid can scroll behind the bar.
-        BoxWithConstraints(Modifier.fillMaxSize().padding(
-            start = insets.calculateStartPadding(direction), top = insets.calculateTopPadding(),
-            end = insets.calculateEndPadding(direction),
-        ).consumeWindowInsets(insets)) {
-            BoxWithConstraints(Modifier.align(Alignment.TopCenter).widthIn(max = VaultMaximumWidth).fillMaxSize()) {
-                val fontScale = LocalDensity.current.fontScale
-                val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
-                val gap = when (settings.accountAppearance.density) {
-                    AccountDensity.COMPACT -> 8.dp
-                    AccountDensity.COMFORTABLE -> 16.dp
-                    AccountDensity.SPACIOUS -> 20.dp
-                }
-                LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
-                        bottom = bottomInset + if (search || selecting) 20.dp else 100.dp),
-                    horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    if (vault.loading || vault.error != null || vault.unreadable > 0) item(span = { GridItemSpan(maxLineSpan) }) {
-                        when {
-                            vault.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                            vault.error != null -> Text(vault.error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                            vault.unreadable > 0 -> Text(stringResource(R.string.unreadable_accounts, vault.unreadable), color = MaterialTheme.colorScheme.error)
-                        }
+    val recovery = !search && !selecting && !sorting && !menu && accounts.isNotEmpty() && !vault.loading && vault.error == null
+    RecoveryPull(recovery, !grid.canScrollForward && !grid.isScrollInProgress, onRecovery) {
+        Scaffold(Modifier.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing, topBar = header,
+            bottomBar = {
+                if (selecting) SelectionDock(accounts.filter { it.id in selected }, busy, error,
+                    onOpen = { id, action -> selected = emptySet(); onAccountAction(id, action) },
+                    onApply = { operation -> viewModel.applySelection(selected, operation) { selected = emptySet(); touch.success() } })
+            }) { insets ->
+            val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val bottomInset = insets.calculateBottomPadding()
+            // Keep the controls clear of navigation and IME; the grid can scroll behind the bar.
+            BoxWithConstraints(Modifier.fillMaxSize().padding(
+                start = insets.calculateStartPadding(direction), top = insets.calculateTopPadding(),
+                end = insets.calculateEndPadding(direction),
+            ).consumeWindowInsets(insets)) {
+                BoxWithConstraints(Modifier.align(Alignment.TopCenter).widthIn(max = VaultMaximumWidth).fillMaxSize()) {
+                    val fontScale = LocalDensity.current.fontScale
+                    val columns = if (maxWidth >= TwoColumnWidth * fontScale.coerceAtLeast(1f)) 2 else 1
+                    val gap = when (settings.accountAppearance.density) {
+                        AccountDensity.COMPACT -> 8.dp
+                        AccountDensity.COMFORTABLE -> 16.dp
+                        AccountDensity.SPACIOUS -> 20.dp
                     }
-                    if (!vault.loading && vault.error == null && accounts.isEmpty() && query == result.query &&
-                        (vault.unreadable == 0 || vault.accounts.isNotEmpty())) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            val noMatches = search && query.isNotBlank()
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(if (noMatches) Icons.Default.Search else Icons.Default.Lock, null,
-                                    Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text(stringResource(if (noMatches) R.string.no_matches else R.string.empty_vault),
-                                    style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                                Text(stringResource(if (noMatches) R.string.try_another_search else R.string.empty_vault_hint),
-                                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
+                            bottom = bottomInset + if (search || selecting) 20.dp else 100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        if (vault.loading || vault.error != null || vault.unreadable > 0) item(span = { GridItemSpan(maxLineSpan) }) {
+                            when {
+                                vault.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                vault.error != null -> Text(vault.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                vault.unreadable > 0 -> Text(stringResource(R.string.unreadable_accounts, vault.unreadable), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        if (!vault.loading && vault.error == null && accounts.isEmpty() && query == result.query &&
+                            (vault.unreadable == 0 || vault.accounts.isNotEmpty())) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                val noMatches = search && query.isNotBlank()
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(if (noMatches) Icons.Default.Search else Icons.Default.Lock, null,
+                                        Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Text(stringResource(if (noMatches) R.string.no_matches else R.string.empty_vault),
+                                        style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                                    Text(stringResource(if (noMatches) R.string.try_another_search else R.string.empty_vault_hint),
+                                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (!search) FilledTonalButton(onBackup, Modifier.padding(top = 8.dp)) {
+                                        Text(stringResource(R.string.import_accounts))
+                                    }
+                                }
+                            }
+                        }
+                        items(accounts, key = { it.id }) { account ->
+                            val duplicateIssuer = (issuerCounts[account.otpAuthUri.issuer?.lowercase(java.util.Locale.ROOT)] ?: 0) > 1
+                            AccountCard(account.id, account.otpAuthUri, viewModel, settings.accountAppearance, settings.showUsername || duplicateIssuer,
+                                logoDomain = account.details.logoDomain, copyHaptics = settings.copyHaptics,
+                                pinned = account.pinned, selected = account.id in selected,
+                                onSelect = if (selecting) ({ toggle(account.id) }) else null,
+                                onCopied = {
+                                    viewModel.copied(account.id)
+                                    if (settings.minimizeOnCopy) activity?.moveTaskToBack(true)
+                                }, onActions = { keyboard?.hide(); toggle(account.id) })
+                        }
+                        if (settings.showGestureHint && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.card_gestures), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (!search) FilledTonalButton(onBackup, Modifier.padding(top = 8.dp)) {
-                                    Text(stringResource(R.string.import_accounts))
+                                IconButton(viewModel::dismissGestureHint) {
+                                    Icon(Icons.Default.Close, stringResource(R.string.dismiss_card_hint), Modifier.size(18.dp))
                                 }
                             }
                         }
                     }
-                    items(accounts, key = { it.id }) { account ->
-                        val duplicateIssuer = (issuerCounts[account.otpAuthUri.issuer?.lowercase(java.util.Locale.ROOT)] ?: 0) > 1
-                        AccountCard(account.id, account.otpAuthUri, viewModel, settings.accountAppearance, settings.showUsername || duplicateIssuer,
-                            copyHaptics = settings.copyHaptics,
-                            pinned = account.pinned, selected = account.id in selected,
-                            onSelect = if (selecting) ({ toggle(account.id) }) else null,
-                            onCopied = {
-                                viewModel.copied(account.id)
-                                if (settings.minimizeOnCopy) activity?.moveTaskToBack(true)
-                            }, onActions = { keyboard?.hide(); toggle(account.id) })
-                    }
-                    if (settings.showGestureHint && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.card_gestures), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            IconButton(viewModel::dismissGestureHint) {
-                                Icon(Icons.Default.Close, stringResource(R.string.dismiss_card_hint), Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                    if (reminder && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                        TextButton(onBackup) { Text(stringResource(R.string.backup_reminder)) }
+                }
+                val actionsVisible = !search && !selecting && (menu || showActions)
+                val fabPadding = Modifier.padding(horizontal = 16.dp).padding(bottom = bottomInset + 16.dp)
+                FloatingControl(actionsVisible && settings.showTrashButton && !menu,
+                    Modifier.align(Alignment.BottomStart).then(fabPadding)) {
+                    FloatingActionButton({ touch.tick(); onTrash() }, containerColor = MaterialTheme.colorScheme.onSurface,
+                        contentColor = MaterialTheme.colorScheme.surface, shape = CircleShape) {
+                        Icon(painterResource(R.drawable.ic_trash_line), stringResource(R.string.backup_trash), Modifier.size(24.dp))
                     }
                 }
-            }
-            if (!search && !selecting) {
                 MenuShade(menu) { menu = false }
-                AddAccountMenu(
-                    expanded = menu,
-                    onToggle = { touch.tick(); menu = !menu },
-                    onScan = { touch.tick(); menu = false; onScan() },
-                    onGallery = { touch.tick(); menu = false; onGallery() },
-                    onManual = { touch.tick(); menu = false; onManual() },
-                    maxMenuHeight = (maxHeight - bottomInset - 96.dp).coerceAtLeast(48.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp).padding(bottom = bottomInset + 16.dp),
-                )
+                FloatingControl(actionsVisible, Modifier.align(Alignment.BottomEnd).then(fabPadding)) {
+                    AddAccountMenu(
+                        expanded = menu,
+                        onToggle = { touch.tick(); menu = !menu },
+                        onScan = { touch.tick(); menu = false; onScan() },
+                        onGallery = { touch.tick(); menu = false; onGallery() },
+                        onManual = { touch.tick(); menu = false; onManual() },
+                        maxMenuHeight = (maxHeight - bottomInset - 96.dp).coerceAtLeast(48.dp),
+                    )
+                }
             }
         }
     }
     if (sorting) AccountSortSheet(settings.sort, { sorting = false }, { sorting = false; closeSearch(); onReorder() })
+}
+
+@Composable
+private fun FloatingControl(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(visible, modifier, enter = scaleIn(tween(210)) + fadeIn(tween(140)),
+        exit = scaleOut(tween(170)) + fadeOut(tween(150))) { content() }
 }
 
 @Composable
@@ -239,33 +235,12 @@ private fun BoxScope.MenuShade(visible: Boolean, close: () -> Unit) {
 }
 
 @Composable
-private fun HomeTabs(trash: Boolean, select: (Boolean) -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        .horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(false, true).forEach { deleted ->
-            val active = deleted == trash
-            val fill = if (active) accent else MaterialTheme.colorScheme.surfaceContainerHigh
-            val ink = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-            Row(Modifier.clip(CircleShape).background(fill).selectable(active, role = Role.Tab) { select(deleted) }
-                .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (deleted) Icon(painterResource(R.drawable.ic_trash_line), null, Modifier.size(18.dp), tint = ink)
-                Text(stringResource(if (deleted) R.string.backup_trash else R.string.all_accounts_tab), color = ink,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-}
-
-@Composable
 private fun AddAccountMenu(expanded: Boolean, onToggle: () -> Unit, onScan: () -> Unit,
-                           onGallery: () -> Unit, onManual: () -> Unit, maxMenuHeight: Dp, modifier: Modifier = Modifier) {
+                           onGallery: () -> Unit, onManual: () -> Unit, maxMenuHeight: Dp) {
     val motion = updateTransition(expanded, label = "Quick add")
     val progress by motion.animateFloat(transitionSpec = { tween(if (targetState) 260 else 180) },
         label = "Menu expansion") { if (it) 1f else 0f }
-    Column(modifier, horizontalAlignment = Alignment.End) {
+    Column(horizontalAlignment = Alignment.End) {
         if (expanded || motion.currentState || motion.isRunning) {
             Column(Modifier.padding(end = 4.dp, bottom = 12.dp).heightIn(max = maxMenuHeight).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -304,14 +279,14 @@ private fun AddOption(label: Int, icon: Int, enabled: Boolean, progress: () -> F
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit, closeSearch: () -> Unit,
-                        startSearch: () -> Unit, openSettings: () -> Unit, sort: (() -> Unit)?) {
+                        startSearch: () -> Unit, openSettings: () -> Unit, sort: () -> Unit) {
     Crossfade(search, animationSpec = tween(160), label = "Vault toolbar") { searching ->
         if (!searching) CenterAlignedTopAppBar(
             title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
                 fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(openSettings) { Icon(Icons.Default.Menu, stringResource(R.string.settings_title)) } },
             actions = {
-                if (sort != null) IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
+                IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
                 IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) }
             },
             windowInsets = VaultTopBarInsets, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -327,7 +302,7 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
             }, navigationIcon = { IconButton(openSettings) { Icon(Icons.Default.Menu, stringResource(R.string.settings_title)) } },
                 actions = {
-                    if (sort != null) IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
+                    IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
                     IconButton(closeSearch) { Icon(Icons.Default.Close, stringResource(R.string.close_search)) }
                 }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 windowInsets = VaultTopBarInsets)

@@ -89,6 +89,9 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         }
         composable("reorder") { ReorderScreen(back, currentSettings.value) }
         composable(Screen.About.route) { AboutScreen(back) }
+        composable("recovery", enterTransition = { fadeIn(tween(230)) }) {
+            BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
+        }
         composable(Screen.Support.route) {
             SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.HELP)
         }
@@ -114,13 +117,13 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         composable(Screen.OtpList.route) {
             com.auth.thekami.updates.UpdatePromptTarget(checkOnResume = true)
             val config = currentSettings.value
-            val shouldRemind = config.lastBackup == 0L || System.currentTimeMillis() - config.lastBackup > 30L * 86_400_000L
             OtpListScreen(config, openSettings, manual, scan,
                 { nav.navigate("add_gallery") { launchSingleTop = true } },
                 { id, action ->
                     val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
                     nav.navigate(route) { launchSingleTop = true }
-                }, backup, shouldRemind, reorder)
+                }, backup, { nav.navigate("trash") { launchSingleTop = true } },
+                { nav.navigate("recovery") { launchSingleTop = true } }, reorder)
         }
     }
     LaunchedEffect(settings.onboardingDone) {
@@ -129,15 +132,9 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         }
     }
     LaunchedEffect(shortcut) {
-        when (shortcut) {
-            MainActivity.ACTION_ADD -> {
-                if (settings.onboardingDone) manual() else setupActions.manual()
-                consumeShortcut()
-            }
-            MainActivity.ACTION_SCAN -> {
-                if (settings.onboardingDone) scan() else setupActions.scan()
-                consumeShortcut()
-            }
+        if (shortcut == MainActivity.ACTION_ADD) {
+            if (settings.onboardingDone) scan() else setupActions.scan()
+            consumeShortcut()
         }
     }
 }

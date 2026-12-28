@@ -31,11 +31,12 @@ The `.aab` is an Android App Bundle for distribution. The source archives are fo
 | Task | What to do |
 | --- | --- |
 | Copy a code | Tap a card. TOTP codes refresh with time. Copying an HOTP code does not advance its counter; advance it explicitly when needed. |
-| Manage accounts | Touch and hold a card to select it. Edit, share or show a QR for one account. Select more cards to pin, tag or move them to Trash together. |
+| Manage accounts | Touch and hold a card to select it. Edit, share or show a QR for one account. Choose **More** or select multiple cards to pin, tag or move them to Trash together. |
 | Find and organize | Search by service, account or tag. Sort by name, usage or date, or choose **Custom** to arrange cards yourself. Review duplicates in **Settings → Data & Backup**. |
-| Change the layout | In **Settings → Theme**, choose a palette, card density, account labels and icons. Bundled logos and imported icon packs work offline. Supported Android 13+ launchers can theme the Keytail app icon. |
+| Change the layout | In **Settings → Theme**, choose Device, Dark or Light. All three support wallpaper colors on Android 12+. Adjust card spacing, labels and logos here too. Supported Android 13+ launchers can theme the Keytail app icon. |
 | Control visibility | In **Settings → General**, choose whether to show usernames, current codes and next codes. Hiding the current code also hides the next one. Configure haptics, startup search and minimize-on-copy here. |
-| Find a setting | Tap the search icon in Settings. Android Quick Settings tiles also provide shortcuts to add an account or scan a QR. |
+| Add accounts quickly | Edit Android Quick Settings and add **KamiAuth** (the cat with a plus). Tap the tile to scan a QR, choose an image or enter a setup key. |
+| Reach Trash and Recovery | Swipe down to bring the floating buttons back. The Trash shortcut can be hidden in **Settings → General**. At the end of your accounts, swipe up again and release at the prompt to open Recovery. |
 | Undo a deletion | Open **Settings → Data & Backup → Trash** and restore the account within 30 days. Emptying Trash or permanently deleting an entry cannot be undone in the app. |
 
 ## Back up and restore
@@ -75,6 +76,7 @@ File imports are limited to **4 MiB** and up to **2,000 entries**. Direct Authy 
 - **Vault:** KamiAuth stores encrypted account data locally in Room. Android Keystore protects the device key used for AES-256-GCM encryption. Portable `.kami` v1 backups use a separate password-derived key (PBKDF2-HMAC-SHA256, 600,000 iterations) and AES-GCM.
 - **App lock:** On a new installation, app lock is off and screenshot protection is on. Choose **Settings → Security → Unlock method** to set an app password or a supported device authentication method. Configure auto-lock and recent-apps privacy there. Keep a backup before changing access settings.
 - **Camera and files:** Camera access is for QR scanning. You can enter a key manually or select a QR image instead. Android's file picker lets you choose where to read and save backups.
+- **Optional logos:** Bundled logos and installed icon packs work offline. **Settings → Theme → Download missing logos** is off by default. If enabled, KamiAuth matches service names locally using [2FA Directory](https://2fa.directory/) data. It requests icons from `icons.bitwarden.net` for matched domains or the website domain you enter under advanced account options. This reveals the domain and your IP address to that service. The request does not include the account name, password, setup key or OTP. Images are cached privately on the device. Android can clear the cache. Domain overrides and cached logos are not part of `.kami` backups.
 - **Network:** Automatic update checks are on by default. Play installations use Google Play; other installations check the public GitHub latest-release endpoint. These checks do not send vault entries, OTP codes or keys. Turn them off in **Settings → App updates**. External help and project links open outside KamiAuth.
 
 [Privacy policy](https://blog.thekami.tech/posts/kamiauth-privacy-policy) · [Terms of service](https://blog.thekami.tech/posts/kamiauth-terms)

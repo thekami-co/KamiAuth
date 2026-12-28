@@ -35,12 +35,7 @@
 
         <service android:name=".fileio.EnteKdfService" android:exported="false" android:process=":ente_kdf" />
         <service android:name=".shortcuts.AddAccountTile" android:exported="true"
-            android:label="Add New Account" android:icon="@drawable/ic_quick_add"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
-        </service>
-        <service android:name=".shortcuts.ScanAccountTile" android:exported="true"
-            android:label="Scan QR" android:icon="@drawable/ic_quick_scan"
+            android:label="@string/app_name" android:icon="@drawable/ic_keytail_add"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>

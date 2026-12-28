@@ -13,9 +13,6 @@ class ThemePaletteTest {
         val expected = mapOf(
             AppTheme.DARK to listOf(0x100A09, 0xC1FF72, 0x211F1D),
             AppTheme.LIGHT to listOf(0xFFFFFF, 0x719F37, 0xF5F5F5),
-            AppTheme.TOKYO_NIGHT to listOf(0x1A1B2E, 0xBB9AF7, 0x24283B),
-            AppTheme.CAPPADOCIA to listOf(0xE9DCC9, 0xA65D42, 0xF5EBDD),
-            AppTheme.MIDNIGHT_OCEAN to listOf(0x101E2B, 0x5EEAD4, 0x1A3040),
         )
         assertEquals(AppTheme.entries.filterNot { it == AppTheme.SYSTEM }, expected.keys.toList())
         expected.forEach { (theme, colors) ->
@@ -29,6 +26,9 @@ class ThemePaletteTest {
         AppTheme.entries.forEach { assertEquals(it, AppTheme.fromStored(it.name)) }
         assertEquals(AppTheme.SYSTEM, AppTheme.fromStored("unknown"))
         assertEquals(AppTheme.SYSTEM, AppTheme.fromStored(null))
+        assertEquals(AppTheme.DARK, AppTheme.fromStored("TOKYO_NIGHT"))
+        assertEquals(AppTheme.DARK, AppTheme.fromStored("MIDNIGHT_OCEAN"))
+        assertEquals(AppTheme.LIGHT, AppTheme.fromStored("CAPPADOCIA"))
         assertEquals(AppTheme.DARK, AppTheme.SYSTEM.resolve(systemDark = true))
         assertEquals(AppTheme.LIGHT, AppTheme.SYSTEM.resolve(systemDark = false))
     }

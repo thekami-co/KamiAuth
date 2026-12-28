@@ -155,7 +155,7 @@ class MainActivity : FragmentActivity() {
         if (shortcut != null) showSplash = false
     }
 
-    private fun shortcutOf(intent: Intent?): String? = intent?.action?.takeIf { it == ACTION_ADD || it == ACTION_SCAN }
+    private fun shortcutOf(intent: Intent?): String? = intent?.action?.takeIf { it == ACTION_ADD }
 
     private fun applyProtection(protect: Boolean) {
         if (protect) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -218,6 +218,5 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val ACTION_ADD = "com.auth.thekami.ADD_ACCOUNT"
-        const val ACTION_SCAN = "com.auth.thekami.SCAN_ACCOUNT"
     }
 }

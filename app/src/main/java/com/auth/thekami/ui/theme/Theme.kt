@@ -21,7 +21,7 @@ import android.graphics.Color as AndroidColor
 fun KamiAuthTheme(theme: AppTheme = AppTheme.SYSTEM, dynamicColor: Boolean = false, content: @Composable () -> Unit) {
     val palette = paletteFor(theme, isSystemInDarkTheme())
     val context = LocalContext.current
-    val scheme = if (Build.VERSION.SDK_INT >= 31 && theme == AppTheme.SYSTEM && dynamicColor) {
+    val scheme = if (Build.VERSION.SDK_INT >= 31 && dynamicColor) {
         if (palette.isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else palette.scheme
     SideEffect {

@@ -8,7 +8,7 @@
     <string name="identity_large">Large logo and name</string>
     <string name="identity_name">Name only</string>
     <string name="identity_small">Small logo and name</string>
-    <string name="card_gestures">Tap a card to copy. Touch and hold for Edit, QR, Share or Delete.</string>
+    <string name="card_gestures">Tap to copy. Touch and hold to select. Choose More to pin, tag or move to Trash.</string>
     <string name="sort_accounts">Sort accounts</string>
     <string name="sort_custom">Custom</string>
     <string name="sort_recent">Recently used</string>
