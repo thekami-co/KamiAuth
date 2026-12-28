@@ -1,0 +1,51 @@
+package com.auth.thekami.ui.onboarding
+
+import android.graphics.drawable.Animatable2
+import android.graphics.drawable.AnimatedVectorDrawable
+import android.graphics.drawable.Drawable
+import android.widget.ImageView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.auth.thekami.R
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun KeytailSplash(onFinished: () -> Unit) {
+    // The first frame matches Android 12's unbacked 288 dp splash vector.
+    Box(Modifier.fillMaxSize().background(colorResource(R.color.startup_background)),
+        contentAlignment = Alignment.Center) {
+        AndroidView(
+            modifier = Modifier.size(288.dp),
+            factory = { context ->
+                ImageView(context).apply {
+                    val animation = context.getDrawable(R.drawable.keytail_awakening) as AnimatedVectorDrawable
+                    setImageDrawable(animation)
+                    animation.registerAnimationCallback(object : Animatable2.AnimationCallback() {
+                        override fun onAnimationEnd(drawable: Drawable) = onFinished()
+                    })
+                    animation.start()
+                }
+            },
+            onReset = null,
+            onRelease = { view ->
+                val animation = view.drawable as AnimatedVectorDrawable
+                animation.clearAnimationCallbacks()
+                animation.stop()
+            }
+        )
+    }
+    // Never strand startup if a device drops the render-thread callback.
+    LaunchedEffect(Unit) {
+        delay(2500)
+        onFinished()
+    }
+}

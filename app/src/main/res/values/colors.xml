@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#000000</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="keytail_green">#579D19</color>
+    <color name="keytail_lime">#8DCA43</color>
+    <color name="splash_cat">@color/keytail_green</color>
+    <color name="splash_key">@color/keytail_lime</color>
     <color name="startup_background">#FFFFFF</color>
     <bool name="startup_light_bars">true</bool>
 </resources>

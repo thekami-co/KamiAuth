@@ -2,6 +2,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.KamiAuth" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/startup_background</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/startup_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/keytail_sleeping</item>
         <item name="android:statusBarColor">@color/startup_background</item>
         <item name="android:navigationBarColor">@color/startup_background</item>
         <item name="android:windowLightStatusBar">@bool/startup_light_bars</item>

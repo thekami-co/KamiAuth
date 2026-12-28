@@ -1,5 +1,6 @@
 package com.auth.thekami
 
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
@@ -31,6 +32,7 @@ import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AppSettingsRepository
 import com.auth.thekami.settings.LockMethod
 import com.auth.thekami.ui.lock.LockScreen
+import com.auth.thekami.ui.onboarding.KeytailSplash
 import com.auth.thekami.ui.theme.KamiAuthTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,7 @@ class MainActivity : FragmentActivity() {
     private var authBusy by mutableStateOf(false)
     private var methods by mutableStateOf(emptySet<LockMethod>())
     private var shortcut by mutableStateOf<String?>(null)
+    private var showSplash by mutableStateOf(false)
 
     private val credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         // Never accept a credential result for a different configured policy.
@@ -73,6 +76,7 @@ class MainActivity : FragmentActivity() {
         applyProtection(true)
         enableEdgeToEdge()
         shortcut = shortcutOf(intent)
+        showSplash = savedInstanceState == null && shortcut == null && ValueAnimator.areAnimatorsEnabled()
         lifecycleScope.launch {
             repository.settings.catch { settingsFailed = true; settings = null; applyProtection(true) }
                 .collect { next ->
@@ -94,6 +98,7 @@ class MainActivity : FragmentActivity() {
                         settingsFailed -> Box(contentAlignment = Alignment.Center) {
                             Text("Security settings cannot be read. Your vault has not been deleted.")
                         }
+                        showSplash -> KeytailSplash { showSplash = false }
                         config == null -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         config.lockMethod == LockMethod.NONE || unlocked -> screenState.SaveableStateProvider("vault") {
                             com.auth.thekami.ui.components.TouchHost(config.touchFeedback) {
@@ -140,6 +145,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         shortcut = shortcutOf(intent)
+        if (shortcut != null) showSplash = false
     }
 
     private fun shortcutOf(intent: Intent?): String? = intent?.action?.takeIf { it == ACTION_ADD || it == ACTION_SCAN }

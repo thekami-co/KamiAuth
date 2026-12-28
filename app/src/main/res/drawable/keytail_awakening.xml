@@ -1,0 +1,43 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/keytail_sleeping">
+    <target android:name="leftEar">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="-7"
+                android:valueType="floatType" android:startOffset="90" android:duration="105"
+                android:repeatCount="1" android:repeatMode="reverse" />
+        </aapt:attr>
+    </target>
+    <target android:name="rightEar">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="6"
+                android:valueType="floatType" android:startOffset="160" android:duration="110"
+                android:repeatCount="1" android:repeatMode="reverse" />
+        </aapt:attr>
+    </target>
+    <target android:name="cat">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="pathData" android:valueType="pathType"
+                android:valueFrom="@string/keytail_asleep" android:valueTo="@string/keytail_awake"
+                android:startOffset="320" android:duration="310" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="tail">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="0" android:valueTo="3" android:startOffset="530" android:duration="165" />
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="3" android:valueTo="-2" android:duration="215" />
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="-2" android:valueTo="0" android:duration="150" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="keytail">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="alpha" android:valueType="floatType"
+                android:valueFrom="1" android:valueTo="0" android:startOffset="1060" android:duration="140" />
+        </aapt:attr>
+    </target>
+</animated-vector>
