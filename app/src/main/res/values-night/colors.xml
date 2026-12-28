@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_cat">#C1FF72</color>
+    <color name="splash_tail">#E1FFB9</color>
+    <color name="splash_outline">@android:color/transparent</color>
+    <color name="startup_background">#100A09</color>
+    <bool name="startup_light_bars">false</bool>
+</resources>
