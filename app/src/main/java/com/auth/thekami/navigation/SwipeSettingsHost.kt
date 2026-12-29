@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,10 +34,11 @@ internal val LocalMenuOpen = compositionLocalOf { false }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SwipeSettingsHost(
+    menuOpen: Boolean,
+    onSettled: (Boolean) -> Unit,
     home: @Composable (swipe: Modifier, open: () -> Unit) -> Unit,
     settings: @Composable (swipe: Modifier, close: () -> Unit) -> Unit,
 ) {
-    var lastOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val touch = LocalTouch.current
     val colors = MaterialTheme.colorScheme
@@ -47,7 +47,7 @@ internal fun SwipeSettingsHost(
         val velocity = with(LocalDensity.current) { 420.dp.toPx() }
         val panel = remember(width, velocity) {
             AnchoredDraggableState(
-                initialValue = lastOpen,
+                initialValue = menuOpen,
                 anchors = DraggableAnchors { false at 0f; true at width },
                 positionalThreshold = { it * .5f },
                 velocityThreshold = { velocity },
@@ -57,8 +57,9 @@ internal fun SwipeSettingsHost(
         }
         val visible by remember(panel) { derivedStateOf { panel.requireOffset() > 0f } }
         val progress by remember(panel) { derivedStateOf { (panel.requireOffset() / width).coerceIn(0f, 1f) } }
+        val settled by rememberUpdatedState(onSettled)
         LaunchedEffect(panel) {
-            snapshotFlow { panel.settledValue }.collect { lastOpen = it }
+            snapshotFlow { panel.settledValue }.collect { settled(it) }
         }
         LaunchedEffect(panel, touch) {
             snapshotFlow { progress >= .5f }.drop(1).collect { touch.tick() }
@@ -84,9 +85,11 @@ internal fun SwipeSettingsHost(
         if (visible) {
             Box(Modifier.fillMaxSize().graphicsLayer {
                 translationX = (progress - 1f) * size.width
+                shape = RoundedCornerShape(slideRadius(1f - progress))
+                clip = progress < 1f
                 shadowElevation = 14.dp.toPx()
             }.background(colors.background)) {
-                CompositionLocalProvider(LocalMenuOpen provides lastOpen) { settings(swipe, close) }
+                CompositionLocalProvider(LocalMenuOpen provides menuOpen) { settings(swipe, close) }
             }
         }
     }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
@@ -28,9 +30,11 @@ import com.auth.thekami.ui.settings.SettingsViewModel
 @Composable
 fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: () -> Unit) {
     val nav = rememberNavController()
+    // The menu is part of Home, not a separate destination. Keep its return state
+    // alive even when Home is disposed underneath a search or a nested result.
+    val menuOpen = rememberSaveable { mutableStateOf(false) }
     val currentSettings = rememberUpdatedState(settings)
     val start = remember { if (settings.onboardingDone) Screen.OtpList.route else Screen.Welcome.route }
-    val back: () -> Unit = { if (nav.previousBackStackEntry != null) nav.popBackStack() }
     val manual: () -> Unit = { nav.navigate(Screen.Manual.route) { launchSingleTop = true } }
     val scan: () -> Unit = { nav.navigate(Screen.AddAccount.route) { launchSingleTop = true } }
     val reorder: () -> Unit = { nav.navigate("reorder") { launchSingleTop = true } }
@@ -57,57 +61,68 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         else nav.navigate("settings/${page.name}/${focus ?: "none"}")
     }
     DepthNavHost(nav, start) {
-        page(Screen.Welcome.route) {
+        page(Screen.Welcome.route) { _, _ ->
             val busy by setup.busy.collectAsStateWithLifecycle()
             val error by setup.error.collectAsStateWithLifecycle()
             OnboardingScreen(finishSetup, setupActions, busy, error)
         }
-        page("setup_file") { BackupScreen(back, onImported = finishSetup, onQrImport = setupActions.scan) }
-        page("setup_scan") { AddAccountScreen(finishSetup, back, onImported = finishSetup) }
-        page("setup_manual") { AddAccountScreen(finishSetup, back, manual = true) }
-        page(SearchRoute) { com.auth.thekami.ui.settings.SettingsSearch(currentSettings.value, back, openPage,
-            backupTarget, { nav.navigate(Screen.About.route) }) }
-        page("settings/{page}/{focus}") { entry ->
+        page("setup_file") { _, back -> BackupScreen(back, onImported = finishSetup, onQrImport = setupActions.scan) }
+        page("setup_scan") { _, back -> AddAccountScreen(finishSetup, back, onImported = finishSetup) }
+        page("setup_manual") { _, back -> AddAccountScreen(finishSetup, back, manual = true) }
+        page(SearchRoute) { _, back ->
+            com.auth.thekami.ui.settings.SettingsSearch(currentSettings.value, back, openPage,
+                backupTarget, { nav.navigate(Screen.About.route) })
+        }
+        page("settings/{page}/{focus}") { entry, back ->
             val destination = SettingsPage.valueOf(checkNotNull(entry.arguments?.getString("page")))
             val focus = entry.arguments?.getString("focus")?.takeUnless { it == "none" }
             SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget,
                 reorder, openPage, page = destination, selected = focus)
         }
-        page("reorder") { ReorderScreen(back, currentSettings.value) }
-        page(Screen.About.route) {
+        page("reorder") { _, back -> ReorderScreen(back, currentSettings.value) }
+        page(Screen.About.route) { _, back ->
             AboutScreen(back) { nav.navigate(Screen.Credits.route) { launchSingleTop = true } }
         }
-        page(Screen.Credits.route) {
+        page(Screen.Credits.route) { _, back ->
             CreditsScreen(back, open = { nav.navigate("credits/$it") { launchSingleTop = true } })
         }
-        page("credits/{index}") { entry ->
+        page("credits/{index}") { entry, back ->
             CreditsScreen(back, index = entry.arguments?.getString("index")?.toIntOrNull())
         }
-        page("recovery") {
+        page("recovery") { _, back ->
             BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
         }
-        page(Screen.Backup.route) { BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
+        page(Screen.Backup.route) { _, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
-        page("backup/{target}") { entry -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
+        page("backup/{target}") { entry, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan,
             target = entry.arguments?.getString("target")) }
-        page("duplicates") { AccountManagementScreen(false, back, { nav.navigate("account/$it") }) }
-        page("trash") { AccountManagementScreen(true, back, {}) }
-        page(Screen.AddAccount.route) { AddAccountScreen(back, back) }
-        page("add_gallery") { AddAccountScreen(back, back, openGallery = true) }
-        page(Screen.Manual.route) { AddAccountScreen(back, back, manual = true) }
-        page(Screen.Detail.route) { entry ->
+        page("duplicates") { _, back -> AccountManagementScreen(false, back, { nav.navigate("account/$it") }) }
+        page("trash") { _, back -> AccountManagementScreen(true, back, {}) }
+        page(Screen.AddAccount.route) { _, back -> AddAccountScreen(back, back) }
+        page("add_gallery") { _, back -> AddAccountScreen(back, back, openGallery = true) }
+        page(Screen.Manual.route) { _, back -> AddAccountScreen(back, back, manual = true) }
+        page(Screen.Detail.route) { entry, back ->
             EditAccountScreen(entry.arguments?.getString("id").orEmpty(), back, currentSettings.value.accountAppearance,
                 copyHaptics = currentSettings.value.copyHaptics)
         }
-        page("account/{id}/{action}") { entry ->
+        page("account/{id}/{action}") { entry, back ->
             val action = AccountAction.entries.firstOrNull { it.name == entry.arguments?.getString("action") } ?: AccountAction.EDIT
             EditAccountScreen(entry.arguments?.getString("id").orEmpty(), back, currentSettings.value.accountAppearance, action,
                 copyHaptics = currentSettings.value.copyHaptics)
         }
-        page(Screen.OtpList.route) {
+        page(Screen.OtpList.route) { home, _ ->
             val config = currentSettings.value
-            SwipeSettingsHost(home = { swipe, open ->
+            // A row can be tapped before the opening spring settles. Pin the return
+            // destination now; ignore late drag events from the outgoing Home layer.
+            fun fromMenu(action: () -> Unit) {
+                if (nav.currentBackStackEntry !== home) return
+                menuOpen.value = true
+                action()
+            }
+            SwipeSettingsHost(menuOpen.value, onSettled = { open ->
+                if (nav.currentBackStackEntry === home) menuOpen.value = open
+            }, home = { swipe, open ->
                 OtpListScreen(config, open, manual, scan,
                     { nav.navigate("add_gallery") { launchSingleTop = true } },
                     { id, action ->
@@ -116,7 +131,12 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                     }, backup, { nav.navigate("trash") { launchSingleTop = true } },
                     { nav.navigate("recovery") { launchSingleTop = true } }, reorder, swipe)
             }, settings = { swipe, close ->
-                SettingsScreen(config, close, { nav.navigate(Screen.About.route) }, backupTarget, reorder, openPage, menuSwipe = swipe)
+                SettingsScreen(config, close,
+                    onAbout = { fromMenu { nav.navigate(Screen.About.route) } },
+                    onBackup = { target -> fromMenu { backupTarget(target) } },
+                    onReorder = { fromMenu(reorder) },
+                    open = { page, focus -> fromMenu { openPage(page, focus) } },
+                    menuSwipe = swipe)
             })
         }
     }

@@ -3,6 +3,8 @@ package com.auth.thekami.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,7 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -69,9 +70,11 @@ internal fun PreferenceRow(title: String, summary: String? = null, modifier: Mod
 @Composable
 internal fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit, summary: String? = null) {
     val touch = LocalTouch.current
-    PreferenceRow(label, summary, enabled = enabled, trailing = {
-        Switch(checked, onCheckedChange = { touch.tick(); change(it) }, enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = label })
+    PreferenceRow(label, summary, modifier = Modifier.toggleable(checked, enabled, Role.Switch) {
+        touch.tick()
+        change(it)
+    }, enabled = enabled, trailing = {
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     })
 }
 
@@ -102,9 +105,12 @@ internal fun <T> PreferenceOptions(value: T, options: List<T>, label: @Composabl
             options.forEachIndexed { index, option ->
                 if (index > 0) PreferenceDivider()
                 val title = label(option)
-                PreferenceRow(title, enabled = enabled, trailing = {
-                    RadioButton(option == value, onClick = { feedback.tick(); onSelect(option) }, enabled = enabled,
-                        modifier = Modifier.semantics { contentDescription = title })
+                val selected = option == value
+                PreferenceRow(title, modifier = Modifier.selectable(selected, enabled, Role.RadioButton) {
+                    feedback.tick()
+                    onSelect(option)
+                }, enabled = enabled, trailing = {
+                    RadioButton(selected, onClick = null, enabled = enabled)
                 })
             }
         }

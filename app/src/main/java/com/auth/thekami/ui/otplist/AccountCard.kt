@@ -5,7 +5,8 @@ import android.content.ClipboardManager
 import android.os.PersistableBundle
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -91,9 +92,10 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
     }
     val compact = appearance.density == AccountDensity.COMPACT
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (selected) 18.dp else 8.dp)
-    val fill by animateColorAsState(if (selected) colors.secondaryContainer else colors.surfaceContainer,
-        animationSpec = tween(165), label = "Account selection")
+    // Animate only the interaction. A theme change must update text and fill together.
+    val selection by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "Account selection")
+    val shape = RoundedCornerShape((8 + 10 * selection).dp)
+    val fill = lerp(colors.surfaceContainer, colors.secondaryContainer, selection)
     Surface(Modifier.fillMaxWidth().clip(shape).semantics { if (onSelect != null) isSelected = selected }.combinedClickable(
         enabled = current != null || onActions != null, onClickLabel = stringResource(if (onSelect == null) R.string.copy_current_code else R.string.toggle_selection),
         onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = onSelect ?: copy
@@ -167,7 +169,7 @@ private fun CycleEdge(seconds: Long, period: Long) {
     val description = pluralStringResource(R.plurals.otp_seconds_left, seconds.toInt(), seconds)
     val progress = remember(period) { Animatable(seconds.toFloat() / period) }
     val colors = MaterialTheme.colorScheme
-    val color by animateColorAsState(if (seconds <= 5) colors.error else colors.primary, tween(160), label = "Expiry")
+    val expiry by animateFloatAsState(if (seconds <= 5) 1f else 0f, tween(160), label = "Expiry")
     LaunchedEffect(seconds, period) {
         val left = 1000L - Math.floorMod(System.currentTimeMillis(), 1000L)
         val end = (seconds - 1).toFloat() / period
@@ -175,7 +177,7 @@ private fun CycleEdge(seconds: Long, period: Long) {
         progress.animateTo(end, tween(left.toInt(), easing = LinearEasing))
     }
     Canvas(Modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics { contentDescription = description }) {
-        drawRect(color, size = Size(size.width * progress.value, size.height))
+        drawRect(lerp(colors.primary, colors.error, expiry), size = Size(size.width * progress.value, size.height))
     }
 }
 

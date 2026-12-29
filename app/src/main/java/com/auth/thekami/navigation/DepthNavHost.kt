@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,29 +44,40 @@ import androidx.navigation.compose.LocalOwnersProvider
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import com.auth.thekami.ui.components.LocalTouch
+import com.auth.thekami.ui.otplist.RecoveryWaveExit
 
 /** Pass swipes through the same exit callback as the toolbar, including unsaved form guards. */
 internal val LocalPageSwipe = compositionLocalOf<@Composable (() -> Unit) -> Modifier> { { Modifier } }
 
-internal val SearchBarWidth = 176.dp
-internal val SearchBarHeight = 56.dp
+internal fun searchBarWidth(available: Dp, fontScale: Float): Dp {
+    val ideal = (available * .64f).coerceIn(224.dp, 304.dp) + 60.dp * (fontScale - 1f).coerceIn(0f, 1f)
+    return ideal.coerceAtMost((available - 32.dp).coerceAtLeast(SearchBarHeight))
+}
+
+internal fun slideRadius(offset: Float) = (30f * (offset * 5f).coerceIn(0f, 1f)).dp
+internal val SearchBarHeight = 60.dp
 internal val SearchBarGap = 20.dp
 internal const val SearchRoute = "settings_search"
 
 // Clip in layer coordinates so the search field never reflows as the pill grows.
 private class SearchClip(val closed: Float, val scale: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
-        val x = (size.width - (size.width * (1f - closed) + SearchBarWidth.toPx() * closed) / scale) / 2f
         val y = (size.height - (size.height * (1f - closed) + SearchBarHeight.toPx() * closed) / scale) / 2f
-        Outline.Rounded(RoundRect(x, y, size.width - x, size.height - y,
-            CornerRadius(SearchBarHeight.toPx() * closed / (2f * scale))))
+        Outline.Rounded(RoundRect(0f, y, size.width, size.height - y,
+            CornerRadius(slideRadius(closed).toPx() / scale)))
     }
 }
 
-internal class PageGraph {
+// Outgoing pages can still receive a second tap or an async completion while
+// the next page is entering. Only the entry that requested Back may be popped.
+private fun NavHostController.popFrom(entry: NavBackStackEntry) {
+    if (currentBackStackEntry === entry && previousBackStackEntry != null) popBackStack()
+}
+
+internal class PageGraph(private val nav: NavHostController) {
     val screens = mutableMapOf<String, @Composable (NavBackStackEntry) -> Unit>()
-    fun page(route: String, render: @Composable (NavBackStackEntry) -> Unit) {
-        screens[route] = render
+    fun page(route: String, render: @Composable (NavBackStackEntry, () -> Unit) -> Unit) {
+        screens[route] = { entry -> render(entry) { nav.popFrom(entry) } }
     }
 }
 
@@ -77,7 +89,7 @@ private val pageSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBounc
 internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGraph.() -> Unit) {
     val owner = LocalLifecycleOwner.current
     val store = checkNotNull(LocalViewModelStoreOwner.current).viewModelStore
-    val pages = remember(nav, start) { PageGraph().apply(build).screens }
+    val pages = remember(nav, start) { PageGraph(nav).apply(build).screens }
     val navigator = remember(nav, start, store) {
         nav.setViewModelStore(store)
         nav.graph = nav.createGraph(startDestination = start) {
@@ -100,20 +112,28 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
     var preview by remember { mutableStateOf<NavBackStackEntry?>(null) }
     var returning by remember { mutableStateOf(false) }
     val front = if (moving && !pushing) settled else top
-    val behind = if (moving) (if (pushing) settled else top) else preview
+    val recovery = pushing && top.destination.route == "recovery"
+    val behind = when {
+        recovery -> null // Home is fully covered; no horizontal movement or dimming.
+        pushing -> settled
+        moving -> top
+        else -> preview
+    }
     val morph = front.destination.route == SearchRoute && behind != null
     val navBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     val touch = LocalTouch.current
     val colors = MaterialTheme.colorScheme
     val threshold = with(LocalDensity.current) { 500.dp.toPx() }
     val dragStart = remember(top) { pull }
-    val recovery = pushing && top.destination.route == "recovery"
     LaunchedEffect(top) {
         if (moving) {
-            if (dragStart == 0f) touch.tick()
+            if (dragStart == 0f && !recovery) touch.tick()
             val reverse = Easing { t -> 1f - FastOutSlowInEasing.transform(1f - t) }
-            transition.animateTo(1f, if (morph) tween((460 * (1f - dragStart)).toInt(),
-                easing = if (pushing) FastOutSlowInEasing else reverse) else pageSpring)
+            transition.animateTo(1f, when {
+                recovery -> tween(420, easing = FastOutSlowInEasing)
+                morph -> tween((460 * (1f - dragStart)).toInt(), easing = if (pushing) FastOutSlowInEasing else reverse)
+                else -> pageSpring
+            })
         }
         preview = null
         returning = false
@@ -129,9 +149,10 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
                 .forEach(navigator::onTransitionComplete)
         }
     }
-    BackHandler(stack.size > 1) { if (!moving && preview == null) nav.popBackStack() }
+    BackHandler(stack.size > 1) { if (!moving && preview == null) nav.popFrom(top) }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(colors.scrim)) {
         val width = constraints.maxWidth.coerceAtLeast(1).toFloat()
+        val barWidth = searchBarWidth(maxWidth, LocalDensity.current.fontScale)
         val previous = stack.getOrNull(stack.lastIndex - 1)
         val swipe: @Composable (() -> Unit) -> Modifier = { exit ->
             val latestExit by rememberUpdatedState(exit)
@@ -171,6 +192,7 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
         }
         val fraction = {
             when {
+                recovery -> 0f
                 pushing -> 1f - transition.value
                 moving -> dragStart + (1f - dragStart) * transition.value
                 else -> pull
@@ -183,17 +205,18 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
             Box(Modifier.fillMaxSize().then(semantics).graphicsLayer {
                 val p = fraction()
                 val depth = if (isFront || morph) 0f else 1f - p
-                translationX = size.width * (if (isFront) (if (recovery) 0f else p) else -.16f * depth)
+                translationX = size.width * (if (isFront) p else -.16f * depth)
                 scaleX = 1f - .08f * depth
                 scaleY = scaleX
-                alpha = if (recovery && isFront) 1f - p else 1f
-                shape = RoundedCornerShape((24 * depth).dp)
-                clip = depth > 0
+                val corner = if (isFront) slideRadius(p) else (24 * depth).dp
+                shape = RoundedCornerShape(corner)
+                clip = corner > 0.dp
                 shadowElevation = if (isFront && behind != null) 14.dp.toPx() else 0f
                 if (morph && isFront) {
                     translationX = 0f
                     translationY = p * (size.height / 2f - navBottom - SearchBarGap.toPx() - SearchBarHeight.toPx() / 2f)
-                    scaleX = 1f - .32f * p
+                    val pillScale = (barWidth.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(1f)
+                    scaleX = 1f - (1f - pillScale) * p
                     scaleY = scaleX
                     shape = SearchClip(p, scaleX)
                     clip = true
@@ -206,11 +229,16 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
                         pages.getValue(checkNotNull(entry.destination.route))(entry)
                     }
                 }
-                if (hidden || returning) Surface(Modifier.matchParentSize().graphicsLayer {
-                    alpha = if (isFront || morph) 0f else .34f * (1f - fraction())
+                if (!isFront) Surface(Modifier.matchParentSize().graphicsLayer {
+                    alpha = if (morph) 0f else .34f * (1f - fraction())
                 }, color = colors.scrim) { }
             }
         }
-        if (moving || preview != null) BackHandler { }
+        if (recovery) RecoveryWaveExit { transition.value }
+        // Cover the whole host, including the exposed strip beside a moving page.
+        if (moving || preview != null) {
+            Surface(Modifier.matchParentSize().clearAndSetSemantics { }, color = androidx.compose.ui.graphics.Color.Transparent) { }
+            BackHandler { }
+        }
     }
 }

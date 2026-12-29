@@ -1,14 +1,6 @@
 package com.auth.thekami.ui.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextOverflow
-import com.auth.thekami.navigation.LocalMenuOpen
-import com.auth.thekami.navigation.SearchBarWidth
-import com.auth.thekami.navigation.SearchBarHeight
-import com.auth.thekami.navigation.SearchBarGap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,28 +17,6 @@ import com.auth.thekami.ui.about.SupportGuideUrl
 import com.auth.thekami.ui.about.SupportKoriUrl
 import com.auth.thekami.ui.components.*
 import com.auth.thekami.updates.*
-
-@Composable
-internal fun SettingsSearchButton(modifier: Modifier, search: () -> Unit) {
-    val open = LocalMenuOpen.current
-    val intro = remember { Animatable(if (open) 1f else 0f) }
-    LaunchedEffect(open) {
-        if (open) intro.animateTo(1f, tween(640, easing = LinearEasing))
-    }
-    val appear = FastOutSlowInEasing.transform((intro.value / .36f).coerceIn(0f, 1f))
-    val expand = FastOutSlowInEasing.transform(((intro.value - .4f) / .6f).coerceIn(0f, 1f))
-    Surface(onClick = search, enabled = expand == 1f, shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 6.dp,
-        modifier = modifier.navigationBarsPadding().padding(bottom = SearchBarGap)
-            .width(SearchBarHeight + (SearchBarWidth - SearchBarHeight) * expand).height(SearchBarHeight)
-            .graphicsLayer { alpha = appear; scaleX = appear; scaleY = appear }) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_settings), Modifier.size(24.dp))
-            if (expand > 0f) Text(stringResource(R.string.type_here), Modifier.padding(start = 12.dp)
-                .graphicsLayer { alpha = expand }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
 
 @Composable
 internal fun SettingsIndex(data: () -> Unit, open: (SettingsPage) -> Unit, about: () -> Unit) {

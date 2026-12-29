@@ -1,5 +1,6 @@
 package com.auth.thekami.ui.otplist
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,6 +35,7 @@ internal fun RecoveryPull(enabled: Boolean, atEnd: Boolean, onOpen: () -> Unit, 
     val progress by animateFloatAsState(drag, spring(stiffness = 650f), label = "Recovery pull")
     val visibility by animateFloatAsState(if (available || opening) 1f else 0f, tween(240), label = "Recovery lip")
     val open by rememberUpdatedState(onOpen)
+    BackHandler(opening) { }
     LaunchedEffect(opening) {
         if (opening) {
             reveal.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
@@ -96,11 +98,32 @@ internal fun RecoveryPull(enabled: Boolean, atEnd: Boolean, onOpen: () -> Unit, 
                     lineTo(0f, size.height)
                     close()
                 }
-                drawPath(curve, color, alpha = visibility)
+                drawPath(curve, color, alpha = if (opening) 1f else visibility)
             }
             if (opening) Box(Modifier.matchParentSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
         }
+    }
+}
+
+/** The leading edge has covered Home. Lift the trailing edge off the stationary Recovery page. */
+@Composable
+internal fun RecoveryWaveExit(progress: () -> Float) {
+    val color = MaterialTheme.colorScheme.primary
+    val curve = remember { Path() }
+    Canvas(Modifier.fillMaxSize()) {
+        val p = progress().coerceIn(0f, 1f)
+        val edge = size.height + 1f - (size.height + 2f) * p
+        val bow = minOf(96.dp.toPx(), size.height * .14f) * 4f * p * (1f - p)
+        curve.apply {
+            reset()
+            moveTo(0f, 0f)
+            lineTo(0f, edge)
+            quadraticBezierTo(size.width / 2f, edge - 2f * bow, size.width, edge)
+            lineTo(size.width, 0f)
+            close()
+        }
+        drawPath(curve, color)
     }
 }

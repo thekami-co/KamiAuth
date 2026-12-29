@@ -36,7 +36,7 @@ The `.aab` is an Android App Bundle for distribution. The source archives are fo
 | Change the layout | In **Settings → Theme**, choose Device, Dark or Light. All three support wallpaper colors on Android 12+. Adjust card spacing, labels and logos here too. Supported Android 13+ launchers can theme the Keytail app icon. |
 | Control visibility | In **Settings → General**, choose whether to show usernames, current codes and next codes. Hiding the current code also hides the next one. Configure haptics, startup search and minimize-on-copy here. |
 | Add accounts quickly | Edit Android Quick Settings and add **KamiAuth** (the cat with a plus). Tap the tile to scan a QR, choose an image or enter a setup key. |
-| Open Settings | Swipe right on Home or tap the menu icon. Swipe left on the main Settings page to return. Tap the floating **Type here…** bar to search or use Quick access. |
+| Open Settings | Swipe right on Home or tap the menu icon. Tap **Search settings** to search or use Quick access. Back from search returns to the open menu. Swipe left on that menu to return to Home. |
 | Go back one page | On a Settings subpage or account screen, drag right to preview the previous page. Drag back to cancel, or release past halfway to return. You can also use the Back button. |
 | Reach Trash and Recovery | Scroll down the list to shrink the floating buttons, then reverse direction to bring them back. Hide the Trash shortcut in **Settings → General**. At the end of your accounts, pull the wide bottom curve up and release at the prompt to open Recovery. |
 | Undo a deletion | Open **Settings → Data & Backup → Trash** and restore the account within 30 days. Emptying Trash or permanently deleting an entry cannot be undone in the app. |

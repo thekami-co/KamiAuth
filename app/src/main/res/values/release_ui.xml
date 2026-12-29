@@ -97,8 +97,8 @@
     <string name="password_mismatch">Passwords do not match.</string>
     <string name="search_settings">Search settings</string>
     <string name="settings_suggestions">Suggested</string>
+    <string name="settings_results">Results</string>
     <string name="quick_access">Quick access</string>
-    <string name="type_here">Type here…</string>
     <string name="search_settings_hint">Search settings…</string>
     <string name="settings_data_short">Data</string>
     <string name="settings_local_backup">Local backup</string>

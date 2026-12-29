@@ -7,7 +7,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,8 +58,13 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                    viewModel: SettingsViewModel = hiltViewModel()) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    if (page == SettingsPage.SEARCH) {
-        SettingsSearch(settings, onBack, open, onBackup, onAbout)
+    if (page == SettingsPage.INDEX) {
+        SettingsMenu(menuSwipe, search = { open(SettingsPage.SEARCH, null) }) {
+            VaultPage(stringResource(page.title), onBack, close = true) {
+                SettingsIndex({ onBackup(null) }, { open(it, null) }, onAbout)
+                Spacer(Modifier.height(84.dp))
+            }
+        }
         return
     }
     var pending by remember { mutableStateOf<LockMethod?>(null) }
@@ -76,27 +80,21 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         }
     }
 
-    val index = page == SettingsPage.INDEX
-    Box(Modifier.fillMaxSize().then(if (index) menuSwipe else Modifier)) {
-        VaultPage(stringResource(page.title), onBack, close = index) {
-            when (page) {
-                SettingsPage.INDEX -> SettingsIndex({ onBackup(null) }, { open(it, null) }, onAbout)
-                SettingsPage.SEARCH -> Unit
-                SettingsPage.FAQ -> OfflineGuide()
-                SettingsPage.HELP -> SupportIndex { open(SettingsPage.FAQ, null) }
-                SettingsPage.UPDATES -> UpdatePreferences()
-                SettingsPage.APPEARANCE -> AppearancePreferences(settings, selected, busy, viewModel)
-                SettingsPage.GENERAL -> GeneralPreferences(settings, selected, busy, viewModel, onReorder) {
-                    open(SettingsPage.SHORTCUTS, null)
-                }
-                SettingsPage.SHORTCUTS -> ShortcutPreferences()
-                SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose)
+    VaultPage(stringResource(page.title), onBack) {
+        when (page) {
+            SettingsPage.INDEX, SettingsPage.SEARCH -> Unit
+            SettingsPage.FAQ -> OfflineGuide()
+            SettingsPage.HELP -> SupportIndex { open(SettingsPage.FAQ, null) }
+            SettingsPage.UPDATES -> UpdatePreferences()
+            SettingsPage.APPEARANCE -> AppearancePreferences(settings, selected, busy, viewModel)
+            SettingsPage.GENERAL -> GeneralPreferences(settings, selected, busy, viewModel, onReorder) {
+                open(SettingsPage.SHORTCUTS, null)
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (index) Spacer(Modifier.height(84.dp))
+            SettingsPage.SHORTCUTS -> ShortcutPreferences()
+            SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose)
         }
-        if (index) SettingsSearchButton(Modifier.align(Alignment.BottomCenter)) { open(SettingsPage.SEARCH, null) }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 
     pending?.let { method ->
