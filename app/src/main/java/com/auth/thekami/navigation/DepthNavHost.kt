@@ -119,8 +119,15 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
         returning = false
         pull = 0f
         settled = top
-        nav.visibleEntries.value.filter { it.destination is ComposeNavigator.Destination }
-            .forEach(navigator::onTransitionComplete)
+    }
+    // Resume only after Compose has removed the transition's Back interceptor and
+    // disposed the outgoing screen. An immediate Back on resume must reach the new page.
+    LaunchedEffect(top, moving) {
+        if (!moving) withFrameNanos { }
+        if (!moving && nav.currentBackStackEntry == top) {
+            nav.visibleEntries.value.filter { it.destination is ComposeNavigator.Destination }
+                .forEach(navigator::onTransitionComplete)
+        }
     }
     BackHandler(stack.size > 1) { if (!moving && preview == null) nav.popBackStack() }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(colors.scrim)) {
