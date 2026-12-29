@@ -62,7 +62,6 @@ data class AccountAppearance(
     val density: AccountDensity = AccountDensity.COMFORTABLE,
     val showCurrent: Boolean = true,
     val showNext: Boolean = true,
-    val onlineLogos: Boolean = false
 )
 
 data class AppSettings(
@@ -94,7 +93,6 @@ class AppSettingsRepository @Inject constructor(
     private object Keys {
         val TOUCH = booleanPreferencesKey("touch_feedback")
         val TRASH_BUTTON = booleanPreferencesKey("home_trash_button")
-        val ONLINE_LOGOS = booleanPreferencesKey("online_logos")
         val FOCUS_SEARCH = booleanPreferencesKey("focus_search")
         val MINIMIZE_COPY = booleanPreferencesKey("minimize_on_copy")
         val GESTURE_HINT_SEEN = booleanPreferencesKey("gesture_hint_seen")
@@ -136,7 +134,6 @@ class AppSettingsRepository @Inject constructor(
                 density = AccountDensity.entries.find { it.name == prefs[Keys.DENSITY] } ?: AccountDensity.COMFORTABLE,
                 showCurrent = prefs[Keys.SHOW_CURRENT] ?: true,
                 showNext = prefs[Keys.SHOW_NEXT] ?: true,
-                onlineLogos = prefs[Keys.ONLINE_LOGOS] ?: false
             ),
             sort = AccountSort.entries.find { it.name == prefs[Keys.SORT] } ?: AccountSort.MANUAL,
             showUsername = prefs[Keys.SHOW_USERNAME] ?: true,
@@ -161,7 +158,6 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setTouchFeedback(value: Boolean) { context.settingsDataStore.edit { it[Keys.TOUCH] = value } }
     suspend fun setTrashButton(value: Boolean) { context.settingsDataStore.edit { it[Keys.TRASH_BUTTON] = value } }
-    suspend fun setOnlineLogos(value: Boolean) { context.settingsDataStore.edit { it[Keys.ONLINE_LOGOS] = value } }
     suspend fun setFocusSearch(value: Boolean) { context.settingsDataStore.edit { it[Keys.FOCUS_SEARCH] = value } }
     suspend fun setMinimizeCopy(value: Boolean) { context.settingsDataStore.edit { it[Keys.MINIMIZE_COPY] = value } }
     suspend fun setCopyHaptics(enabled: Boolean) {

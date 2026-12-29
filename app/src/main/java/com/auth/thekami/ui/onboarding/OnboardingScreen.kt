@@ -84,6 +84,8 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: B
                             this@AnimatedContent.SetupChoice(1, R.string.enter_manually, R.drawable.ic_manual_keys, enabled, setup.manual)
                             this@AnimatedContent.SetupChoice(2, R.string.setup_import, R.drawable.ic_nav_storage, enabled, setup.importFile)
                             SetupHint(R.string.welcome_backup_hint)
+                        } else {
+                            SetupHint(R.string.website_logos_notice)
                         }
                     }
                 }

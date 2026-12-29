@@ -29,13 +29,13 @@ private fun Brand(brand: IssuerBrand, size: Dp) {
 }
 
 @Composable
-internal fun AccountIcon(id: String, issuer: String?, name: String, size: Dp, domain: String, online: Boolean,
+internal fun AccountIcon(id: String, issuer: String?, name: String, size: Dp, domain: String,
                          vm: IconViewModel = hiltViewModel(), fallback: @Composable () -> Unit) {
     val index by vm.repository.index.collectAsStateWithLifecycle()
-    key(id, issuer, name, domain, online, index.revision) {
+    key(id, issuer, name, domain, index.revision) {
         val resolved by produceState<ResolvedIcon?>(null) {
             if (index.revision == 0L) return@produceState
-            value = try { vm.repository.resolve(index, id, issuer, name, domain, online) }
+            value = try { vm.repository.resolve(index, id, issuer, name, domain) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { null }
         }

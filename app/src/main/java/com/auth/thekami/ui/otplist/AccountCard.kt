@@ -120,7 +120,7 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
                     if (appearance.identity != AccountIdentity.NAME) {
                         Spacer(Modifier.width(12.dp))
                         val size = if (appearance.identity == AccountIdentity.LOGO) 26.dp else 21.dp
-                        AccountIcon(id, issuer, entry.accountName, size, logoDomain, appearance.onlineLogos) {
+                        AccountIcon(id, issuer, entry.accountName, size, logoDomain) {
                             IssuerMark(issuer, entry.accountName, title, size)
                         }
                     }

@@ -92,12 +92,12 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
 
     // Reads don't take the writer mutex. Never wait for a pack import before displaying a code.
     suspend fun resolve(snapshot: IconIndex, id: String, issuer: String?, name: String,
-                        domain: String, online: Boolean): ResolvedIcon? = withContext(Dispatchers.IO) {
+                        domain: String): ResolvedIcon? = withContext(Dispatchers.IO) {
         if (domain.isNotEmpty()) {
-            IssuerBrand.match(domain)?.let { return@withContext ResolvedIcon(brand = it) }
-            websites.find(null, domain, online)?.let { file ->
+            websites.find(null, domain)?.let { file ->
                 decode(file)?.let { return@withContext ResolvedIcon(bitmap = it) }
             }
+            IssuerBrand.match(domain)?.let { return@withContext ResolvedIcon(brand = it) }
         }
         // Keep showing previously saved choices; new accounts use automatic matching.
         val manual = choice(id)
@@ -111,8 +111,8 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
             ensureActive()
             decode(file)?.let { return@withContext ResolvedIcon(bitmap = it) }
         }
-        if (domain.isNotEmpty() || IssuerBrand.match(issuer, name) != null) return@withContext null
-        websites.find(issuer, "", online)?.let { decode(it) }?.let { ResolvedIcon(bitmap = it) }
+        if (domain.isNotEmpty()) return@withContext null
+        websites.find(issuer, "")?.let { decode(it) }?.let { ResolvedIcon(bitmap = it) }
     }
 }
 

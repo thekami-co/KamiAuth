@@ -11,6 +11,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.swipeRight
+import androidx.test.espresso.action.ViewActions.swipeDown
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.auth.thekami.ui.components.TouchHost
@@ -42,7 +44,12 @@ class DepthNavHostTest {
                                 page("home") { home, _ ->
                                     SwipeSettingsHost(menu.value, onSettled = {
                                         if (nav.currentBackStackEntry === home) menu.value = it
-                                    }, home = { _, _ -> }, settings = { swipe, _ ->
+                                    }, home = { _, _, active ->
+                                        if (active) LifecycleResumeEffect(Unit) {
+                                            resumed.offer("home")
+                                            onPauseOrDispose { }
+                                        }
+                                    }, settings = { swipe, _ ->
                                         SettingsMenu(swipe, { nav.navigate(SearchRoute) }) {
                                             LifecycleResumeEffect(Unit) {
                                                 resumed.offer("menu")
@@ -59,7 +66,8 @@ class DepthNavHostTest {
                                     SettingsSearch(AppSettings(), back, { _, _ -> }, {}, {})
                                 }
                                 for (route in listOf("settings/{page}/{focus}", Screen.Backup.route,
-                                    Screen.About.route, Screen.Credits.route, "trash", "duplicates")) {
+                                    Screen.About.route, Screen.Credits.route, Screen.MenuRecovery.route,
+                                    Screen.HomeRecovery.route, "trash", "duplicates")) {
                                     page(route) { entry, back ->
                                         val title = entry.arguments?.getString("page") ?: route
                                         LifecycleResumeEffect(Unit) {
@@ -102,6 +110,8 @@ class DepthNavHostTest {
             onView(isRoot()).perform(swipeRight())
             expect("GENERAL")
             systemBack("menu")
+            visit(Screen.MenuRecovery.route)
+            systemBack("menu")
             visit(Screen.Backup.route)
             for (name in listOf("trash", "duplicates")) {
                 visit(name)
@@ -117,6 +127,17 @@ class DepthNavHostTest {
             visit("APPEARANCE")
             systemBack("search")
             systemBack("menu")
+            scenario.onActivity { nav.navigate(SearchRoute) }
+            expect("search")
+            closeSoftKeyboard()
+            onView(isRoot()).perform(swipeDown())
+            expect("menu")
+            systemBack("home")
+            visit(Screen.HomeRecovery.route)
+            onView(isRoot()).perform(swipeRight())
+            expect("home")
+            visit(Screen.HomeRecovery.route)
+            systemBack("home")
         }
     }
 }

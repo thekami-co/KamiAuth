@@ -26,6 +26,7 @@ import com.auth.thekami.ui.otplist.ReorderScreen
 import com.auth.thekami.ui.settings.SettingsPage
 import com.auth.thekami.ui.settings.SettingsScreen
 import com.auth.thekami.ui.settings.SettingsViewModel
+import com.auth.thekami.updates.UpdatePromptTarget
 
 @Composable
 fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: () -> Unit) {
@@ -42,6 +43,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     val backupTarget: (String?) -> Unit = { target ->
         when (target) {
             null -> backup()
+            "recovery" -> nav.navigate(Screen.MenuRecovery.route)
             "trash", "duplicates" -> nav.navigate(target)
             else -> nav.navigate("backup/$target")
         }
@@ -89,8 +91,10 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         page("credits/{index}") { entry, back ->
             CreditsScreen(back, index = entry.arguments?.getString("index")?.toIntOrNull())
         }
-        page("recovery") { _, back ->
-            BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
+        for (source in listOf(Screen.HomeRecovery, Screen.MenuRecovery)) {
+            page(source.route) { _, back ->
+                BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
+            }
         }
         page(Screen.Backup.route) { _, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
@@ -115,21 +119,24 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
             val config = currentSettings.value
             // A row can be tapped before the opening spring settles. Pin the return
             // destination now; ignore late drag events from the outgoing Home layer.
-            fun fromMenu(action: () -> Unit) {
+            fun leaveHome(returnToMenu: Boolean, action: () -> Unit) {
                 if (nav.currentBackStackEntry !== home) return
-                menuOpen.value = true
+                menuOpen.value = returnToMenu
                 action()
             }
+            fun fromMenu(action: () -> Unit) = leaveHome(true, action)
+            fun fromHome(action: () -> Unit) = leaveHome(false, action)
             SwipeSettingsHost(menuOpen.value, onSettled = { open ->
                 if (nav.currentBackStackEntry === home) menuOpen.value = open
-            }, home = { swipe, open ->
-                OtpListScreen(config, open, manual, scan,
-                    { nav.navigate("add_gallery") { launchSingleTop = true } },
+            }, home = { swipe, open, active ->
+                if (active) UpdatePromptTarget(checkOnResume = true)
+                OtpListScreen(config, open, { fromHome(manual) }, { fromHome(scan) },
+                    { fromHome { nav.navigate("add_gallery") } },
                     { id, action ->
                         val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
-                        nav.navigate(route) { launchSingleTop = true }
-                    }, backup, { nav.navigate("trash") { launchSingleTop = true } },
-                    { nav.navigate("recovery") { launchSingleTop = true } }, reorder, swipe)
+                        fromHome { nav.navigate(route) }
+                    }, { fromHome(backup) }, { fromHome { nav.navigate("trash") } },
+                    { fromHome { nav.navigate(Screen.HomeRecovery.route) } }, { fromHome(reorder) }, swipe)
             }, settings = { swipe, close ->
                 SettingsScreen(config, close,
                     onAbout = { fromMenu { nav.navigate(Screen.About.route) } },

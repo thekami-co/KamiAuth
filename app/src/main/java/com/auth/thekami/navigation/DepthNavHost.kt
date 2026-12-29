@@ -29,6 +29,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -48,6 +53,7 @@ import com.auth.thekami.ui.otplist.RecoveryWaveExit
 
 /** Pass swipes through the same exit callback as the toolbar, including unsaved form guards. */
 internal val LocalPageSwipe = compositionLocalOf<@Composable (() -> Unit) -> Modifier> { { Modifier } }
+internal val LocalSearchClosed = compositionLocalOf<() -> Float> { { 0f } }
 
 internal fun searchBarWidth(available: Dp, fontScale: Float): Dp {
     val ideal = (available * .64f).coerceIn(224.dp, 304.dp) + 60.dp * (fontScale - 1f).coerceIn(0f, 1f)
@@ -60,11 +66,13 @@ internal val SearchBarGap = 20.dp
 internal const val SearchRoute = "settings_search"
 
 // Clip in layer coordinates so the search field never reflows as the pill grows.
-private class SearchClip(val closed: Float, val scale: Float) : Shape {
+private class SearchClip(val closed: Float, val barWidth: Dp, val bottom: Int) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
-        val y = (size.height - (size.height * (1f - closed) + SearchBarHeight.toPx() * closed) / scale) / 2f
-        Outline.Rounded(RoundRect(0f, y, size.width, size.height - y,
-            CornerRadius(slideRadius(closed).toPx() / scale)))
+        val x = (size.width - barWidth.toPx()) * closed / 2f
+        val gap = bottom + SearchBarGap.toPx()
+        val y = (size.height - gap - SearchBarHeight.toPx()) * closed
+        Outline.Rounded(RoundRect(x, y, size.width - x, size.height - gap * closed,
+            CornerRadius(slideRadius(closed).toPx())))
     }
 }
 
@@ -112,7 +120,7 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
     var preview by remember { mutableStateOf<NavBackStackEntry?>(null) }
     var returning by remember { mutableStateOf(false) }
     val front = if (moving && !pushing) settled else top
-    val recovery = pushing && top.destination.route == "recovery"
+    val recovery = pushing && top.destination.route == Screen.HomeRecovery.route
     val behind = when {
         recovery -> null // Home is fully covered; no horizontal movement or dimming.
         pushing -> settled
@@ -154,41 +162,71 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
         val width = constraints.maxWidth.coerceAtLeast(1).toFloat()
         val barWidth = searchBarWidth(maxWidth, LocalDensity.current.fontScale)
         val previous = stack.getOrNull(stack.lastIndex - 1)
+        val search = top.destination.route == SearchRoute
+        val travel = if (search) (constraints.maxHeight * .55f).coerceAtLeast(1f) else width
         val swipe: @Composable (() -> Unit) -> Modifier = { exit ->
             val latestExit by rememberUpdatedState(exit)
-            val drag = rememberDraggableState { dx ->
-                if (dx > 0 && preview == null && previous != null && !moving && nav.currentBackStackEntry == top) {
+            val drag = rememberDraggableState { delta ->
+                if (delta > 0 && preview == null && previous != null && !moving && nav.currentBackStackEntry == top) {
                     navigator.prepareForTransition(previous)
                     preview = previous
                 }
-                if (preview != null && !moving) {
-                    val next = (pull + dx / width).coerceIn(0f, 1f)
+                if (preview != null && !moving && !returning) {
+                    val next = (pull + delta / travel).coerceIn(0f, 1f)
                     if (pull < .5f && next >= .5f) touch.tick()
                     pull = next
                 }
             }
-            Modifier.draggable(drag, Orientation.Horizontal, enabled = previous != null && !moving,
-                onDragStopped = { velocity ->
-                    val parent = preview
-                    if (parent != null && !returning && nav.currentBackStackEntry == top) {
-                        if (pull >= .5f && velocity > -threshold || pull >= .08f && velocity > threshold) {
-                            if (pull < .5f) touch.tick()
-                            latestExit()
-                        }
-                        if (nav.currentBackStackEntry == top) {
-                            returning = true
-                            try { Animatable(pull).animateTo(0f, pageSpring) { pull = value } }
-                            finally {
-                                if (nav.currentBackStackEntry == top) {
-                                    pull = 0f
-                                    returning = false
-                                    preview = null
-                                    navigator.onTransitionComplete(parent)
-                                }
-                            }
+            val finish: suspend (Float) -> Unit = finish@{ velocity ->
+                val parent = preview ?: return@finish
+                if (returning || nav.currentBackStackEntry !== top) return@finish
+                if (pull >= .5f && velocity > -threshold || pull >= .08f && velocity > threshold) {
+                    if (pull < .5f) touch.tick()
+                    latestExit()
+                }
+                if (nav.currentBackStackEntry === top) {
+                    returning = true
+                    try { Animatable(pull).animateTo(0f, pageSpring) { pull = value } }
+                    finally {
+                        if (nav.currentBackStackEntry === top) {
+                            pull = 0f
+                            returning = false
+                            preview = null
+                            navigator.onTransitionComplete(parent)
                         }
                     }
-                })
+                }
+            }
+            val enabled = previous != null && !moving
+            val gesture = Modifier.draggable(drag, if (search) Orientation.Vertical else Orientation.Horizontal,
+                enabled = enabled, onDragStopped = { finish(it) })
+            if (!search || !enabled) gesture else {
+                // The results list handles normal scrolling. Only take over the unconsumed
+                // downward pull at the top, never a fling or a programmatic scroll.
+                val stop by rememberUpdatedState(finish)
+                val connection = remember(drag) {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (source != NestedScrollSource.UserInput || preview == null) return Offset.Zero
+                            drag.dispatchRawDelta(available.y)
+                            return Offset(0f, available.y)
+                        }
+
+                        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                            if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                            drag.dispatchRawDelta(available.y)
+                            return Offset(0f, available.y)
+                        }
+
+                        override suspend fun onPreFling(available: Velocity): Velocity {
+                            if (preview == null) return Velocity.Zero
+                            stop(available.y)
+                            return Velocity(0f, available.y)
+                        }
+                    }
+                }
+                gesture.nestedScroll(connection)
+            }
         }
         val fraction = {
             when {
@@ -214,18 +252,15 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
                 shadowElevation = if (isFront && behind != null) 14.dp.toPx() else 0f
                 if (morph && isFront) {
                     translationX = 0f
-                    translationY = p * (size.height / 2f - navBottom - SearchBarGap.toPx() - SearchBarHeight.toPx() / 2f)
-                    val pillScale = (barWidth.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(1f)
-                    scaleX = 1f - (1f - pillScale) * p
-                    scaleY = scaleX
-                    shape = SearchClip(p, scaleX)
+                    shape = SearchClip(p, barWidth, navBottom)
                     clip = true
-                    alpha = ((1f - p) * 6f).coerceIn(0f, 1f)
+                    alpha = ((1f - p) * 18f).coerceIn(0f, 1f)
                     shadowElevation = 6.dp.toPx() * p
                 }
             }.background(colors.background)) {
                 entry.LocalOwnersProvider(holder) {
-                    CompositionLocalProvider(LocalPageSwipe provides swipe) {
+                    val closed: () -> Float = if (morph && isFront) fraction else { { 0f } }
+                    CompositionLocalProvider(LocalPageSwipe provides swipe, LocalSearchClosed provides closed) {
                         pages.getValue(checkNotNull(entry.destination.route))(entry)
                     }
                 }

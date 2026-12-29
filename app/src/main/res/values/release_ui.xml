@@ -97,9 +97,6 @@
     <string name="password_mismatch">Passwords do not match.</string>
     <string name="search_settings">Search settings</string>
     <string name="settings_suggestions">Suggested</string>
-    <string name="settings_results">Results</string>
-    <string name="quick_access">Quick access</string>
-    <string name="search_settings_hint">Search settings…</string>
     <string name="settings_data_short">Data</string>
     <string name="settings_local_backup">Local backup</string>
     <string name="no_settings">No matching settings</string>
@@ -111,8 +108,7 @@
     <string name="theme_group">Theme</string>
     <string name="wallpaper_hint">Works with Device, Dark and Light.</string>
     <string name="show_trash_button">Show Trash button on Home</string>
-    <string name="online_logos">Download missing logos</string>
-    <string name="online_logos_hint">Send matched or entered website domains to Bitwarden’s icon service. Logos are saved on this device for offline use.</string>
+    <string name="website_logos_notice">KamiAuth automatically downloads website logos for offline use. Bitwarden’s icon service sees the website domain and your IP address.</string>
     <string name="logo_domain">Website domain for logo (optional)</string>
     <string name="invalid_logo_domain">Enter a public domain such as example.com, without a path or email address.</string>
     <string name="cards_group">Account cards</string>

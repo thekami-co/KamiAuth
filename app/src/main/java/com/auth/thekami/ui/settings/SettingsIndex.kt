@@ -19,9 +19,10 @@ import com.auth.thekami.ui.components.*
 import com.auth.thekami.updates.*
 
 @Composable
-internal fun SettingsIndex(data: () -> Unit, open: (SettingsPage) -> Unit, about: () -> Unit) {
+internal fun SettingsIndex(data: (String?) -> Unit, open: (SettingsPage) -> Unit, about: () -> Unit) {
     val play = LocalUpdates.current.play
-    IndexRow(R.string.title_data_backup, data) { Icon(painterResource(R.drawable.ic_nav_storage), null) }
+    IndexRow(R.string.title_data_backup, { data(null) }) { Icon(painterResource(R.drawable.ic_nav_storage), null) }
+    IndexRow(R.string.recovery_title, { data("recovery") }) { Icon(painterResource(R.drawable.ic_lock_keyhole), null) }
     IndexRow(R.string.title_security, { open(SettingsPage.SECURITY) }) { Icon(painterResource(R.drawable.ic_vault_shield), null) }
     IndexRow(R.string.theme_label, { open(SettingsPage.APPEARANCE) }) { Icon(painterResource(R.drawable.ic_vault_moon), null) }
     IndexRow(R.string.general_title, { open(SettingsPage.GENERAL) }) { Icon(painterResource(R.drawable.ic_sliders_horizontal), null) }

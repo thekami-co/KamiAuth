@@ -12,7 +12,6 @@ private val preferenceTargets = listOf(
     PreferenceTarget("capture", R.string.setting_capture, SettingsPage.SECURITY, "screen capture privacy screenshots"),
     PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
     PreferenceTarget("theme", R.string.setting_theme, SettingsPage.APPEARANCE, "device dark light system appearance colour"),
-    PreferenceTarget("onlineLogos", R.string.online_logos, SettingsPage.APPEARANCE, "logo domain website icon download favicon"),
     PreferenceTarget("trashButton", R.string.show_trash_button, SettingsPage.GENERAL, "home floating trash shortcut"),
     PreferenceTarget("help", R.string.support_group, SettingsPage.HELP, "offline help guide how to use KamiAuth blog troubleshooting instructions report bug suggest feature donate donation supportkori support thekami development contribute"),
     PreferenceTarget("faq", R.string.faq_title, SettingsPage.FAQ, "help support code not working"),
@@ -64,6 +63,7 @@ internal fun settingsSearchIndex(context: Context, lock: LockMethod, sdk: Int): 
     data("export", R.string.backup_export, "accounts QR transfer plaintext JSON TXT")
     data("create", R.string.backup_create, "local encrypted kami")
     data("restore", R.string.backup_restore, "local encrypted kami recovery")
+    data("recovery", R.string.recovery_title, "restore backup recover accounts", R.drawable.ic_lock_keyhole)
     data("trash", R.string.backup_trash, "recently deleted recycle bin", R.drawable.ic_trash_line)
     data("duplicates", R.string.backup_duplicates, "duplicate accounts")
     add(SearchEntry("about", context.getString(R.string.title_about), context.getString(R.string.about_label),

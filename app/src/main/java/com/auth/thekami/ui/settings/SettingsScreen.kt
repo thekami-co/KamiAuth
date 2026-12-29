@@ -61,7 +61,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     if (page == SettingsPage.INDEX) {
         SettingsMenu(menuSwipe, search = { open(SettingsPage.SEARCH, null) }) {
             VaultPage(stringResource(page.title), onBack, close = true) {
-                SettingsIndex({ onBackup(null) }, { open(it, null) }, onAbout)
+                SettingsIndex(onBackup, { open(it, null) }, onAbout)
                 Spacer(Modifier.height(84.dp))
             }
         }
@@ -165,11 +165,6 @@ private fun AppearancePreferences(settings: AppSettings, selected: String?, busy
         }
         PreferenceDivider()
         PreferenceAnchor("packs", selected) { com.auth.thekami.icons.IconPackPreference() }
-        PreferenceDivider()
-        PreferenceAnchor("onlineLogos", selected) {
-            Toggle(stringResource(R.string.online_logos), settings.accountAppearance.onlineLogos, !busy, viewModel::onlineLogos,
-                summary = stringResource(R.string.online_logos_hint))
-        }
     }
 }
 

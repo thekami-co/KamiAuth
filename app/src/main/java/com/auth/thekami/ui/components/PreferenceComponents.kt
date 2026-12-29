@@ -1,5 +1,7 @@
 package com.auth.thekami.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -14,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,11 +73,22 @@ internal fun PreferenceRow(title: String, summary: String? = null, modifier: Mod
 @Composable
 internal fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit, summary: String? = null) {
     val touch = LocalTouch.current
-    PreferenceRow(label, summary, modifier = Modifier.toggleable(checked, enabled, Role.Switch) {
+    PreferenceRow(label, summary, modifier = Modifier.toggleable(
+        value = checked, interactionSource = null, indication = null, enabled = enabled, role = Role.Switch
+    ) {
         touch.tick()
         change(it)
     }, enabled = enabled, trailing = {
-        Switch(checked, onCheckedChange = null, enabled = enabled)
+        val progress by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "Switch colors")
+        val palette = SwitchDefaults.colors()
+        val thumb = lerp(palette.uncheckedThumbColor, palette.checkedThumbColor, progress)
+        val track = lerp(palette.uncheckedTrackColor, palette.checkedTrackColor, progress)
+        val border = lerp(palette.uncheckedBorderColor, palette.checkedBorderColor, progress)
+        Switch(checked, onCheckedChange = null, enabled = enabled, colors = palette.copy(
+            checkedThumbColor = thumb, uncheckedThumbColor = thumb,
+            checkedTrackColor = track, uncheckedTrackColor = track,
+            checkedBorderColor = border, uncheckedBorderColor = border
+        ))
     })
 }
 
