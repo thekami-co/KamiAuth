@@ -29,6 +29,8 @@ import com.auth.thekami.updates.UpdatePromptTarget
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
+internal val LocalMenuOpen = compositionLocalOf { false }
+
 /** Home and Settings share a single horizontal position, including interrupted springs. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -84,7 +86,7 @@ internal fun SwipeSettingsHost(
                 translationX = (progress - 1f) * size.width
                 shadowElevation = 14.dp.toPx()
             }.background(colors.background)) {
-                settings(swipe, close)
+                CompositionLocalProvider(LocalMenuOpen provides lastOpen) { settings(swipe, close) }
             }
         }
     }

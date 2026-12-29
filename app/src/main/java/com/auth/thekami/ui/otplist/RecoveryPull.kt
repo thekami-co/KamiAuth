@@ -10,8 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.LocalTouch
 import kotlin.math.abs
-import kotlin.math.hypot
 
 /** Only a fresh upward drag at the end can open recovery; flings never arm it. */
 @Composable
@@ -33,10 +32,11 @@ internal fun RecoveryPull(enabled: Boolean, atEnd: Boolean, onOpen: () -> Unit, 
     var opening by remember(enabled) { mutableStateOf(false) }
     val reveal = remember(enabled) { Animatable(0f) }
     val progress by animateFloatAsState(drag, spring(stiffness = 650f), label = "Recovery pull")
+    val visibility by animateFloatAsState(if (available || opening) 1f else 0f, tween(240), label = "Recovery lip")
     val open by rememberUpdatedState(onOpen)
     LaunchedEffect(opening) {
         if (opening) {
-            reveal.animateTo(1f, tween(360, easing = FastOutSlowInEasing))
+            reveal.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
             open()
         }
     }
@@ -52,7 +52,7 @@ internal fun RecoveryPull(enabled: Boolean, atEnd: Boolean, onOpen: () -> Unit, 
                     if (change.id != first.id) break
                     val delta = first.position - change.position
                     if (!change.pressed) {
-                        if (pulling && drag >= 1f) { change.consume(); opening = true }
+                        if (!change.isConsumed && pulling && drag >= 1f) { change.consume(); opening = true }
                         break
                     }
                     if (!pulling) {
@@ -70,22 +70,33 @@ internal fun RecoveryPull(enabled: Boolean, atEnd: Boolean, onOpen: () -> Unit, 
     }
     Box(Modifier.fillMaxSize().then(gesture)) {
         content()
-        if (available || opening) {
+        if (enabled && (visibility > 0f || available || opening)) {
             val color = MaterialTheme.colorScheme.primary
             val label = stringResource(R.string.recovery_title)
             val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+            val curve = remember { Path() }
             if (!opening) Text(stringResource(if (drag >= 1f) R.string.release_recovery else R.string.pull_recovery),
                 Modifier.align(Alignment.BottomCenter).padding(horizontal = 78.dp)
-                    .padding(bottom = bottom + (23 + 44 * progress).dp)
-                    .semantics { onClick(label) { opening = true; true } },
+                    .padding(bottom = bottom + 44.dp)
+                    .graphicsLayer { alpha = visibility; translationY = (-58).dp.toPx() * progress }
+                    .semantics { if (available) onClick(label) { opening = true; true } },
                 textAlign = TextAlign.Center, color = color, style = MaterialTheme.typography.labelMedium)
             Canvas(Modifier.matchParentSize()) {
-                val center = Offset(size.width / 2, size.height - bottom.toPx())
-                val radius = (16 + 44 * progress).dp.toPx()
-                val end = hypot(center.x, size.height)
-                clipRect(bottom = center.y + bottom.toPx() * reveal.value) {
-                    drawCircle(color, radius + (end - radius) * reveal.value, center)
+                // At rest the arc spans both corners. On release the centre leads the sides.
+                val shown = reveal.value
+                val base = size.height - bottom.toPx()
+                val edge = size.height - (size.height + 1f) * shown * shown
+                val rise = (34.dp.toPx() + 58.dp.toPx() * progress) * visibility
+                val peak = (base - rise) * (1f - shown) - shown
+                curve.apply {
+                    reset()
+                    moveTo(0f, edge)
+                    quadraticBezierTo(size.width / 2f, 2f * peak - edge, size.width, edge)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
                 }
+                drawPath(curve, color, alpha = visibility)
             }
             if (opening) Box(Modifier.matchParentSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }

@@ -72,7 +72,7 @@ jobs:
           api-level: 29
           target: default
           arch: x86_64
-          disable-animations: true
+          disable-animations: false
           script: ./gradlew :core:crypto:connectedDebugAndroidTest :storage:connectedDebugAndroidTest :app:connectedDebugAndroidTest --stacktrace
 
       - name: Upload test reports

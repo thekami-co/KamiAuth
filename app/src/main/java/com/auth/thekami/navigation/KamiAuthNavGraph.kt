@@ -1,21 +1,12 @@
 package com.auth.thekami.navigation
 
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.auth.thekami.MainActivity
 import com.auth.thekami.fileio.BackupScreen
@@ -39,7 +30,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
     val nav = rememberNavController()
     val currentSettings = rememberUpdatedState(settings)
     val start = remember { if (settings.onboardingDone) Screen.OtpList.route else Screen.Welcome.route }
-    val back: () -> Unit = { nav.popBackStack() }
+    val back: () -> Unit = { if (nav.previousBackStackEntry != null) nav.popBackStack() }
     val manual: () -> Unit = { nav.navigate(Screen.Manual.route) { launchSingleTop = true } }
     val scan: () -> Unit = { nav.navigate(Screen.AddAccount.route) { launchSingleTop = true } }
     val reorder: () -> Unit = { nav.navigate("reorder") { launchSingleTop = true } }
@@ -60,58 +51,61 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
             importFile = { nav.navigate("setup_file") { launchSingleTop = true } }
         )
     }
-    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    NavHost(nav, startDestination = start,
-        enterTransition = { fadeIn(tween(190)) + slideInHorizontally(tween(240)) { direction * it / 12 } },
-        exitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { -direction * it / 24 } },
-        popEnterTransition = { fadeIn(tween(180)) + slideInHorizontally(tween(210)) { -direction * it / 24 } },
-        popExitTransition = { fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { direction * it / 12 } }
-    ) {
-        composable(Screen.Welcome.route) {
+    val openPage: (SettingsPage, String?) -> Unit = { page, focus ->
+        // Each settings page needs its own entry even though the route pattern is shared.
+        if (page == SettingsPage.SEARCH) nav.navigate(SearchRoute)
+        else nav.navigate("settings/${page.name}/${focus ?: "none"}")
+    }
+    DepthNavHost(nav, start) {
+        page(Screen.Welcome.route) {
             val busy by setup.busy.collectAsStateWithLifecycle()
             val error by setup.error.collectAsStateWithLifecycle()
             OnboardingScreen(finishSetup, setupActions, busy, error)
         }
-        composable("setup_file") { BackupScreen(back, onImported = finishSetup, onQrImport = setupActions.scan) }
-        composable("setup_scan") { AddAccountScreen(finishSetup, back, onImported = finishSetup) }
-        composable("setup_manual") { AddAccountScreen(finishSetup, back, manual = true) }
-        composable(Screen.Appearance.route) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.APPEARANCE)
+        page("setup_file") { BackupScreen(back, onImported = finishSetup, onQrImport = setupActions.scan) }
+        page("setup_scan") { AddAccountScreen(finishSetup, back, onImported = finishSetup) }
+        page("setup_manual") { AddAccountScreen(finishSetup, back, manual = true) }
+        page(SearchRoute) { com.auth.thekami.ui.settings.SettingsSearch(currentSettings.value, back, openPage,
+            backupTarget, { nav.navigate(Screen.About.route) }) }
+        page("settings/{page}/{focus}") { entry ->
+            val destination = SettingsPage.valueOf(checkNotNull(entry.arguments?.getString("page")))
+            val focus = entry.arguments?.getString("focus")?.takeUnless { it == "none" }
+            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget,
+                reorder, openPage, page = destination, selected = focus)
         }
-        composable(Screen.Security.route) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.SECURITY)
-        }
-        composable("reorder") { ReorderScreen(back, currentSettings.value) }
-        composable(Screen.About.route) {
+        page("reorder") { ReorderScreen(back, currentSettings.value) }
+        page(Screen.About.route) {
             AboutScreen(back) { nav.navigate(Screen.Credits.route) { launchSingleTop = true } }
         }
-        composable(Screen.Credits.route) { CreditsScreen(back) }
-        composable("recovery", enterTransition = { fadeIn(tween(230)) }) {
+        page(Screen.Credits.route) {
+            CreditsScreen(back, open = { nav.navigate("credits/$it") { launchSingleTop = true } })
+        }
+        page("credits/{index}") { entry ->
+            CreditsScreen(back, index = entry.arguments?.getString("index")?.toIntOrNull())
+        }
+        page("recovery") {
             BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
         }
-        composable(Screen.Support.route) {
-            SettingsScreen(currentSettings.value, back, { nav.navigate(Screen.About.route) }, backupTarget, reorder, SettingsPage.HELP)
-        }
-        composable(Screen.Backup.route) { BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
+        page(Screen.Backup.route) { BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
-        composable("backup/{target}") { entry -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
+        page("backup/{target}") { entry -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan,
             target = entry.arguments?.getString("target")) }
-        composable("duplicates") { AccountManagementScreen(false, back, { nav.navigate("account/$it") }) }
-        composable("trash") { AccountManagementScreen(true, back, {}) }
-        composable(Screen.AddAccount.route) { AddAccountScreen(back, back) }
-        composable("add_gallery") { AddAccountScreen(back, back, openGallery = true) }
-        composable(Screen.Manual.route) { AddAccountScreen(back, back, manual = true) }
-        composable(Screen.Detail.route) { entry ->
+        page("duplicates") { AccountManagementScreen(false, back, { nav.navigate("account/$it") }) }
+        page("trash") { AccountManagementScreen(true, back, {}) }
+        page(Screen.AddAccount.route) { AddAccountScreen(back, back) }
+        page("add_gallery") { AddAccountScreen(back, back, openGallery = true) }
+        page(Screen.Manual.route) { AddAccountScreen(back, back, manual = true) }
+        page(Screen.Detail.route) { entry ->
             EditAccountScreen(entry.arguments?.getString("id").orEmpty(), back, currentSettings.value.accountAppearance,
                 copyHaptics = currentSettings.value.copyHaptics)
         }
-        composable("account/{id}/{action}") { entry ->
+        page("account/{id}/{action}") { entry ->
             val action = AccountAction.entries.firstOrNull { it.name == entry.arguments?.getString("action") } ?: AccountAction.EDIT
             EditAccountScreen(entry.arguments?.getString("id").orEmpty(), back, currentSettings.value.accountAppearance, action,
                 copyHaptics = currentSettings.value.copyHaptics)
         }
-        composable(Screen.OtpList.route) {
+        page(Screen.OtpList.route) {
             val config = currentSettings.value
             SwipeSettingsHost(home = { swipe, open ->
                 OtpListScreen(config, open, manual, scan,
@@ -122,7 +116,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                     }, backup, { nav.navigate("trash") { launchSingleTop = true } },
                     { nav.navigate("recovery") { launchSingleTop = true } }, reorder, swipe)
             }, settings = { swipe, close ->
-                SettingsScreen(config, close, { nav.navigate(Screen.About.route) }, backupTarget, reorder, menuSwipe = swipe)
+                SettingsScreen(config, close, { nav.navigate(Screen.About.route) }, backupTarget, reorder, openPage, menuSwipe = swipe)
             })
         }
     }

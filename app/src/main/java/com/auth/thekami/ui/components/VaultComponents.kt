@@ -3,10 +3,6 @@ package com.auth.thekami.ui.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.R
+import com.auth.thekami.navigation.LocalPageSwipe
 
 internal val PageGutter = 16.dp
 internal val PageWidth = 620.dp
@@ -52,7 +49,7 @@ internal fun VaultSheetFrame(title: String, onDismiss: () -> Unit, content: @Com
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FilledIconButton(onDismiss, colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                    Icon(Icons.Default.Close, stringResource(R.string.close_account_action), Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close_account_action), Modifier.size(18.dp))
                 }
             }
             content()
@@ -70,7 +67,8 @@ internal fun VaultScaffold(title: String, onBack: () -> Unit, modifier: Modifier
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val compact = LocalConfiguration.current.screenHeightDp < 480
     val scrolling = if (!compact) modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else modifier
-    Scaffold(scrolling.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing,
+    val swipe = if (close) Modifier else LocalPageSwipe.current(onBack)
+    Scaffold(scrolling.then(swipe).scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = snackbar, topBar = {
             val heading: @Composable () -> Unit = {
                 Text(title, Modifier.semantics { heading() }, fontWeight = FontWeight.Bold,
@@ -78,8 +76,8 @@ internal fun VaultScaffold(title: String, onBack: () -> Unit, modifier: Modifier
             }
             val navigation: @Composable () -> Unit = {
                 IconButton(onBack) {
-                    if (close) Icon(Icons.Default.Close, stringResource(R.string.close_account_action))
-                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action))
+                    if (close) Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close_account_action))
+                    else Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back_action))
                 }
             }
             val colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
@@ -123,7 +121,7 @@ internal fun IssuerIcon(issuer: String?, modifier: Modifier = Modifier) {
         val tint = if (brand.useOriginalColor) Color.Unspecified else MaterialTheme.colorScheme.onSurface
         Icon(painterResource(brand.drawable), contentDescription = null, modifier = modifier.size(32.dp), tint = tint)
     } else {
-        Icon(Icons.Default.Lock, contentDescription = null, modifier = modifier.size(28.dp),
+        Icon(painterResource(R.drawable.ic_lock_keyhole), contentDescription = null, modifier = modifier.size(28.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

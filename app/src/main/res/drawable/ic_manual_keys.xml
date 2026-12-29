@@ -1,3 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FF000000" android:strokeWidth="1.7" android:strokeLineJoin="round" android:pathData="M2,5H22V19H2Z M5,9h2 M9,9h2 M13,9h2 M17,9h2 M5,12h2 M9,12h2 M13,12h2 M17,12h2 M7,15h10" />
+<!-- Lucide: keyboard. See third_party_notices.txt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.85" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M10 8h.01 M12 12h.01 M14 8h.01 M16 12h.01 M18 8h.01 M6 8h.01 M7 16h10 M8 12h.01 M4,4h16q2,0 2,2v12q0,2 -2,2h-16q-2,0 -2,-2v-12q0,-2 2,-2Z" />
 </vector>

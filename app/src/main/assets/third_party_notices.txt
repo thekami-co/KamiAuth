@@ -63,7 +63,12 @@ JNA https://github.com/java-native-access/jna (LGPL-2.1 or Apache-2.0);
 libsodium https://github.com/jedisct1/libsodium (ISC).
 
 ## Lucide and Feather | ISC and MIT
-Lucide — heart-handshake and external-link, converted to Android vectors.
+Lucide icons converted to Android vectors with app-specific stroke weights:
+heart-handshake, external-link, panel-left-open, search, x, plus, arrow-left,
+chevron-right, chevron-up, chevron-down, ellipsis-vertical, circle-check,
+sliders-horizontal, refresh-cw, info, star, lock-keyhole, trash,
+arrow-down-wide-narrow, shield-check, database-backup, moon, scan-qr-code,
+image, keyboard, pin, tag, send, pencil and circle-question-mark.
 https://github.com/lucide-icons/lucide
 
 ISC License
@@ -82,7 +87,8 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-The external-link icon is derived from Feather under the MIT License.
+The Feather-derived icons, including external-link, arrow-left, chevrons,
+info, moon, plus, search, sliders, star, tag, trash and x, use the MIT License.
 Copyright (c) 2013-present Cole Bemis
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

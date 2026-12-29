@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,7 +43,7 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: B
         Column(Modifier.widthIn(max = 480.dp).fillMaxSize().padding(horizontal = PageGutter)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
                 if (choosing) IconButton({ choosing = false }, Modifier.align(Alignment.CenterStart), enabled = !busy) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_action))
+                    Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back_action))
                 }
                 val progress = stringResource(R.string.setup_step, if (choosing) 2 else 1)
                 Row(Modifier.semantics { contentDescription = progress }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

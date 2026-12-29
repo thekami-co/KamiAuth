@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +23,7 @@ import tech.thekami.kamiauth.storage.domain.model.OtpAccount
 internal fun SelectionHeader(count: Int, total: Int, busy: Boolean, all: () -> Unit, close: () -> Unit) {
     Row(Modifier.fillMaxWidth().windowInsetsPadding(VaultTopBarInsets).heightIn(min = 60.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        IconButton(close, enabled = !busy) { Icon(Icons.Default.Close, stringResource(R.string.close_account_action)) }
+        IconButton(close, enabled = !busy) { Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close_account_action)) }
         Text(stringResource(R.string.selection_count, count), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         TextButton(all, enabled = !busy && count < total) { Text(stringResource(R.string.select_all)) }
     }
@@ -54,7 +52,7 @@ internal fun SelectionDock(accounts: List<OtpAccount>, busy: Boolean, error: Str
                     ActionTile(R.string.account_menu_share, !busy, { onOpen(single.id, AccountAction.SHARE) }) { Icon(painterResource(R.drawable.ic_send_line), null) }
                     ActionTile(R.string.account_menu_qr, !busy, { onOpen(single.id, AccountAction.QR) }) { Icon(painterResource(R.drawable.ic_quick_scan), null) }
                     ActionTile(if (expanded) R.string.selection_less else R.string.selection_more, !busy, { expanded = !expanded }) {
-                        Icon(if (expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp, null)
+                        Icon(painterResource(if (expanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_up), null)
                     }
                 }
                 if (single == null || expanded) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

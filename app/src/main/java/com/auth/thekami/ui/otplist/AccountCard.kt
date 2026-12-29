@@ -11,8 +11,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected as isSelected
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -106,7 +104,7 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
                 vertical = if (compact) 10.dp else 18.dp), verticalArrangement = Arrangement.Center) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     if (onSelect != null || pinned) {
-                        if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.size(22.dp), tint = colors.primary)
+                        if (selected) Icon(painterResource(R.drawable.ic_circle_check), null, Modifier.size(22.dp), tint = colors.primary)
                         else if (onSelect != null) Box(Modifier.size(22.dp).border(1.5.dp, colors.outline, CircleShape))
                         else Icon(painterResource(R.drawable.ic_account_pin), stringResource(R.string.pinned), Modifier.size(20.dp), tint = colors.primary)
                         Spacer(Modifier.width(8.dp))

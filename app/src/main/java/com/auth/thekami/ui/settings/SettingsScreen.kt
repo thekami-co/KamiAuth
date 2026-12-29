@@ -1,17 +1,15 @@
 package com.auth.thekami.ui.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,7 +28,7 @@ import com.auth.thekami.ui.otplist.sortLabel
 import com.auth.thekami.updates.*
 
 internal enum class SettingsPage(val title: Int) {
-    INDEX(R.string.settings_title), GENERAL(R.string.general_title), APPEARANCE(R.string.theme_label),
+    INDEX(R.string.settings_title), SEARCH(R.string.search_settings), GENERAL(R.string.general_title), APPEARANCE(R.string.theme_label),
     SECURITY(R.string.title_security), SHORTCUTS(R.string.setting_shortcuts), HELP(R.string.support_group),
     FAQ(R.string.faq_title), UPDATES(R.string.app_updates)
 }
@@ -55,29 +53,16 @@ internal fun PreferenceAnchor(id: String, selected: String?,
 
 @Composable
 internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: () -> Unit, onBackup: (String?) -> Unit,
-                   onReorder: () -> Unit, startPage: SettingsPage = SettingsPage.INDEX,
+                   onReorder: () -> Unit, open: (SettingsPage, String?) -> Unit,
+                   page: SettingsPage = SettingsPage.INDEX, selected: String? = null,
                    menuSwipe: Modifier = Modifier,
                    viewModel: SettingsViewModel = hiltViewModel()) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    var page by rememberSaveable { mutableStateOf(startPage) }
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val pages = rememberSaveableStateHolder()
-    fun closeSearch() {
-        keyboard?.hide()
-        searching = false
-        pages.removeState("search")
+    if (page == SettingsPage.SEARCH) {
+        SettingsSearch(settings, onBack, open, onBackup, onAbout)
+        return
     }
-    fun navigateUp() {
-        if (page == SettingsPage.INDEX && searching) closeSearch()
-        else if (page == SettingsPage.SHORTCUTS && selected == null) page = SettingsPage.GENERAL
-        else if (page == SettingsPage.FAQ && selected == null) page = SettingsPage.HELP
-        else if (page == SettingsPage.INDEX || startPage != SettingsPage.INDEX) onBack()
-        else { page = SettingsPage.INDEX; selected = null }
-    }
-    BackHandler(page != SettingsPage.INDEX || searching) { navigateUp() }
     var pending by remember { mutableStateOf<LockMethod?>(null) }
     var needsCurrentPassword by remember { mutableStateOf(false) }
     var currentPassword by remember { mutableStateOf<String?>(null) }
@@ -91,35 +76,27 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         }
     }
 
-    if (searching && page == SettingsPage.INDEX) {
-        pages.SaveableStateProvider("search") {
-            SettingsSearch(settings, ::closeSearch,
-                open = { destination, target -> keyboard?.hide(); selected = target; page = destination },
-                backup = { keyboard?.hide(); onBackup(it) }, about = { keyboard?.hide(); onAbout() })
-        }
-        return
-    }
-    pages.SaveableStateProvider(page.name) {
-        val index = page == SettingsPage.INDEX
-        VaultPage(stringResource(page.title), ::navigateUp, modifier = if (index) menuSwipe else Modifier, close = index, actions = {
-            if (page == SettingsPage.INDEX) SettingsSearchButton { searching = true }
-        }) {
+    val index = page == SettingsPage.INDEX
+    Box(Modifier.fillMaxSize().then(if (index) menuSwipe else Modifier)) {
+        VaultPage(stringResource(page.title), onBack, close = index) {
             when (page) {
-                SettingsPage.INDEX -> SettingsIndex({ onBackup(null) }, { page = it }, onAbout)
+                SettingsPage.INDEX -> SettingsIndex({ onBackup(null) }, { open(it, null) }, onAbout)
+                SettingsPage.SEARCH -> Unit
                 SettingsPage.FAQ -> OfflineGuide()
-                SettingsPage.HELP -> SupportIndex { selected = null; page = SettingsPage.FAQ }
+                SettingsPage.HELP -> SupportIndex { open(SettingsPage.FAQ, null) }
                 SettingsPage.UPDATES -> UpdatePreferences()
                 SettingsPage.APPEARANCE -> AppearancePreferences(settings, selected, busy, viewModel)
                 SettingsPage.GENERAL -> GeneralPreferences(settings, selected, busy, viewModel, onReorder) {
-                    selected = null
-                    page = SettingsPage.SHORTCUTS
+                    open(SettingsPage.SHORTCUTS, null)
                 }
                 SettingsPage.SHORTCUTS -> ShortcutPreferences()
                 SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose)
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (index) Spacer(Modifier.height(84.dp))
         }
+        if (index) SettingsSearchButton(Modifier.align(Alignment.BottomCenter)) { open(SettingsPage.SEARCH, null) }
     }
 
     pending?.let { method ->

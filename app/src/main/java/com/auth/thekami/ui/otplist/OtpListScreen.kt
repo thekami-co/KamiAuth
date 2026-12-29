@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -24,8 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -75,8 +78,21 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     var menu by remember { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
     val grid = rememberLazyGridState()
-    val showActions by remember(grid) {
-        derivedStateOf { !grid.canScrollBackward || !grid.lastScrolledForward }
+    var actionsHidden by remember { mutableStateOf(false) }
+    val scrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
+    val controls = remember(grid, scrollThreshold) {
+        object : NestedScrollConnection {
+            private var travel = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y * travel < 0f) travel = 0f
+                travel += consumed.y
+                when {
+                    !grid.canScrollBackward || travel >= scrollThreshold -> actionsHidden = false
+                    travel <= -scrollThreshold -> actionsHidden = true
+                }
+                return Offset.Zero
+            }
+        }
     }
     var previousSort by rememberSaveable { mutableStateOf(settings.sort) }
     LaunchedEffect(settings.sort, result.sort, vault.loading) {
@@ -145,7 +161,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                         AccountDensity.COMFORTABLE -> 16.dp
                         AccountDensity.SPACIOUS -> 20.dp
                     }
-                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid,
+                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = grid, modifier = Modifier.nestedScroll(controls),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
                             bottom = bottomInset + if (search || selecting) 20.dp else 100.dp),
                         horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -162,7 +178,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                                 val noMatches = search && query.isNotBlank()
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(if (noMatches) Icons.Default.Search else Icons.Default.Lock, null,
+                                    Icon(painterResource(if (noMatches) R.drawable.ic_search else R.drawable.ic_lock_keyhole), null,
                                         Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
                                     Text(stringResource(if (noMatches) R.string.no_matches else R.string.empty_vault),
                                         style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
@@ -191,13 +207,13 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                                 Text(stringResource(R.string.card_gestures), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 IconButton(viewModel::dismissGestureHint) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.dismiss_card_hint), Modifier.size(18.dp))
+                                    Icon(painterResource(R.drawable.ic_x), stringResource(R.string.dismiss_card_hint), Modifier.size(18.dp))
                                 }
                             }
                         }
                     }
                 }
-                val actionsVisible = !search && !selecting && (menu || showActions)
+                val actionsVisible = !search && !selecting && (menu || !actionsHidden || !grid.canScrollBackward)
                 val fabPadding = Modifier.padding(horizontal = 16.dp).padding(bottom = bottomInset + 16.dp)
                 FloatingControl(actionsVisible && settings.showTrashButton && !menu,
                     Modifier.align(Alignment.BottomStart).then(fabPadding)) {
@@ -225,8 +241,9 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
 
 @Composable
 private fun FloatingControl(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    AnimatedVisibility(visible, modifier, enter = scaleIn(tween(210)) + fadeIn(tween(140)),
-        exit = scaleOut(tween(170)) + fadeOut(tween(150))) { content() }
+    AnimatedVisibility(visible, modifier,
+        enter = scaleIn(tween(360, easing = FastOutSlowInEasing)) + fadeIn(tween(260)),
+        exit = scaleOut(tween(390, easing = FastOutSlowInEasing)) + fadeOut(tween(250, delayMillis = 125))) { content() }
 }
 
 @Composable
@@ -254,7 +271,7 @@ private fun AddAccountMenu(expanded: Boolean, onToggle: () -> Unit, onScan: () -
         }
         FloatingActionButton(onToggle, containerColor = MaterialTheme.colorScheme.onSurface,
             contentColor = MaterialTheme.colorScheme.surface, shape = CircleShape) {
-            Icon(Icons.Default.Add, if (expanded) stringResource(R.string.close_add_menu) else stringResource(R.string.add_account),
+            Icon(painterResource(R.drawable.ic_plus), if (expanded) stringResource(R.string.close_add_menu) else stringResource(R.string.add_account),
                 Modifier.size(28.dp).graphicsLayer { rotationZ = 45f * progress })
         }
     }
@@ -287,10 +304,10 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
         if (!searching) CenterAlignedTopAppBar(
             title = { Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
                 fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(openSettings) { Icon(Icons.Default.Menu, stringResource(R.string.settings_title)) } },
+            navigationIcon = { IconButton(openSettings) { Icon(painterResource(R.drawable.ic_panel_left_open), stringResource(R.string.settings_title)) } },
             actions = {
                 IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
-                IconButton(startSearch) { Icon(Icons.Default.Search, stringResource(R.string.search_accounts)) }
+                IconButton(startSearch) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_accounts)) }
             },
             windowInsets = VaultTopBarInsets, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         ) else {
@@ -303,13 +320,16 @@ private fun HomeToolbar(search: Boolean, query: String, update: (String) -> Unit
                         unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-            }, navigationIcon = { IconButton(openSettings) { Icon(Icons.Default.Menu, stringResource(R.string.settings_title)) } },
+            }, navigationIcon = { IconButton(openSettings) { Icon(painterResource(R.drawable.ic_panel_left_open), stringResource(R.string.settings_title)) } },
                 actions = {
                     IconButton(sort) { Icon(painterResource(R.drawable.ic_sort_accounts), stringResource(R.string.sort_accounts)) }
-                    IconButton(closeSearch) { Icon(Icons.Default.Close, stringResource(R.string.close_search)) }
+                    IconButton(closeSearch) { Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close_search)) }
                 }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 windowInsets = VaultTopBarInsets)
-            LaunchedEffect(search) { if (search) { focus.requestFocus(); keyboard?.show() } }
+            androidx.lifecycle.compose.LifecycleResumeEffect(search) {
+                if (search) { focus.requestFocus(); keyboard?.show() }
+                onPauseOrDispose { keyboard?.hide() }
+            }
         }
     }
 }

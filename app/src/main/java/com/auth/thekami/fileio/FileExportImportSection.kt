@@ -12,12 +12,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -96,7 +95,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         if (setup) {
             PreferenceGroup(stringResource(R.string.backup_restore)) {
                 PreferenceLink(stringResource(R.string.restore_kami), stringResource(R.string.restore_hint), ready,
-                    icon = { Icon(Icons.Default.Lock, null) }, onOpen = ::chooseFile)
+                    icon = { Icon(painterResource(R.drawable.ic_lock_keyhole), null) }, onOpen = ::chooseFile)
             }
             PreferenceGroup(stringResource(R.string.backup_import)) {
                 PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary), ready) { fileFormats = true }
@@ -135,7 +134,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         PreferenceLink(stringResource(R.string.choose_file)) { importOptions = false; chooseFile() }
         if (onQrImport != null) PreferenceLink(stringResource(R.string.scan_qr), stringResource(R.string.qr_sources)) { importOptions = false; onQrImport() }
         PreferenceLink(stringResource(R.string.enter_link), stringResource(R.string.review_link)) { importOptions = false; pasteUri = true }
-        PreferenceLink(stringResource(R.string.andotp_file), stringResource(R.string.andotp_format), icon = { Icon(Icons.Default.Lock, null) }) { importOptions = false; andOtpChoice = true }
+        PreferenceLink(stringResource(R.string.andotp_file), stringResource(R.string.andotp_format), icon = { Icon(painterResource(R.drawable.ic_lock_keyhole), null) }) { importOptions = false; andOtpChoice = true }
         PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary)) { importOptions = false; fileFormats = true }
     }
     if (fileFormats) ImportGuide(onDismiss = { fileFormats = false },
