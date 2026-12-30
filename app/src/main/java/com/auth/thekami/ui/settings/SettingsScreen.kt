@@ -1,5 +1,6 @@
 package com.auth.thekami.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -80,7 +81,10 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         }
     }
 
-    VaultPage(stringResource(page.title), onBack) {
+    // Read the live flag on every exit, including a swipe started before Save.
+    val safeBack: () -> Unit = { if (!viewModel.busy.value) onBack() }
+    BackHandler(onBack = safeBack)
+    VaultPage(stringResource(page.title), safeBack) {
         when (page) {
             SettingsPage.INDEX, SettingsPage.SEARCH -> Unit
             SettingsPage.FAQ -> OfflineGuide()
@@ -93,8 +97,15 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
             SettingsPage.SHORTCUTS -> ShortcutPreferences()
             SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose)
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+    if (busy && page == SettingsPage.SECURITY) {
+        AlertDialog(onDismissRequest = {}, confirmButton = {},
+            title = { Text(stringResource(R.string.settings_saving)) },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) })
+    }
+    error?.let { message ->
+        AlertDialog(onDismissRequest = viewModel::clearError, text = { Text(message) },
+            confirmButton = { TextButton(viewModel::clearError) { Text(stringResource(android.R.string.ok)) } })
     }
 
     pending?.let { method ->

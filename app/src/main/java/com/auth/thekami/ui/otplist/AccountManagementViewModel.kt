@@ -42,8 +42,9 @@ internal class AccountManagementViewModel @Inject constructor(
             try {
                 when (val result = operation()) {
                     is StorageResult.Failure -> _error.value = result.error.message
-                    is StorageResult.Success -> if (removeIcons.isNotEmpty() && !icons.removeChoices(removeIcons)) {
-                        _error.value = "Accounts deleted, but some custom icons could not be removed."
+                    is StorageResult.Success -> if (removeIcons.isNotEmpty()) {
+                        if (!icons.removeChoices(removeIcons)) _error.value = "Accounts deleted, but some custom icons could not be removed."
+                        icons.pruneUnused(vault)
                     }
                 }
             }

@@ -66,7 +66,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         page(Screen.Welcome.route) { _, _ ->
             val busy by setup.busy.collectAsStateWithLifecycle()
             val error by setup.error.collectAsStateWithLifecycle()
-            OnboardingScreen(finishSetup, setupActions, busy, error)
+            OnboardingScreen(finishSetup, setupActions, busy, error, setup::acknowledgeLogos)
         }
         page("setup_file") { _, back -> BackupScreen(back, onImported = finishSetup, onQrImport = setupActions.scan) }
         page("setup_scan") { _, back -> AddAccountScreen(finishSetup, back, onImported = finishSetup) }
@@ -91,18 +91,16 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         page("credits/{index}") { entry, back ->
             CreditsScreen(back, index = entry.arguments?.getString("index")?.toIntOrNull())
         }
-        for (source in listOf(Screen.HomeRecovery, Screen.MenuRecovery)) {
-            page(source.route) { _, back ->
-                BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
-            }
+        page(Screen.MenuRecovery.route) { _, back ->
+            BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
         }
         page(Screen.Backup.route) { _, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
         page("backup/{target}") { entry, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan,
             target = entry.arguments?.getString("target")) }
-        page("duplicates") { _, back -> AccountManagementScreen(false, back, { nav.navigate("account/$it") }) }
-        page("trash") { _, back -> AccountManagementScreen(true, back, {}) }
+        page("duplicates") { _, back -> AccountManagementScreen(false, back, { nav.navigate("account/$it") }, currentSettings.value.showUsername) }
+        page("trash") { _, back -> AccountManagementScreen(true, back, {}, currentSettings.value.showUsername) }
         page(Screen.AddAccount.route) { _, back -> AddAccountScreen(back, back) }
         page("add_gallery") { _, back -> AddAccountScreen(back, back, openGallery = true) }
         page(Screen.Manual.route) { _, back -> AddAccountScreen(back, back, manual = true) }
@@ -136,7 +134,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                         val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
                         fromHome { nav.navigate(route) }
                     }, { fromHome(backup) }, { fromHome { nav.navigate("trash") } },
-                    { fromHome { nav.navigate(Screen.HomeRecovery.route) } }, { fromHome(reorder) }, swipe)
+                    { fromHome(reorder) }, swipe)
             }, settings = { swipe, close ->
                 SettingsScreen(config, close,
                     onAbout = { fromMenu { nav.navigate(Screen.About.route) } },

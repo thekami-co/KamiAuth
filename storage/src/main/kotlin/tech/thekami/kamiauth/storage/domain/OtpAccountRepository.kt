@@ -17,17 +17,19 @@ interface OtpAccountRepository {
     suspend fun changeSelection(ids: Set<String>, change: SelectionChange): StorageResult<Unit>
     suspend fun accountCount(): Int
     suspend fun moveAccount(id: String, offset: Int): StorageResult<Unit>
-    suspend fun saveOrder(original: List<String>, updated: List<String>): StorageResult<Unit>
+    suspend fun saveOrder(original: List<String>, updated: List<String>, beforeCommit: suspend () -> Unit = {}): StorageResult<Unit>
     suspend fun advanceCounter(id: String): StorageResult<Unit>
     suspend fun recordCopy(id: String): StorageResult<Unit>
     fun observeTrash(): Flow<List<TrashedAccount>>
-    suspend fun purgeExpiredTrash(): StorageResult<Unit>
+    suspend fun purgeExpiredTrash(): StorageResult<Int>
+    suspend fun iconReferences(): List<IconReference>?
     suspend fun restoreAccount(id: String): StorageResult<Unit>
     suspend fun eraseAccount(id: String): StorageResult<Unit>
     suspend fun emptyTrash(): StorageResult<Unit>
 }
 
 const val TrashRetentionMillis = 30L * 86_400_000L
+data class IconReference(val id: String, val issuer: String?, val domain: String)
 data class TrashedAccount(val id: String, val issuer: String?, val name: String?, val deletedAt: Long)
 data class ImportAccount(val entry: OtpAuthUri, val details: AccountDetails = AccountDetails())
 

@@ -46,8 +46,9 @@ class AccountFileCodec @Inject constructor(
         }
     }
 
-    fun toJson(entries: List<OtpAuthUri>, details: List<AccountDetails>? = null): String = json.encodeToString(ExportedAccountsFile.serializer(),
-        ExportedAccountsFile(accounts = entries.mapIndexed { index, it ->
+    fun toJson(entries: List<OtpAuthUri>, details: List<AccountDetails>? = null,
+               backupPart: Int? = null, backupParts: Int? = null): String = json.encodeToString(ExportedAccountsFile.serializer(),
+        ExportedAccountsFile(backupPart = backupPart, backupParts = backupParts, accounts = entries.mapIndexed { index, it ->
             val detail = details?.get(index) ?: AccountDetails()
             ExportedAccount(it.issuer, it.accountName, it.secret, it.type.name, it.algorithm.name,
                 it.digits, it.period, it.counter, detail.notes, detail.tags)
@@ -120,7 +121,13 @@ class AccountFileCodec @Inject constructor(
 
     private fun nativeJson(root: JsonObject): DecodedAccounts {
         if (root.number("version", 1) != 1L) throw ImportFailure("Unsupported KamiAuth JSON version")
-        return records("KamiAuth JSON", root.array("accounts"), { it.label("issuer", "accountName") }, { item ->
+        val format = if ("backupPart" in root || "backupParts" in root) {
+            val part = root.number("backupPart")
+            val total = root.number("backupParts")
+            if (total !in 2L..Int.MAX_VALUE.toLong() || part !in 1L..total) throw ImportFailure("Invalid backup part number")
+            "KamiAuth · Part $part of $total. Restore every part separately."
+        } else "KamiAuth JSON"
+        return records(format, root.array("accounts"), { it.label("issuer", "accountName") }, { item ->
             val tags = if ("tags" in item) item.array("tags").map {
                 (it as? JsonPrimitive)?.takeIf { tag -> tag.isString }?.content ?: throw ImportFailure("Invalid account tag")
             } else emptyList()
@@ -192,7 +199,11 @@ class AccountFileCodec @Inject constructor(
         if (root.number("version") != 1L) throw ImportFailure("Unsupported Proton Authenticator version")
         return records("Proton Authenticator JSON", root.array("entries"), { (it["content"] as? JsonObject)?.safeText("name") }) { item ->
             val content = item.obj("content")
-            val account = fromUri(content.required("uri"))
+            val uri = content.required("uri")
+            if (uri.startsWith("steam://", true) || uri.startsWith("otpauth://steam/", true)) {
+                throw UnsupportedOtp("Steam codes are not supported")
+            }
+            val account = fromUri(uri)
             content.text("name")?.takeIf { it.isNotBlank() }?.let { account.copy(accountName = it) } ?: account
         }
     }
@@ -222,6 +233,7 @@ class AccountFileCodec @Inject constructor(
     private fun bitwardenEntry(raw: String, name: String?, username: String?): OtpAuthUri {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) throw ImportFailure("No OTP configured")
+        if (trimmed.startsWith("steam://", true)) throw UnsupportedOtp("Steam codes are not supported")
         if (trimmed.startsWith("otpauth://", true)) return fromUri(trimmed)
         return entry("TOTP", username?.takeIf { it.isNotBlank() } ?: name.orEmpty(), name, trimmed, "SHA1", 6, 30, 0)
     }
@@ -232,8 +244,12 @@ class AccountFileCodec @Inject constructor(
     }
 
     private fun twoFas(root: JsonObject): DecodedAccounts {
-        if (root.number("schemaVersion") != 4L) throw ImportFailure("Only 2FAS schema version 4 is supported")
-        root.text("servicesEncrypted")?.takeIf { it.isNotBlank() }?.let { throw BackupPasswordRequired(it) }
+        val schema = root.number("schemaVersion")
+        if (schema !in 1L..4L) throw ImportFailure("Unsupported 2FAS schema version")
+        root.text("servicesEncrypted")?.takeIf { it.isNotBlank() }?.let {
+            if (schema != 4L) throw ImportFailure("Export an encrypted v4 or plaintext file from 2FAS")
+            throw BackupPasswordRequired(it)
+        }
         return decodeTwoFasRecords(root.array("services"), "2FAS plaintext")
     }
 
@@ -254,9 +270,10 @@ class AccountFileCodec @Inject constructor(
         val issuer = otp.text("issuer")?.takeIf(String::isNotBlank) ?: item.text("name")
         val name = otp.text("account")?.takeIf(String::isNotBlank) ?: item.text("name") ?: ""
         val type = otp.text("tokenType") ?: "TOTP"
+        fun optional(key: String, default: Long) = if (otp[key] == JsonNull) default else otp.number(key, default)
         entry(type, name, issuer, item.required("secret"), otp.text("algorithm") ?: "SHA1",
-            otp.number("digits", 6), if (type.equals("totp", true)) otp.number("period", 30) else 30,
-            if (type.equals("hotp", true)) otp.number("counter", 0) else 0)
+            optional("digits", 6), if (type.equals("totp", true)) optional("period", 30) else 30,
+            if (type.equals("hotp", true)) otp.number("counter") else 0)
     }
 
     internal fun prepared(source: String, account: OtpAuthUri): ImportRow = try {

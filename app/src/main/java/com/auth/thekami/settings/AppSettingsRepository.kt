@@ -77,6 +77,7 @@ data class AppSettings(
     val sort: AccountSort = AccountSort.MANUAL,
     val showUsername: Boolean = true,
     val onboardingDone: Boolean = false,
+    val logoNoticeSeen: Boolean = false,
     val preferredName: String = "",
     val lastBackup: Long = 0L,
     val showGestureHint: Boolean = true,
@@ -112,6 +113,7 @@ class AppSettingsRepository @Inject constructor(
         val SORT = stringPreferencesKey("default_sort")
         val SHOW_USERNAME = booleanPreferencesKey("show_username")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
+        val LOGO_NOTICE_SEEN = booleanPreferencesKey("website_logo_notice_seen_v1")
         val NAME = stringPreferencesKey("preferred_name")
         val LAST_BACKUP = longPreferencesKey("last_backup")
     }
@@ -138,6 +140,7 @@ class AppSettingsRepository @Inject constructor(
             sort = AccountSort.entries.find { it.name == prefs[Keys.SORT] } ?: AccountSort.MANUAL,
             showUsername = prefs[Keys.SHOW_USERNAME] ?: true,
             onboardingDone = prefs[Keys.ONBOARDING] ?: false,
+            logoNoticeSeen = prefs[Keys.LOGO_NOTICE_SEEN] ?: false,
             preferredName = prefs[Keys.NAME].orEmpty(),
             lastBackup = prefs[Keys.LAST_BACKUP] ?: 0L,
             showGestureHint = prefs[Keys.GESTURE_HINT_SEEN] != true,
@@ -184,7 +187,25 @@ class AppSettingsRepository @Inject constructor(
     suspend fun setShowCurrent(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_CURRENT] = show } }
     suspend fun setShowNext(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_NEXT] = show } }
     suspend fun setSort(sort: AccountSort) { context.settingsDataStore.edit { it[Keys.SORT] = sort.name } }
+    suspend fun selectManualOrder(): AccountSort? {
+        var previous: AccountSort? = null
+        context.settingsDataStore.edit { prefs ->
+            previous = AccountSort.entries.find { it.name == prefs[Keys.SORT] && it != AccountSort.MANUAL }
+            if (previous != null) prefs[Keys.SORT] = AccountSort.MANUAL.name
+        }
+        return previous
+    }
+
+    suspend fun restoreSortIfManual(previous: AccountSort) {
+        context.settingsDataStore.edit { prefs ->
+            if (prefs[Keys.SORT] == AccountSort.MANUAL.name) prefs[Keys.SORT] = previous.name
+        }
+    }
     suspend fun setShowUsername(show: Boolean) { context.settingsDataStore.edit { it[Keys.SHOW_USERNAME] = show } }
+
+    suspend fun acknowledgeLogoNotice() {
+        context.settingsDataStore.edit { it[Keys.LOGO_NOTICE_SEEN] = true }
+    }
 
     suspend fun completeOnboarding(name: String) {
         context.settingsDataStore.edit {

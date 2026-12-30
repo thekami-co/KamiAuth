@@ -35,43 +35,51 @@ object GoogleAuthMigrationParser {
     fun parse(uri: String): List<OtpAuthUri> = parseRows(uri).filterNotNull()
 
     fun parseRows(uri: String): List<OtpAuthUri?> = try {
-        parsePayload(uri)
+        parseBatch(uri).takeIf { it.total == 1 }?.rows.orEmpty()
     } catch (_: IllegalArgumentException) {
         emptyList()
     }
 
-    private fun parsePayload(uri: String): List<OtpAuthUri?> {
-        if (!canParse(uri) || uri.length > 32_768 || !uri.startsWith("$MIGRATION_URI_PREFIX?")) return emptyList()
+    internal class Batch(val id: Long, val total: Int, val index: Int, val rows: List<OtpAuthUri?>)
 
-        val dataParam = Uri_getQueryParameter(uri, "data") ?: return emptyList()
+    internal fun parseBatch(uri: String): Batch {
+        require(uri.length <= 32_768 && uri.startsWith("$MIGRATION_URI_PREFIX?"))
+
+        val dataParam = requireNotNull(Uri_getQueryParameter(uri, "data"))
         val payloadBytes = try {
             Base64.getUrlDecoder().decode(dataParam)
         } catch (e: IllegalArgumentException) {
-            try {
-                Base64.getDecoder().decode(dataParam)
-            } catch (e2: IllegalArgumentException) {
-                return emptyList()
-            }
+            Base64.getDecoder().decode(dataParam)
         }
 
-        return parseMigrationPayload(payloadBytes)
+        return try { parseMigrationPayload(payloadBytes) } finally { payloadBytes.fill(0) }
     }
 
-    private fun parseMigrationPayload(bytes: ByteArray): List<OtpAuthUri?> {
+    private fun parseMigrationPayload(bytes: ByteArray): Batch {
         val reader = ProtobufReader(bytes)
         val entries = mutableListOf<OtpAuthUri?>()
+        val metadata = mutableMapOf<Int, Long>()
 
         while (reader.hasNext()) {
             val (fieldNumber, wireType) = reader.readTag()
             if (fieldNumber == FIELD_OTP_PARAMETERS && wireType == 2) {
+                require(entries.size < 2_000)
                 val entryBytes = reader.readLengthDelimited()
-                entries.add(try { parseOtpParameters(entryBytes) } catch (_: IllegalArgumentException) { null })
+                entries.add(try { parseOtpParameters(entryBytes) } catch (_: IllegalArgumentException) { null }
+                    finally { entryBytes.fill(0) })
+            } else if (fieldNumber in 2..5) {
+                require(wireType == 0 && fieldNumber !in metadata)
+                metadata[fieldNumber] = reader.readVarint()
             } else {
                 reader.skipField(wireType)
             }
         }
 
-        return entries
+        val total = metadata[3] ?: 1L
+        val index = metadata[4] ?: 0L
+        require(entries.isNotEmpty() && total in 1L..2_000L && index in 0L until total)
+        require(total == 1L || metadata.containsKey(5))
+        return Batch(metadata[5] ?: 0L, total.toInt(), index.toInt(), entries)
     }
 
     private fun parseOtpParameters(bytes: ByteArray): OtpAuthUri? {

@@ -15,6 +15,9 @@ interface OtpAccountDao {
     @Query("SELECT * FROM otp_accounts WHERE deletedAt IS NULL ORDER BY pinned DESC, displayOrder ASC, createdAt ASC, id ASC")
     suspend fun all(): List<OtpAccountEntity>
 
+    @Query("SELECT * FROM otp_accounts")
+    suspend fun includingTrash(): List<OtpAccountEntity>
+
     @Query("UPDATE otp_accounts SET displayOrder = :position WHERE id = :id")
     suspend fun setOrder(id: String, position: Int)
 
@@ -46,7 +49,7 @@ interface OtpAccountDao {
     suspend fun emptyTrash()
 
     @Query("DELETE FROM otp_accounts WHERE deletedAt <= :cutoff")
-    suspend fun purgeTrash(cutoff: Long)
+    suspend fun purgeTrash(cutoff: Long): Int
 
     @Query("UPDATE otp_accounts SET usageCount = CASE WHEN usageCount < 9223372036854775807 THEN usageCount + 1 ELSE usageCount END, lastUsedAt = :now WHERE id = :id AND deletedAt IS NULL")
     suspend fun recordCopy(id: String, now: Long)

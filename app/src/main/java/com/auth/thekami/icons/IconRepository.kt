@@ -19,6 +19,7 @@ import java.nio.file.Files
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 
 internal data class ResolvedIcon(val bitmap: Bitmap? = null, val brand: IssuerBrand? = null)
 internal data class IconIndex(val packs: List<InstalledPack> = emptyList(), val revision: Long = 0)
@@ -44,6 +45,26 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
     }
 
     suspend fun initialize() = withContext(Dispatchers.IO) { writes.withLock { load() } }
+
+    suspend fun pruneUnused(vault: OtpAccountRepository) = withContext(Dispatchers.IO) {
+        try {
+            val choices = root.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("choice-") }
+            val logos = websites.candidates()
+            if (choices.isEmpty() && logos.isEmpty()) return@withContext
+            val references = vault.iconReferences() ?: return@withContext
+            val keepChoices = references.mapTo(hashSetOf()) { choice(it.id).name }
+            val keepLogos = references.mapNotNullTo(hashSetOf()) { websites.filename(it.issuer, it.domain) }
+            writes.withLock {
+                for (file in choices) if (file.name !in keepChoices) file.delete()
+                for (file in logos) if (file.name !in keepLogos && file.delete()) cache.remove(file.path)
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Best effort; retry on the next unlock. */ }
+    }
+
+    suspend fun nextRetry(issuer: String?, domain: String) = withContext(Dispatchers.IO) {
+        websites.nextRetry(issuer, domain)
+    }
 
     suspend fun changePack(uri: Uri?, remove: UUID? = null) = withContext(Dispatchers.IO) {
         writes.withLock {
@@ -94,9 +115,7 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
     suspend fun resolve(snapshot: IconIndex, id: String, issuer: String?, name: String,
                         domain: String): ResolvedIcon? = withContext(Dispatchers.IO) {
         if (domain.isNotEmpty()) {
-            websites.find(null, domain)?.let { file ->
-                decode(file)?.let { return@withContext ResolvedIcon(bitmap = it) }
-            }
+            websites.find(null, domain) { decode(it) }?.let { return@withContext ResolvedIcon(bitmap = it) }
             IssuerBrand.match(domain)?.let { return@withContext ResolvedIcon(brand = it) }
         }
         // Keep showing previously saved choices; new accounts use automatic matching.
@@ -112,7 +131,7 @@ internal class IconRepository @Inject constructor(@ApplicationContext private va
             decode(file)?.let { return@withContext ResolvedIcon(bitmap = it) }
         }
         if (domain.isNotEmpty()) return@withContext null
-        websites.find(issuer, "")?.let { decode(it) }?.let { ResolvedIcon(bitmap = it) }
+        websites.find(issuer, "") { decode(it) }?.let { ResolvedIcon(bitmap = it) }
     }
 }
 

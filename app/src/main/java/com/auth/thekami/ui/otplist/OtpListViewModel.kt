@@ -22,7 +22,7 @@ data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: 
                      val unreadable: Int = 0, val error: String? = null)
 
 data class DisplayedVault(val vault: HomeState = HomeState(), val accounts: List<OtpAccount> = emptyList(),
-                          val issuerCounts: Map<String?, Int> = emptyMap(), val query: String = "",
+                          val query: String = "",
                           val sort: AccountSort = AccountSort.MANUAL)
 
 @HiltViewModel
@@ -39,11 +39,8 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     val vault = storage.observeVault().map { HomeState(it.accounts, false, it.unreadableCount) }
         .catch { emit(HomeState(loading = false, error = "The local vault couldn't be read")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), HomeState())
-    private val indexed = vault.map { state ->
-        state to state.accounts.groupingBy { it.otpAuthUri.issuer?.lowercase() }.eachCount()
-    }
     private val whitespace = Regex("\\s+")
-    val displayed = combine(indexed, query, sort) { (state, counts), term, order ->
+    val displayed = combine(vault, query, sort) { state, term, order ->
         val words = term.trim().lowercase().split(whitespace).filter { it.isNotEmpty() }
         val matches = if (words.isEmpty()) state.accounts else state.accounts.filter { account ->
             val otp = account.otpAuthUri
@@ -55,7 +52,7 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
             val (pinned, regular) = sorted.partition { it.pinned }
             pinned + regular
         }
-        DisplayedVault(state, visible, counts, term, order)
+        DisplayedVault(state, visible, term, order)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), DisplayedVault())
 
     // Visible TOTP cards share one wall-clock ticker. There is no tick on an empty/HOTP-only screen.
@@ -74,15 +71,20 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
     fun applySelection(ids: Set<String>, change: tech.thekami.kamiauth.storage.domain.SelectionChange, done: () -> Unit) =
         mutate(done) { storage.changeSelection(ids, change) }
     fun saveOrder(original: List<String>, updated: List<String>, done: () -> Unit) = mutate(done) {
-        if (updated != original) {
-            val result = storage.saveOrder(original, updated)
-            if (result is StorageResult.Failure) return@mutate result
-        }
+        var previous: AccountSort? = null
         try {
-            settings.setSort(AccountSort.MANUAL)
-            StorageResult.Success(Unit)
-        } catch (_: java.io.IOException) {
-            StorageResult.Failure(tech.thekami.kamiauth.storage.domain.StorageError.WriteFailed)
+            val result = storage.saveOrder(original, updated) {
+                previous = settings.selectManualOrder()
+            }
+            if (result is StorageResult.Success) previous = null
+            result
+        } finally {
+            // Room can also fail during commit, after the preference has changed.
+            previous?.let { old ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    try { settings.restoreSortIfManual(old) } catch (_: java.io.IOException) { /* Write failure is already reported. */ }
+                }
+            }
         }
     }
     fun copied(id: String) { viewModelScope.launch { storage.recordCopy(id) } }

@@ -49,7 +49,6 @@ import androidx.navigation.compose.LocalOwnersProvider
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import com.auth.thekami.ui.components.LocalTouch
-import com.auth.thekami.ui.otplist.RecoveryWaveExit
 
 /** Pass swipes through the same exit callback as the toolbar, including unsaved form guards. */
 internal val LocalPageSwipe = compositionLocalOf<@Composable (() -> Unit) -> Modifier> { { Modifier } }
@@ -120,9 +119,7 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
     var preview by remember { mutableStateOf<NavBackStackEntry?>(null) }
     var returning by remember { mutableStateOf(false) }
     val front = if (moving && !pushing) settled else top
-    val recovery = pushing && top.destination.route == Screen.HomeRecovery.route
     val behind = when {
-        recovery -> null // Home is fully covered; no horizontal movement or dimming.
         pushing -> settled
         moving -> top
         else -> preview
@@ -135,10 +132,9 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
     val dragStart = remember(top) { pull }
     LaunchedEffect(top) {
         if (moving) {
-            if (dragStart == 0f && !recovery) touch.tick()
+            if (dragStart == 0f) touch.tick()
             val reverse = Easing { t -> 1f - FastOutSlowInEasing.transform(1f - t) }
             transition.animateTo(1f, when {
-                recovery -> tween(420, easing = FastOutSlowInEasing)
                 morph -> tween((460 * (1f - dragStart)).toInt(), easing = if (pushing) FastOutSlowInEasing else reverse)
                 else -> pageSpring
             })
@@ -230,7 +226,6 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
         }
         val fraction = {
             when {
-                recovery -> 0f
                 pushing -> 1f - transition.value
                 moving -> dragStart + (1f - dragStart) * transition.value
                 else -> pull
@@ -269,7 +264,6 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
                 }, color = colors.scrim) { }
             }
         }
-        if (recovery) RecoveryWaveExit { transition.value }
         // Cover the whole host, including the exposed strip beside a moving page.
         if (moving || preview != null) {
             Surface(Modifier.matchParentSize().clearAndSetSemantics { }, color = androidx.compose.ui.graphics.Color.Transparent) { }

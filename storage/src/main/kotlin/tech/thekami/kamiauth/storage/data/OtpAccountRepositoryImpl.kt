@@ -3,6 +3,8 @@ package tech.thekami.kamiauth.storage.data
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import tech.thekami.kamiauth.storage.domain.IconReference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -155,7 +157,7 @@ class OtpAccountRepositoryImpl @Inject constructor(
     }
 
     // Apply the entire edit in one transaction. Reject a stale list rather than overwriting a newer order.
-    override suspend fun saveOrder(original: List<String>, updated: List<String>): StorageResult<Unit> = write {
+    override suspend fun saveOrder(original: List<String>, updated: List<String>, beforeCommit: suspend () -> Unit): StorageResult<Unit> = write {
         val rows = dao.all()
         val byId = rows.associateBy { it.id }
         if (rows.map { it.id } != original || updated.size != rows.size || updated.toSet() != byId.keys) {
@@ -166,6 +168,8 @@ class OtpAccountRepositoryImpl @Inject constructor(
             if (row.pinned != rows[position].pinned) fail(StorageError.WriteFailed)
             if (row.displayOrder != position) dao.setOrder(id, position)
         }
+        // An exception while persisting the selected sort rolls back all position writes.
+        beforeCommit()
     }
 
     private fun cutoff() = System.currentTimeMillis() - TrashRetentionMillis
@@ -183,7 +187,15 @@ class OtpAccountRepositoryImpl @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
-    override suspend fun purgeExpiredTrash(): StorageResult<Unit> = write { dao.purgeTrash(cutoff()) }
+    override suspend fun purgeExpiredTrash(): StorageResult<Int> = write { dao.purgeTrash(cutoff()) }
+
+    // One snapshot includes recoverable accounts. Never prune if any reference is unreadable.
+    override suspend fun iconReferences(): List<IconReference>? = withContext(Dispatchers.IO) {
+        dao.includingTrash().map { row ->
+            val account = decode(row) ?: return@withContext null
+            IconReference(row.id, account.otpAuthUri.issuer, account.details.logoDomain)
+        }
+    }
 
     override suspend fun restoreAccount(id: String): StorageResult<Unit> = write {
         val row = dao.restorable(id, cutoff()) ?: fail(StorageError.AccountNotFound)

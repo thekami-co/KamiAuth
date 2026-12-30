@@ -34,7 +34,8 @@ import kotlin.random.Random
 internal data class SetupActions(val scan: () -> Unit, val manual: () -> Unit, val importFile: () -> Unit)
 
 @Composable
-internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: Boolean, error: String?) {
+internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: Boolean, error: String?,
+                              acknowledgeLogos: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val touch = LocalTouch.current
     BackHandler(choosing || busy) { if (!busy) choosing = false }
@@ -96,7 +97,7 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: B
             if (choosing) {
                 TextButton(onFinish, button, enabled = !busy) { Text(stringResource(R.string.setup_later)) }
             } else {
-                Button({ touch.tick(); choosing = true }, button, enabled = !busy) {
+                Button({ touch.tick(); acknowledgeLogos(); choosing = true }, button, enabled = !busy) {
                     Text(stringResource(R.string.continue_action))
                 }
             }

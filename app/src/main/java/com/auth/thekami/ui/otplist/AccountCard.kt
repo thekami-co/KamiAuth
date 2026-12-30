@@ -83,7 +83,7 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
         }
     }
     val issuer = entry.issuer?.trim()?.takeIf { it.isNotEmpty() }
-    val title = issuer ?: entry.accountName
+    val title = accountLabel(issuer, entry.accountName, showUsername, stringResource(R.string.hidden_account_label, id.take(6)))
     val username = entry.accountName.takeIf { showUsername && issuer != null && it.isNotBlank() && it != title }
     val minimumHeight = when (appearance.density) {
         AccountDensity.COMPACT -> 106.dp

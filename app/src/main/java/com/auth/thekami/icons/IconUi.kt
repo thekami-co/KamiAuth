@@ -16,6 +16,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.auth.thekami.R
 import com.auth.thekami.ui.components.IssuerBrand
 import com.auth.thekami.ui.components.PreferenceLink
@@ -33,11 +37,21 @@ internal fun AccountIcon(id: String, issuer: String?, name: String, size: Dp, do
                          vm: IconViewModel = hiltViewModel(), fallback: @Composable () -> Unit) {
     val index by vm.repository.index.collectAsStateWithLifecycle()
     key(id, issuer, name, domain, index.revision) {
-        val resolved by produceState<ResolvedIcon?>(null) {
+        val owner = LocalLifecycleOwner.current
+        val resolved by produceState<ResolvedIcon?>(null, owner) {
             if (index.revision == 0L) return@produceState
-            value = try { vm.repository.resolve(index, id, issuer, name, domain) }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { null }
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    var backoff = 60_000L
+                    while (true) {
+                        value = vm.repository.resolve(index, id, issuer, name, domain)
+                        val retry = vm.repository.nextRetry(issuer, domain) ?: break
+                        delay(maxOf(backoff, retry - android.os.SystemClock.elapsedRealtime()))
+                        backoff = (backoff * 2).coerceAtMost(900_000L)
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { value = null }
+            }
         }
         val icon = resolved
         when {

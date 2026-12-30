@@ -1,6 +1,7 @@
 package com.auth.thekami.fileio
 
 import tech.thekami.kamiauth.otp.OtpAuthUri
+import tech.thekami.kamiauth.otp.OtpType
 import tech.thekami.kamiauth.otp.provisioningIdentity
 
 enum class ImportStatus(val label: String) {
@@ -27,14 +28,21 @@ data class ImportReview(val format: String, val rows: List<ReviewedImportRow>, v
 
     companion object {
         fun prepare(decoded: DecodedAccounts, existing: List<OtpAuthUri>): ImportReview {
-            val saved = existing.mapTo(mutableSetOf()) { it.provisioningIdentity() }
-            val seen = mutableSetOf<OtpAuthUri>()
+            val saved = existing.associateBy { it.provisioningIdentity() }
+            val seen = mutableMapOf<OtpAuthUri, OtpAuthUri>()
             return ImportReview(decoded.format, decoded.rows.map { row ->
-                val identity = row.account?.provisioningIdentity()
+                val account = row.account ?: return@map ReviewedImportRow(row,
+                    if (row.unsupported) ImportStatus.UNSUPPORTED else ImportStatus.INVALID, row.problem)
+                val identity = account.provisioningIdentity()
+                val prior = saved[identity] ?: seen.putIfAbsent(identity, account)
                 when {
-                    identity == null -> ReviewedImportRow(row, if (row.unsupported) ImportStatus.UNSUPPORTED else ImportStatus.INVALID, row.problem)
+                    prior != null && account.type == OtpType.HOTP && prior.counter != account.counter -> {
+                        val source = if (identity in saved) "Vault" else "First entry"
+                        ReviewedImportRow(row, ImportStatus.DUPLICATE,
+                            "HOTP counter mismatch. $source: ${prior.counter}; incoming: ${account.counter}. Skipped. Check the counter before switching devices.")
+                    }
                     identity in saved -> ReviewedImportRow(row, ImportStatus.DUPLICATE, "Already in your vault")
-                    !seen.add(identity) -> ReviewedImportRow(row, ImportStatus.DUPLICATE, "Repeated in this export")
+                    prior != null -> ReviewedImportRow(row, ImportStatus.DUPLICATE, "Repeated in this export")
                     else -> ReviewedImportRow(row, ImportStatus.READY)
                 }
             })

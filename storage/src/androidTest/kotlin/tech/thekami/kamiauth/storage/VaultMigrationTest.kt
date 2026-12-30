@@ -60,6 +60,8 @@ class VaultMigrationTest {
             }
             val before = dao.all().associateBy { it.id }
             val reversed = ids.reversed()
+            assertTrue(vault.saveOrder(ids, reversed) { throw java.io.IOException("fixture: preference write failed") } is StorageResult.Failure)
+            assertEquals(ids, dao.all().map { it.id })
             assertTrue(vault.saveOrder(ids, reversed) is StorageResult.Success)
             assertTrue(vault.saveOrder(ids, ids) is StorageResult.Failure)
             assertTrue(vault.saveOrder(reversed, listOf(ids[0], ids[0], ids[1])) is StorageResult.Failure)

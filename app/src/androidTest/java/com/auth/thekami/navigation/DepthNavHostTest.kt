@@ -67,7 +67,7 @@ class DepthNavHostTest {
                                 }
                                 for (route in listOf("settings/{page}/{focus}", Screen.Backup.route,
                                     Screen.About.route, Screen.Credits.route, Screen.MenuRecovery.route,
-                                    Screen.HomeRecovery.route, "trash", "duplicates")) {
+                                    "trash", "duplicates")) {
                                     page(route) { entry, back ->
                                         val title = entry.arguments?.getString("page") ?: route
                                         LifecycleResumeEffect(Unit) {
@@ -129,14 +129,13 @@ class DepthNavHostTest {
             systemBack("menu")
             scenario.onActivity { nav.navigate(SearchRoute) }
             expect("search")
+            androidx.test.espresso.Espresso.pressBack()
+            expect("menu")
+            scenario.onActivity { nav.navigate(SearchRoute) }
+            expect("search")
             closeSoftKeyboard()
             onView(isRoot()).perform(swipeDown())
             expect("menu")
-            systemBack("home")
-            visit(Screen.HomeRecovery.route)
-            onView(isRoot()).perform(swipeRight())
-            expect("home")
-            visit(Screen.HomeRecovery.route)
             systemBack("home")
         }
     }

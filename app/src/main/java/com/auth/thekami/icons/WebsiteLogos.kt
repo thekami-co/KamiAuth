@@ -1,6 +1,7 @@
 package com.auth.thekami.icons
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.LruCache
 import java.io.File
@@ -25,21 +26,38 @@ internal class WebsiteLogos(private val context: Context) {
     private val locks = Array(3) { Mutex() }
     private val retryAfter = LruCache<String, Long>(256)
 
-    suspend fun find(issuer: String?, overrideDomain: String): File? {
-        val domain = (if (overrideDomain.isEmpty()) directory.match(issuer) else LogoDomains.normalize(overrideDomain))
-            ?: return null
+    private fun domain(issuer: String?, overrideDomain: String) =
+        if (overrideDomain.isEmpty()) directory.match(issuer) else LogoDomains.normalize(overrideDomain)
+
+    fun filename(issuer: String?, overrideDomain: String) = domain(issuer, overrideDomain)?.let {
+        UUID.nameUUIDFromBytes(it.toByteArray()).toString()
+    }
+
+    fun candidates() = listOf(root, legacyCache).flatMap { dir -> dir.listFiles().orEmpty().filter {
+        it.isFile && it.name.matches(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))
+    } }
+
+    fun nextRetry(issuer: String?, overrideDomain: String): Long? =
+        filename(issuer, overrideDomain)?.let { retryAfter.get(it) }
+
+    suspend fun find(issuer: String?, overrideDomain: String, decode: (File) -> Bitmap?): Bitmap? {
+        val domain = domain(issuer, overrideDomain) ?: return null
         val name = UUID.nameUUIDFromBytes(domain.toByteArray()).toString()
         val target = File(root, name)
-        if (target.isFile) return target
+        if (target.isFile) decode(target)?.let { return it }
         return locks[Math.floorMod(name.hashCode(), locks.size)].withLock {
             currentCoroutineContext().ensureActive()
-            if (target.isFile) return@withLock target
+            if (target.isFile) {
+                decode(target)?.let { return@withLock it }
+                target.delete()
+            }
             // Preserve v3.0.7 downloads on first use, even when upgrading offline.
             val cached = File(legacyCache, name)
             if (cached.isFile) {
                 root.mkdirs()
-                if (cached.renameTo(target)) return@withLock target
-                if (cached.isFile) return@withLock cached
+                val migrated = if (cached.renameTo(target)) target else cached
+                decode(migrated)?.let { return@withLock it }
+                migrated.delete()
             }
             if ((retryAfter.get(name) ?: 0L) > SystemClock.elapsedRealtime()) return@withLock null
             try {
@@ -50,7 +68,12 @@ internal class WebsiteLogos(private val context: Context) {
                 try {
                     tmp.outputStream().use { IconRasterizer.render("png", data, it) }
                     Files.move(tmp.toPath(), target.toPath(), ATOMIC_MOVE)
-                    target
+                    val bitmap = decode(target) ?: run {
+                        target.delete()
+                        error("Invalid website logo")
+                    }
+                    retryAfter.remove(name)
+                    bitmap
                 } finally { tmp.delete() }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {

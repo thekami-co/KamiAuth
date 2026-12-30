@@ -1,0 +1,50 @@
+package com.auth.thekami.fileio
+
+import tech.thekami.kamiauth.otp.OtpAuthUri
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
+
+/** Every part is an independent version-1 .kami file. Keep only ciphertext across picker launches. */
+internal fun AccountFileCodec.backupParts(
+    entries: List<OtpAuthUri>, details: List<AccountDetails>, password: CharArray,
+    checkActive: () -> Unit = {}
+): List<ByteArray> {
+    require(entries.isNotEmpty() && entries.size == details.size)
+    val ranges = mutableListOf<IntRange>()
+    fun encode(range: IntRange, part: Int?, total: Int?): ByteArray {
+        val end = range.last + 1
+        return toJson(entries.subList(range.first, end), details.subList(range.first, end), part, total).encodeToByteArray()
+    }
+    // Measure small groups so long Unicode notes never require building a vault-sized JSON string.
+    // Keeping the wrapper in each estimate slightly overcounts, covering separators and part numbers.
+    val limit = KamiBackup.MaxBytes - KamiBackup.MinBytes
+    var start = 0
+    var used = 0
+    val groupSize = 25
+    for (first in entries.indices step groupSize) {
+        checkActive()
+        val end = minOf(first + groupSize, entries.size)
+        val probe = encode(first until end, Int.MAX_VALUE, Int.MAX_VALUE)
+        val bytes = probe.size
+        probe.fill(0)
+        if (bytes > limit) throw ImportFailure("Account data exceeds the backup file limit")
+        if (used + bytes > limit || end - start > MaxImportEntries) {
+            ranges.add(start until first)
+            start = first
+            used = 0
+        }
+        used += bytes
+    }
+    ranges.add(start..entries.lastIndex)
+    val parts = mutableListOf<ByteArray>()
+    try {
+        val total = ranges.size.takeIf { it > 1 }
+        ranges.forEachIndexed { index, range ->
+            checkActive()
+            val bytes = encode(range, total?.let { index + 1 }, total)
+            try { parts.add(KamiBackup.encrypt(bytes, password)) } finally { bytes.fill(0) }
+        }
+        return parts
+    } finally {
+        if (parts.size != ranges.size) parts.forEach { it.fill(0) }
+    }
+}

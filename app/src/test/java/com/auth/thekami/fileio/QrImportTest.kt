@@ -1,0 +1,80 @@
+package com.auth.thekami.fileio
+
+import com.auth.thekami.migration.GoogleAuthMigrationParser
+import com.auth.thekami.migration.KamiQrTransfer
+import com.auth.thekami.migration.ProtobufWriter
+import java.util.Base64
+import org.junit.Assert.*
+import org.junit.Test
+import tech.thekami.kamiauth.otp.*
+
+class QrImportTest {
+    private val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
+    private val scan = QrImport(codec)
+    private val sample = OtpAuthUri(OtpType.TOTP, "demo", "Example", "MZXW6")
+
+    private fun google(index: Long, id: Long = 123, name: String = "account-$index"): String {
+        val entry = ProtobufWriter().apply {
+            writeLengthDelimited(1, byteArrayOf(102, 111, 111))
+            writeLengthDelimited(2, name.encodeToByteArray())
+            writeVarintField(6, 2)
+        }
+        val payload = ProtobufWriter().apply {
+            writeLengthDelimited(1, entry.toByteArray())
+            writeVarintField(2, 1)
+            writeVarintField(3, 2)
+            if (index != 0L) writeVarintField(4, index)
+            writeVarintField(5, id)
+        }
+        return "otpauth-migration://offline?data=" + Base64.getUrlEncoder().encodeToString(payload.toByteArray())
+    }
+
+    @Test fun googlePartsAreOrderedAndCannotMixOrOverwrite() {
+        assertTrue(GoogleAuthMigrationParser.parse(google(0)).isEmpty())
+        assertNull(scan.accept(listOf(google(1))))
+        val progress = scan.progress
+        assertNull(scan.accept(listOf(google(1))))
+        assertEquals(progress, scan.progress)
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(google(0, id = 456))) }
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(google(1, name = "wrong"))) }
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(google(2))) }
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(OtpAuthUriBuilder().build(sample))) }
+        assertEquals(listOf("account-0", "account-1"), scan.accept(listOf(google(0)))!!.entries.map { it.accountName })
+        assertNull(scan.progress)
+    }
+
+    @Test fun galleryReadsMultipleCodesAndKeepsInvalidRowsVisible() {
+        val a = OtpAuthUriBuilder().build(sample)
+        val b = OtpAuthUriBuilder().build(sample.copy(accountName = "second"))
+        val result = scan.accept(listOf("not a credential", a, b, a))!!
+        assertEquals(2, result.entries.size)
+        assertEquals(1, result.skipped)
+        assertEquals(2, scan.accept(listOf(google(1), google(0)))!!.entries.size)
+    }
+
+    @Test fun resetDiscardsIncompleteGoogleAndKamiTransfers() {
+        assertNull(scan.accept(listOf(google(1))))
+        scan.clear()
+        val rows = List(12) { sample.copy(accountName = "sample-$it") }
+        val frames = KamiQrTransfer.frames(codec.toJson(rows), rows.size)
+        assertNull(scan.accept(listOf(frames.first())))
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(google(1))) }
+        scan.clear()
+        assertEquals(rows, scan.accept(frames.reversed())!!.entries)
+        assertNull(scan.accept(listOf(google(0))))
+    }
+
+    @Test fun counterDifferencesAreVisibleAndNeverOverwriteStoredProgress() {
+        val low = sample.copy(type = OtpType.HOTP, counter = 1)
+        val high = low.copy(counter = 99)
+        for ((saved, incoming) in listOf(low to high, high to low)) {
+            val review = ImportReview.prepare(codec.decode(codec.toJson(listOf(incoming))), listOf(saved))
+            assertTrue(review.pendingAccounts.isEmpty())
+            assertEquals(ImportStatus.DUPLICATE, review.rows.single().status)
+            assertTrue(review.rows.single().detail.orEmpty().contains("counter mismatch"))
+        }
+        val repeated = ImportReview.prepare(codec.decode(codec.toJson(listOf(low, high))), emptyList())
+        assertEquals(listOf(low), repeated.pendingAccounts)
+        assertTrue(repeated.rows.last().detail.orEmpty().contains("counter mismatch"))
+    }
+}

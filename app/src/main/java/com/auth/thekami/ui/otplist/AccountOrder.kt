@@ -126,7 +126,9 @@ internal fun ReorderScreen(back: () -> Unit, settings: AppSettings, vm: OtpListV
         dismissButton = { TextButton({ discard = false }) { Text(stringResource(R.string.keep_editing)) } })
 }
 
-private fun OtpAccount.service() = otpAuthUri.issuer?.trim()?.ifEmpty { null } ?: otpAuthUri.accountName
+@Composable
+private fun OtpAccount.service(showNames: Boolean) = accountLabel(otpAuthUri.issuer, otpAuthUri.accountName,
+    showNames, stringResource(R.string.hidden_account_label, id.take(6)))
 
 @Composable
 private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, showNames: Boolean,
@@ -136,7 +138,6 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
     val scope = rememberCoroutineScope()
     val ids = draft.ids
     val pinned = remember(accounts) { accounts.values.count { it.pinned } }
-    val repeated = remember(accounts) { accounts.values.groupingBy { it.service().lowercase() }.eachCount() }
     var editing by remember { mutableStateOf<String?>(null) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var center by remember { mutableFloatStateOf(0f) }
@@ -170,7 +171,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         itemsIndexed(ids, key = { _, id -> id }) { index, id ->
             val account = accounts.getValue(id)
-            val title = account.service()
+            val title = account.service(showNames)
             val active = dragging == id
             val movement = if (!active) Modifier.animateItem() else Modifier.zIndex(1f).graphicsLayer {
                 val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
@@ -185,7 +186,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 8.dp)) {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                         val name = account.otpAuthUri.accountName
-                        if ((showNames || repeated.getValue(title.lowercase()) > 1) && name.isNotBlank() && name != title) {
+                        if (showNames && name.isNotBlank() && name != title) {
                             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -212,7 +213,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
         val range = if (from < pinned) 1..pinned else (pinned + 1)..ids.size
         var input by remember(id) { mutableStateOf("") }
         val position = input.toIntOrNull()?.takeIf { it in range }
-        AlertDialog(onDismissRequest = { editing = null }, title = { Text(accounts.getValue(id).service()) }, text = {
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text(accounts.getValue(id).service(showNames)) }, text = {
             OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text((from + 1).toString()) }, isError = input.isNotEmpty() && position == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

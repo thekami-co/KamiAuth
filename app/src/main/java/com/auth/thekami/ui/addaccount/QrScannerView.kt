@@ -44,11 +44,13 @@ import java.util.concurrent.Executors
 @Composable
 fun QrScannerView(
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onQrCodeDetected: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val onDetected by rememberUpdatedState(onQrCodeDetected)
+    val analyzing by rememberUpdatedState(enabled)
     val previewView = remember(context) { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var error by remember { mutableStateOf(false) }
 
@@ -80,7 +82,7 @@ fun QrScannerView(
             imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
                 try {
                     val image = imageProxy.image
-                    if (image == null) {
+                    if (!analyzing || image == null) {
                         imageProxy.close()
                         return@setAnalyzer
                     }
@@ -88,7 +90,7 @@ fun QrScannerView(
                     scanner.process(input).addOnSuccessListener { barcodes ->
                         val value = barcodes.firstOrNull()?.rawValue
                         val now = android.os.SystemClock.elapsedRealtime()
-                        if (!disposed && value != null && (value != lastValue || now - lastTime > 1_500L)) {
+                        if (!disposed && analyzing && value != null && (value != lastValue || now - lastTime > 1_500L)) {
                             lastValue = value
                             lastTime = now
                             onDetected(value)

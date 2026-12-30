@@ -41,7 +41,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     val state by viewModel.state.collectAsStateWithLifecycle()
     val qr by qrViewModel.uiState.collectAsStateWithLifecycle()
     var plaintextWarning by remember { mutableStateOf(false) }
-    var exportText by remember { mutableStateOf(false) }
+    var exportFormat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlainFormat.KAMI) }
     var backupPassword by remember { mutableStateOf(false) }
     var andOtpChoice by remember { mutableStateOf(false) }
     var pasteUri by remember { mutableStateOf(false) }
@@ -55,14 +55,14 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         viewModel.finishBackupPicker(uri)
     }
     val plain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) viewModel.exportPlain(uri)
+        if (uri != null) viewModel.exportPlain(uri, exportFormat)
     }
     val text = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) viewModel.exportPlain(uri, uriText = true)
+        if (uri != null) viewModel.exportPlain(uri, PlainFormat.LINKS)
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val ready = !state.busy && !state.chooseDestination && !qr.isLoading
+    val ready = !state.busy && state.backupFile == null && state.confirmParts == 0 && !qr.isLoading
     val safeBack = { if (ready) onBack() }
     BackHandler(!ready) { }
     fun launchPicker(action: () -> Unit) {
@@ -70,10 +70,21 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         catch (_: android.content.ActivityNotFoundException) { viewModel.pickerUnavailable() }
         catch (_: SecurityException) { viewModel.pickerUnavailable() }
     }
-    LaunchedEffect(state.chooseDestination, state.busy, lifecycle) {
+    if (state.confirmParts > 1) {
+        AlertDialog(onDismissRequest = { viewModel.cancelBackup() },
+            title = { Text(stringResource(R.string.backup_parts_title, state.confirmParts)) },
+            text = { Text(stringResource(R.string.backup_parts_hint)) },
+            confirmButton = { TextButton(viewModel::requestPart, enabled = !state.busy) {
+                Text(stringResource(R.string.continue_action))
+            } }, dismissButton = { TextButton({ viewModel.cancelBackup() }) {
+                Text(stringResource(R.string.cancel_account_action))
+            } })
+    }
+    LaunchedEffect(state.chooseDestination, state.busy, state.backupFile, lifecycle) {
         if (state.chooseDestination && !state.busy) lifecycle.withResumed {
+            val file = state.backupFile ?: return@withResumed
             viewModel.pickerLaunched()
-            launchPicker { create.launch("KamiAuth.kami") }
+            launchPicker { create.launch(file) }
         }
     }
     val context = LocalContext.current
@@ -89,6 +100,9 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     VaultPage(stringResource(title), safeBack) {
         if (recovery) Text(stringResource(R.string.welcome_backup_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         TransferFeedback(state)
+        if (state.progress != null) OutlinedButton(viewModel::reset, enabled = ready) {
+            Text(stringResource(R.string.reset_qr_transfer))
+        }
         if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 
@@ -148,8 +162,15 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         Text(stringResource(R.string.export_privacy),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PreferenceLink(stringResource(R.string.qr_transfer), stringResource(R.string.qr_transfer_hint)) { exportOptions = false; qrViewModel.generateExportQr() }
-        PreferenceLink(stringResource(R.string.uri_format), stringResource(R.string.uri_hint)) { exportOptions = false; exportText = true; plaintextWarning = true }
-        PreferenceLink(stringResource(R.string.native_format), stringResource(R.string.native_hint)) { exportOptions = false; exportText = false; plaintextWarning = true }
+        fun select(format: PlainFormat) {
+            exportOptions = false
+            exportFormat = format
+            plaintextWarning = true
+        }
+        PreferenceLink(stringResource(R.string.uri_format), stringResource(R.string.uri_hint)) { select(PlainFormat.LINKS) }
+        PreferenceLink(stringResource(R.string.aegis_format), stringResource(R.string.aegis_hint)) { select(PlainFormat.AEGIS) }
+        PreferenceLink(stringResource(R.string.andotp_plain_format), stringResource(R.string.andotp_plain_hint)) { select(PlainFormat.ANDOTP) }
+        PreferenceLink(stringResource(R.string.native_format), stringResource(R.string.native_hint)) { select(PlainFormat.KAMI) }
     }
     if (pasteUri) PasteOtpDialog(onDismiss = { pasteUri = false }, onSubmit = {
         pasteUri = false
@@ -170,14 +191,43 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
             viewModel.prepareBackup(password)
         }
     }
-    if (plaintextWarning) AlertDialog(onDismissRequest = { plaintextWarning = false },
+    if (plaintextWarning) {
+        val aegis = exportFormat == PlainFormat.AEGIS
+        var checking by remember(exportFormat) { mutableStateOf(aegis) }
+        var report by remember(exportFormat) { mutableStateOf<ImportCompatibility?>(null) }
+        LaunchedEffect(exportFormat) {
+            if (aegis) {
+                try { report = viewModel.compatibility() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { report = null }
+                finally { checking = false }
+            }
+        }
+        AlertDialog(onDismissRequest = { plaintextWarning = false },
         title = { Text(stringResource(R.string.export_question)) },
-        text = { Text(stringResource(R.string.export_warning)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.export_warning))
+                if (aegis) {
+                    Text(stringResource(R.string.aegis_limits))
+                    val counts = report
+                    if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else if (counts != null) {
+                        Text(stringResource(R.string.aegis_count, counts.total))
+                        if (counts.twoFasExcluded > 0) Text(stringResource(R.string.twofas_excluded, counts.twoFasExcluded),
+                            color = MaterialTheme.colorScheme.error)
+                        if (counts.bitwardenHotp > 0) Text(stringResource(R.string.bitwarden_hotp, counts.bitwardenHotp),
+                            color = MaterialTheme.colorScheme.error)
+                    } else Text(stringResource(R.string.export_check_failed), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
         confirmButton = { TextButton({
             plaintextWarning = false
-            launchPicker { if (exportText) text.launch("OTP-accounts.txt") else plain.launch("KamiAuth.json") }
-        }) { Text(stringResource(R.string.export_plaintext)) } },
+            launchPicker { if (exportFormat == PlainFormat.LINKS) text.launch(exportFormat.filename) else plain.launch(exportFormat.filename) }
+        }, enabled = !aegis || (!checking && report != null)) { Text(stringResource(R.string.export_plaintext)) } },
         dismissButton = { TextButton({ plaintextWarning = false }) { Text(stringResource(R.string.cancel_account_action)) } })
+    }
     state.passwordFormat?.let { format -> PasswordDialog(stringResource(R.string.backup_password_for, format), false, viewModel::reset,
         state.busy, state.message, viewModel::decrypt) }
     ImportPreviewDialog(state, viewModel::reset, viewModel::confirm, onImported)

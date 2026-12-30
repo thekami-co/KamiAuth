@@ -170,12 +170,13 @@ fun AddAccountScreen(
                 }
                 ScanTabContent(
                     hasCameraPermission = hasCameraPermission,
-                    cameraActive = cameraActive,
+                    cameraActive = cameraActive && transferState.preview == null,
                     onRequestCamera = {
                         hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                         if (hasCameraPermission) cameraActive = true else permissionLauncher.launch(Manifest.permission.CAMERA)
                     },
                     onQrCodeDetected = ::acceptQr,
+                    onMultiple = transfer::scanImage,
                     openGallery = galleryPending,
                     onGalleryOpened = { galleryPending = false },
                     enabled = transferState.preview == null && !transferState.busy,
@@ -197,6 +198,7 @@ private fun ScanTabContent(
     cameraActive: Boolean,
     onRequestCamera: () -> Unit,
     onQrCodeDetected: (String) -> Unit,
+    onMultiple: (List<String>) -> Unit,
     enabled: Boolean,
     openGallery: Boolean,
     onGalleryOpened: () -> Unit,
@@ -214,7 +216,11 @@ private fun ScanTabContent(
             coroutineScope.launch {
                 decoding = true
                 val decoded = try { GalleryQrDecoder.decode(context, uri) } finally { decoding = false }
-                if (decoded != null) onQrCodeDetected(decoded) else onImageError(R.string.gallery_qr_error)
+                when {
+                    decoded.isNullOrEmpty() -> onImageError(R.string.gallery_qr_error)
+                    decoded.size == 1 -> onQrCodeDetected(decoded.single())
+                    else -> onMultiple(decoded)
+                }
             }
         }
     }
@@ -236,7 +242,8 @@ private fun ScanTabContent(
             if (decoding) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else if (hasCameraPermission && cameraActive) {
-                if (enabled) QrScannerView(modifier = Modifier.fillMaxSize(), onQrCodeDetected = onQrCodeDetected)
+                // Keep CameraX bound between frames. Ignore detections while processing the previous one.
+                QrScannerView(modifier = Modifier.fillMaxSize(), enabled = enabled, onQrCodeDetected = onQrCodeDetected)
             } else {
                 Column(
                     modifier = Modifier

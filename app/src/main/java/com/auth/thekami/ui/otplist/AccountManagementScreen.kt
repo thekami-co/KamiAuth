@@ -34,7 +34,7 @@ import java.util.Date
 private class ConfirmAction(val title: Int, val label: Int, val run: () -> Unit)
 
 @Composable
-internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAccount: (String) -> Unit,
+internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAccount: (String) -> Unit, showNames: Boolean,
                                      vm: AccountManagementViewModel = hiltViewModel()) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -64,10 +64,10 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
             error?.let { Text(it, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
             if (busy || (deleted == null && report == null && error == null)) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
-                deleted != null -> TrashList(deleted, query, { query = it.take(256) }, busy, vm::restore) { id ->
+                deleted != null -> TrashList(deleted, showNames, query, { query = it.take(256) }, busy, vm::restore) { id ->
                     pending = ConfirmAction(R.string.erase_question, R.string.erase_account) { vm.erase(id) }
                 }
-                report != null -> DuplicateList(report, busy, openAccount) { id ->
+                report != null -> DuplicateList(report, showNames, busy, openAccount) { id ->
                     pending = ConfirmAction(R.string.duplicate_trash_question, R.string.move_to_trash) { vm.trash(id) }
                 }
             }
@@ -99,7 +99,7 @@ private fun DestructiveItem(label: Int, action: () -> Unit) {
 }
 
 @Composable
-private fun TrashList(deleted: List<TrashedAccount>, query: String?, updateQuery: (String) -> Unit,
+private fun TrashList(deleted: List<TrashedAccount>, showNames: Boolean, query: String?, updateQuery: (String) -> Unit,
                       busy: Boolean, restore: (String) -> Unit, erase: (String) -> Unit) {
     if (deleted.isEmpty()) {
         EmptyAccounts(R.string.trash_empty, R.drawable.ic_empty_trash)
@@ -125,11 +125,12 @@ private fun TrashList(deleted: List<TrashedAccount>, query: String?, updateQuery
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = SectionSpacing),
         verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
         items(entries, key = { it.id }) { entry ->
-            val title = entry.issuer ?: entry.name ?: stringResource(R.string.unreadable_account)
+            val title = if (entry.name == null) stringResource(R.string.unreadable_account) else
+                accountLabel(entry.issuer, entry.name, showNames, stringResource(R.string.hidden_account_label, entry.id.take(6)))
             val elapsed = (System.currentTimeMillis() - entry.deletedAt).coerceAtLeast(0L)
             val days = ((TrashRetentionMillis - elapsed + 86_399_999L) / 86_400_000L).coerceAtLeast(0L)
             val remaining = pluralStringResource(R.plurals.trash_days_left, days.toInt(), dates.format(Date(entry.deletedAt)), days)
-            val name = entry.name?.takeIf { it.isNotBlank() && it != title }
+            val name = entry.name?.takeIf { showNames && it.isNotBlank() && it != title }
             PreferenceCard {
                 PreferenceRow(title, if (name == null) remaining else "$name\n$remaining", icon = { IssuerIcon(entry.issuer) }, trailing = {
                     AccountMenu(!busy, name ?: title) { dismiss ->
@@ -145,7 +146,7 @@ private fun TrashList(deleted: List<TrashedAccount>, query: String?, updateQuery
 }
 
 @Composable
-private fun DuplicateList(report: DuplicateReport, busy: Boolean, open: (String) -> Unit, trash: (String) -> Unit) {
+private fun DuplicateList(report: DuplicateReport, showNames: Boolean, busy: Boolean, open: (String) -> Unit, trash: (String) -> Unit) {
     if (report.groups.isEmpty()) {
         if (report.unreadable > 0) EmptyAccounts(R.string.incomplete_duplicate_scan, R.drawable.ic_nav_help)
         else EmptyAccounts(R.string.duplicates_empty, R.drawable.ic_no_duplicates)
@@ -158,9 +159,10 @@ private fun DuplicateList(report: DuplicateReport, busy: Boolean, open: (String)
         item { ManagementHint(R.string.duplicates_hint) }
         items(report.groups, key = { it.first().id }) { group ->
             val entry = group.first().otpAuthUri
-            val title = entry.issuer ?: entry.accountName
+            val title = accountLabel(entry.issuer, entry.accountName, showNames,
+                stringResource(R.string.hidden_account_label, group.first().id.take(6)))
             PreferenceCard {
-                PreferenceRow(title, entry.accountName.takeIf { it != title }, icon = { IssuerIcon(entry.issuer) }, trailing = {
+                PreferenceRow(title, entry.accountName.takeIf { showNames && it != title }, icon = { IssuerIcon(entry.issuer) }, trailing = {
                     Text(pluralStringResource(R.plurals.matching_accounts, group.size, group.size), color = MaterialTheme.colorScheme.primary)
                 })
                 group.forEach { account ->

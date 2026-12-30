@@ -12,6 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +53,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var appLock: AppLockState
     @Inject lateinit var repository: AppSettingsRepository
     @Inject lateinit var vault: OtpAccountRepository
+    @Inject internal lateinit var icons: com.auth.thekami.icons.IconRepository
+    private var cleanupRevision by mutableStateOf(0L)
     @Inject lateinit var passwordVerifier: ProtectedPasswordVerifier
     private var trashCleanup: Job? = null
     private var settings by mutableStateOf<AppSettings?>(null)
@@ -61,6 +66,7 @@ class MainActivity : FragmentActivity() {
     private var methods by mutableStateOf(emptySet<LockMethod>())
     private var shortcut by mutableStateOf<String?>(null)
     private var showSplash by mutableStateOf(false)
+    private var logoNoticeSeenThisSession by mutableStateOf(false)
 
     private val credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         // Never accept a credential result for a different configured policy.
@@ -107,7 +113,23 @@ class MainActivity : FragmentActivity() {
                             Text("Security settings cannot be read. Your vault has not been deleted.")
                         }
                         config == null -> Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        // Do not compose any account cards (including a restored back stack)
+                        // before an upgraded user has seen the new network behavior.
+                        (config.lockMethod == LockMethod.NONE || unlocked) && config.onboardingDone &&
+                            !config.logoNoticeSeen && !logoNoticeSeenThisSession -> AlertDialog(
+                            onDismissRequest = { finish() },
+                            title = { Text(stringResource(R.string.logo_notice_title)) },
+                            text = { Text(stringResource(R.string.logo_notice_update)) },
+                            confirmButton = { TextButton({
+                                logoNoticeSeenThisSession = true
+                                lifecycleScope.launch {
+                                    try { repository.acknowledgeLogoNotice() }
+                                    catch (_: java.io.IOException) { /* Show again next launch. */ }
+                                }
+                            }) { Text(stringResource(R.string.logo_notice_ack)) } }
+                        )
                         config.lockMethod == LockMethod.NONE || unlocked -> screenState.SaveableStateProvider("vault") {
+                            androidx.compose.runtime.LaunchedEffect(cleanupRevision) { icons.pruneUnused(vault) }
                             com.auth.thekami.ui.components.TouchHost(config.touchFeedback) {
                                 com.auth.thekami.updates.UpdateHost {
                                     KamiAuthNavGraph(config, shortcut) {
@@ -128,7 +150,8 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         trashCleanup = lifecycleScope.launch {
             while (true) {
-                vault.purgeExpiredTrash()
+                val purged = vault.purgeExpiredTrash()
+                if (purged is tech.thekami.kamiauth.storage.domain.StorageResult.Success && purged.value > 0) cleanupRevision++
                 delay(60_000L)
             }
         }

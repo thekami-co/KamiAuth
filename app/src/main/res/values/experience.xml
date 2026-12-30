@@ -2,11 +2,11 @@
     <string name="import_by_app">Import by app</string>
     <string name="guide_text">Select a text file with one otpauth:// setup link per line. Keep this file private.</string>
     <string name="guide_ente">Select an Ente Auth text export, printable HTML file or encrypted JSON v1 backup. Some encrypted files need more memory than this device has.</string>
-    <string name="guide_twofas">In 2FAS, export a backup from Settings. Choose the version 4 file and enter the backup password if prompted.</string>
+    <string name="guide_twofas">In 2FAS, export a backup from Settings. Choose a plain backup or a password-protected version 4 file.</string>
     <string name="guide_aegis">Export the vault from Aegis. Select its JSON file. Encrypted vaults need a password slot.</string>
     <string name="guide_andotp">Choose a plain JSON backup, or use the encrypted option for current or legacy binary backups.</string>
     <string name="guide_bitwarden">Choose an unencrypted JSON or CSV vault export. Only supported OTP entries are imported. The export may also contain passwords. Remove it safely after importing.</string>
-    <string name="guide_google">In Google Authenticator, choose Transfer accounts → Export accounts. Scan the transfer QR or select an image from your gallery. Keep QR images private.</string>
+    <string name="guide_google">In Google Authenticator, choose Transfer accounts → Export accounts. Scan every QR in the set or select images from your gallery. Review appears after all parts arrive. Keep QR images private.</string>
     <string name="guide_proton">Choose a Proton Authenticator v1 export. Have your export password ready if the backup is encrypted.</string>
     <string name="guide_freeotp">Select the JSON backup exported by FreeOTP+.</string>
     <string name="guide_kami">Select a .kami backup or KamiAuth JSON export. Review the accounts before saving.</string>

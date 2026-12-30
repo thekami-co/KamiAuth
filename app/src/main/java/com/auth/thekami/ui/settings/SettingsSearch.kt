@@ -1,5 +1,12 @@
 package com.auth.thekami.ui.settings
 
+import android.os.Build
+import android.view.KeyEvent
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +49,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.auth.thekami.settings.AppSettings
 import com.auth.thekami.ui.components.*
 
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (SettingsPage, String?) -> Unit,
                            backup: (String?) -> Unit, about: () -> Unit) {
@@ -59,8 +67,20 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
         if (query.isEmpty()) { focus.requestFocus(); keyboard?.show() }
         onPauseOrDispose { keyboard?.hide() }
     }
-    val swipe = LocalPageSwipe.current { keyboard?.hide(); close() }
+    val dismiss by rememberUpdatedState { keyboard?.hide(); close() }
+    val swipe = LocalPageSwipe.current { dismiss() }
     val closed = LocalSearchClosed.current
+    // The IME normally consumes Back first. Only while Search is resumed and the
+    // keyboard is visible, let one committed Back dismiss both together.
+    if (Build.VERSION.SDK_INT >= 33 && WindowInsets.isImeVisible) {
+        val view = LocalView.current
+        LifecycleResumeEffect(view) {
+            val dispatcher = view.findOnBackInvokedDispatcher()
+            val callback = OnBackInvokedCallback { dismiss() }
+            dispatcher?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+            onPauseOrDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
+        }
+    }
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val bottom = WindowInsets.navigationBars.getBottom(density)
@@ -85,6 +105,13 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
                     color = colors.onSurface.copy(alpha = .22f))
                 BasicTextField(query, { query = it.take(128) },
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp).focusRequester(focus)
+                        .onPreInterceptKeyBeforeSoftKeyboard { event ->
+                            val key = event.nativeKeyEvent
+                            if (key.keyCode != KeyEvent.KEYCODE_BACK) false else {
+                                if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) dismiss()
+                                true
+                            }
+                        }
                         .semantics { contentDescription = label },
                     singleLine = true, cursorBrush = SolidColor(colors.primary),
                     textStyle = MaterialTheme.typography.titleLarge.copy(color = colors.onSurface),

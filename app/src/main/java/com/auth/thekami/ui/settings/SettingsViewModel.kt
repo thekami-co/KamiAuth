@@ -26,6 +26,7 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
     val error = _error.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
+    fun clearError() { _error.value = null }
 
     fun screenshots(allow: Boolean) = save { repository.setAllowScreenshots(allow) }
     fun recents(hidden: Boolean) = save { repository.setHideRecents(hidden) }
@@ -44,6 +45,7 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
     fun sort(value: AccountSort) = save { repository.setSort(value) }
     fun showUsername(value: Boolean) = save { repository.setShowUsername(value) }
     fun finishOnboarding(name: String) = save { repository.completeOnboarding(name) }
+    fun acknowledgeLogos() = save { repository.acknowledgeLogoNotice() }
 
     fun lock(currentVerifier: String?, currentPassword: String?, method: LockMethod, newPassword: String? = null) = save {
         val verifier = withContext(Dispatchers.Default) {

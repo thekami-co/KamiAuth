@@ -8,7 +8,6 @@ sealed class Screen(val route: String) {
     data object AddAccount : Screen("add_account")
     data object Manual : Screen("manual")
     data object Backup : Screen("backup")
-    data object HomeRecovery : Screen("recovery")
     data object MenuRecovery : Screen("menu_recovery")
     data object Detail : Screen("account/{id}")
 }

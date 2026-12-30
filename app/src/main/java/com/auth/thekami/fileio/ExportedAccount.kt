@@ -21,5 +21,7 @@ data class ExportedAccount(
 data class ExportedAccountsFile(
     val version: Int = 1,
     val exportedBy: String = "KamiAuth",
-    val accounts: List<ExportedAccount>
+    val accounts: List<ExportedAccount>,
+    val backupPart: Int? = null,
+    val backupParts: Int? = null
 )

@@ -14,7 +14,7 @@ import kotlin.coroutines.resume
 /** Decodes a QR code from a still image picked from the user's gallery. */
 object GalleryQrDecoder {
 
-    suspend fun decode(context: Context, imageUri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun decode(context: Context, imageUri: Uri): List<String>? = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             try {
                 val inputImage = InputImage.fromFilePath(context, imageUri)
@@ -26,7 +26,9 @@ object GalleryQrDecoder {
                 try {
                     scanner.process(inputImage).addOnCompleteListener { task ->
                         try {
-                            val value = if (task.isSuccessful) task.result.firstOrNull()?.rawValue else null
+                            val value = if (task.isSuccessful) task.result
+                                .sortedWith(compareBy({ it.boundingBox?.top }, { it.boundingBox?.left }))
+                                .mapNotNull { it.rawValue }.distinct().takeIf { it.isNotEmpty() } else null
                             if (continuation.isActive) continuation.resume(value)
                         } finally { scanner.close() }
                     }
