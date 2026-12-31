@@ -1,6 +1,8 @@
 package com.auth.thekami.settings
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -110,6 +112,8 @@ class AppSettingsRepository @Inject constructor(
         val PIN_BIO = booleanPreferencesKey("pin_biometric")
         val FAILURES = intPreferencesKey("pin_failures")
         val RETRY = longPreferencesKey("pin_retry")
+        val RETRY_ELAPSED = longPreferencesKey("pin_retry_elapsed")
+        val RETRY_BOOT = intPreferencesKey("pin_retry_boot")
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val IDENTITY = stringPreferencesKey("account_identity")
@@ -184,6 +188,8 @@ class AppSettingsRepository @Inject constructor(
             it[Keys.PIN_BIO] = method == LockMethod.PIN && biometric
             it.remove(Keys.FAILURES)
             it.remove(Keys.RETRY)
+            it.remove(Keys.RETRY_ELAPSED)
+            it.remove(Keys.RETRY_BOOT)
             if (verifier == null) it.remove(Keys.PASSWORD) else it[Keys.PASSWORD] = verifier
             it.remove(Keys.BIOMETRIC_LOCK_ENABLED)
         }
@@ -197,26 +203,33 @@ class AppSettingsRepository @Inject constructor(
     }
 
     // Reserve the attempt before checking so cancellation or restart cannot erase a failure.
-    suspend fun reservePinAttempt(expected: String): Long {
-        var wait = 0L
+    suspend fun reservePinAttempt(expected: String): Long = pinDeadline(expected, reserve = true)
+
+    suspend fun pinDeadline(expected: String, reserve: Boolean = false): Long {
+        var blockedUntil = 0L
         context.settingsDataStore.edit {
             check(it[Keys.LOCK] == LockMethod.PIN.name && it[Keys.PASSWORD] == expected)
-            val now = System.currentTimeMillis()
-            val remaining = (it[Keys.RETRY] ?: 0L) - now
-            if (remaining in 1L..300_000L) wait = (remaining + 999) / 1000
-            else {
-                val count = ((it[Keys.FAILURES] ?: 0) + 1).coerceIn(1, 10)
+            val failures = it[Keys.FAILURES] ?: 0
+            if (!reserve && failures == 0) return@edit
+            val boot = try { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1) }
+                catch (_: SecurityException) { -1 }
+            val now = SystemClock.elapsedRealtime()
+            val until = PinRetry.deadline(failures, it[Keys.RETRY_BOOT], boot, it[Keys.RETRY_ELAPSED],
+                now, it[Keys.RETRY], System.currentTimeMillis())
+            it.remove(Keys.RETRY)
+            it[Keys.RETRY_BOOT] = boot
+            if (until > now) {
+                it[Keys.RETRY_ELAPSED] = until
+                blockedUntil = until
+            } else if (reserve) {
+                val count = (failures + 1).coerceIn(1, 10)
                 it[Keys.FAILURES] = count
-                it[Keys.RETRY] = now + when (count) {
-                    1, 2 -> 0L
-                    3, 4 -> 5_000L
-                    5, 6 -> 30_000L
-                    7, 8 -> 60_000L
-                    else -> 300_000L
-                }
+                it[Keys.RETRY_ELAPSED] = now + PinRetry.delayMillis(count)
+            } else {
+                it[Keys.RETRY_ELAPSED] = 0L
             }
         }
-        return wait
+        return blockedUntil
     }
 
     suspend fun pinVerified(expected: String, biometric: Boolean) {
@@ -225,6 +238,8 @@ class AppSettingsRepository @Inject constructor(
             check(!biometric || it[Keys.PIN_BIO] == true)
             it.remove(Keys.FAILURES)
             it.remove(Keys.RETRY)
+            it.remove(Keys.RETRY_ELAPSED)
+            it.remove(Keys.RETRY_BOOT)
         }
     }
 

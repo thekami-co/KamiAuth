@@ -41,7 +41,11 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     var authorized by remember { mutableStateOf(false) }
     var pasteUri by remember { mutableStateOf(false) }
     var qrOptions by remember { mutableStateOf(false) }
-    fun start(next: TransferAction) { viewModel.clearDraft(); authorized = false; action = next }
+    fun start(next: TransferAction) {
+        if (next != TransferAction.MOVE) viewModel.draft.clear()
+        authorized = false
+        action = next
+    }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it) } }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json"), viewModel::finishBackupPicker)
     val transfer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*"), viewModel::finishTransfer)
@@ -156,7 +160,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         text = { Text(stringResource(R.string.unknown_backup_hint)) },
         confirmButton = { TextButton(viewModel::confirmAndOtp, enabled = !state.busy) { Text(stringResource(R.string.encrypted_andotp)) } },
         dismissButton = { TextButton(viewModel::reset) { Text(stringResource(R.string.cancel_account_action)) } })
-    val close = { action = null; authorized = false; viewModel.clearDraft() }
+    val close = { action = null; authorized = false; viewModel.draft.clear() }
     action?.let { next ->
         if (!authorized) TransferUnlock(viewModel, close) { authorized = true }
         else when (next) {
@@ -169,8 +173,15 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
                 Button({ close(); qrViewModel.generateExportQr() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.continue_action)) }
             }
             else -> MoveAccounts(viewModel, next == TransferAction.STANDARD, close) { target, accounts, password ->
-                close()
-                if (target.qr) qrViewModel.generateExportQr(accounts) else viewModel.prepareTransfer(target, accounts, password)
+                if (target.qr) {
+                    close()
+                    qrViewModel.generateExportQr(accounts)
+                } else {
+                    // Keep the selection through cancellation or process death in the system picker.
+                    action = null
+                    authorized = false
+                    viewModel.prepareTransfer(target, accounts, password)
+                }
             }
         }
     }

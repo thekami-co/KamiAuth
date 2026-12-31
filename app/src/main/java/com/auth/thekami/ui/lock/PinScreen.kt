@@ -1,5 +1,6 @@
 package com.auth.thekami.ui.lock
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -28,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.repeatOnLifecycle
 import com.auth.thekami.R
 import com.auth.thekami.lock.BiometricAuthenticator
 import com.auth.thekami.lock.ProtectedPasswordVerifier
@@ -40,6 +42,8 @@ import kotlinx.coroutines.*
 @HiltViewModel
 internal class PinViewModel @Inject constructor(private val repository: AppSettingsRepository,
     private val verifier: ProtectedPasswordVerifier) : ViewModel() {
+    suspend fun deadline(expected: String) = repository.pinDeadline(expected)
+
     suspend fun verify(expected: String, pin: String?): Long {
         if (pin != null) {
             val wait = repository.reservePinAttempt(expected)
@@ -92,12 +96,29 @@ internal fun PinGate(settings: AppSettings, cancel: (() -> Unit)? = null,
     var busy by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var remaining by remember(settings.passwordVerifier) { mutableLongStateOf(0L) }
+    val context = LocalContext.current
+    LaunchedEffect(settings.passwordVerifier, lifecycle, busy) {
+        if (busy) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                val until = vm.deadline(requireNotNull(settings.passwordVerifier))
+                while (true) {
+                    val now = SystemClock.elapsedRealtime()
+                    remaining = PinRetry.secondsLeft(until, now)
+                    if (remaining == 0L) break
+                    error = null
+                    delay((until - now - 1) % 1000 + 1)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = context.getString(R.string.transfer_unlock_failed) }
+        }
+    }
     val biometric = remember(activity, settings.pinBiometric) {
         settings.pinBiometric && activity != null && LockMethod.BIOMETRIC in BiometricAuthenticator.available(activity)
     }
-    val context = LocalContext.current
     fun check(pin: String?) {
-        if (busy || success || (pin == null && !biometric)) return
+        if (busy || success || (pin == null && !biometric) || (pin != null && remaining > 0)) return
         busy = true
         error = null
         scope.launch {
@@ -105,7 +126,7 @@ internal fun PinGate(settings: AppSettings, cancel: (() -> Unit)? = null,
                 val result = vm.verify(requireNotNull(settings.passwordVerifier), pin)
                 when {
                     result < 0 -> error = context.getString(R.string.pin_wrong)
-                    result > 0 -> error = context.getString(R.string.pin_wait, result)
+                    result > 0 -> remaining = PinRetry.secondsLeft(result, SystemClock.elapsedRealtime())
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                         success = true
                         feedback.success()
@@ -127,7 +148,7 @@ internal fun PinGate(settings: AppSettings, cancel: (() -> Unit)? = null,
     }
     PinPad(stringResource(if (cancel == null) R.string.app_locked else R.string.enter_pin), settings.pinLength,
         error, busy, success, if (biometric) ::prompt else null, cancel,
-        stringResource(R.string.forgot_pin), { help = true }, ::check)
+        stringResource(R.string.forgot_pin), { help = true }, remaining, ::check)
     if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text(stringResource(R.string.pin_help)) },
         text = { Text(stringResource(if (biometric) R.string.pin_bio_help else R.string.pin_backup_help)) },
         confirmButton = { TextButton({ help = false }) { Text(stringResource(android.R.string.ok)) } },
@@ -138,7 +159,7 @@ internal fun PinGate(settings: AppSettings, cancel: (() -> Unit)? = null,
 @Composable
 private fun PinPad(title: String, length: Int, error: String?, busy: Boolean, success: Boolean,
                    biometric: (() -> Unit)?, cancel: (() -> Unit)?, action: String, onAction: () -> Unit,
-                   submit: (String) -> Unit) {
+                   remaining: Long = 0L, submit: (String) -> Unit) {
     var digits by remember { mutableStateOf("") }
     val shake = remember { Animatable(0f) }
     val enter = remember { Animatable(0f) }
@@ -184,7 +205,8 @@ private fun PinPad(title: String, length: Int, error: String?, busy: Boolean, su
                     Box(Modifier.scale(scale).size(13.dp).border(1.6.dp, ink, CircleShape).background(fill, CircleShape))
                 }
             }
-            if (error != null) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (remaining > 0L) Text(stringResource(R.string.pin_wait, remaining), color = MaterialTheme.colorScheme.primary)
+            else if (error != null) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             TextButton({ digits = ""; onAction() }, enabled = !busy) { Text(action) }
             Spacer(Modifier.height(if (compact) 4.dp else 22.dp))
             repeat(4) { row ->
@@ -197,8 +219,8 @@ private fun PinPad(title: String, length: Int, error: String?, busy: Boolean, su
                         val factor by animateFloatAsState(if (pressed) .89f else 1f, spring(.65f, 800f), label = "Key press")
                         val digit = if (index == 10) "0" else (index + 1).toString()
                         val number = index < 9 || index == 10
-                        val enabled = !busy && digits.length < length
-                        val modifier = Modifier.size(size).scale(factor).clip(CircleShape)
+                        val enabled = !busy && digits.length < length && (remaining == 0L || index == 11)
+                        val modifier = Modifier.size(size).scale(factor).graphicsLayer { alpha = if (enabled) 1f else .45f }.clip(CircleShape)
                         when (index) {
                             11 -> if (biometric != null) IconButton(biometric, modifier, enabled) {
                                 Icon(painterResource(R.drawable.ic_pin_bio), bioLabel, Modifier.size(32.dp))
@@ -206,7 +228,7 @@ private fun PinPad(title: String, length: Int, error: String?, busy: Boolean, su
                             else -> Box(modifier.background(if (number) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
                                 .combinedClickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button,
                                     enabled = enabled, onLongClick = if (number) null else ({ digits = ""; feedback.tick() })) {
-                                    if (digits.length < length && !busy) {
+                                    if (enabled && digits.length < length && !busy) {
                                         feedback.tick()
                                         digits = if (number) digits + digit else digits.dropLast(1)
                                         if (digits.length == length) submit(digits)

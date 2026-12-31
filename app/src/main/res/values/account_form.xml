@@ -25,7 +25,7 @@
     <string name="key_invalid">Check the Base32 key. Use letters A–Z and digits 2–7.</string>
     <string name="notes_limit">Use up to 2,048 characters for notes.</string>
     <string name="tags_limit">Use up to 20 tags, each 40 characters or fewer.</string>
-    <string name="invalid_period">Enter a period from 1 to 86,400 seconds.</string>
+    <string name="invalid_period">Enter a positive whole number of seconds.</string>
     <string name="invalid_counter">Enter a nonnegative whole number within the counter range.</string>
     <string name="more_error">More: %1$s</string>
     <string name="save_account">Save changes</string>

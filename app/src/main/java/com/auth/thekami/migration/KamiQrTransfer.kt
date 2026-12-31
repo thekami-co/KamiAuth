@@ -31,6 +31,11 @@ internal object KamiQrTransfer {
         private val chunks = mutableMapOf<Int, ByteArray>()
         val inProgress get() = active != null
 
+        fun snapshot() = Collector().also { copy ->
+            copy.active = active
+            chunks.forEach { (index, data) -> copy.chunks[index] = data.copyOf() }
+        }
+
         fun alreadyReceived(raw: String): Boolean {
             val index = raw.removePrefix(Prefix).split(':', limit = 5).getOrNull(3)?.toIntOrNull() ?: return false
             return index in chunks

@@ -157,7 +157,7 @@ class AccountFileCodec @Inject constructor(
         return aegisEntries(db, "Aegis plaintext")
     }
 
-    private fun aegisEntries(db: JsonObject, format: String): DecodedAccounts {
+    internal fun aegisEntries(db: JsonObject, format: String): DecodedAccounts {
         if (db.number("version") !in 1L..3L) throw ImportFailure("Unsupported Aegis database version")
         val title = if ("backupParts" in db) {
             val part = db.number("backupPart")
@@ -174,7 +174,9 @@ class AccountFileCodec @Inject constructor(
         val parsed = records(title, entries, { it.label("issuer", "name") }) { item ->
             val otp = item.obj("info")
             val type = item.required("type")
-            entry(type, item.required("name"), item.text("issuer"), otp.required("secret"), otp.required("algo"),
+            val issuer = item.text("issuer")
+            val name = item.text("name")?.takeIf { it.isNotBlank() } ?: issuer.orEmpty()
+            entry(type, name, issuer, otp.required("secret"), otp.required("algo"),
                 otp.number("digits"), if (type.equals("totp", true)) otp.number("period") else 30,
                 if (type.equals("hotp", true)) otp.number("counter") else 0)
         }
@@ -235,15 +237,26 @@ class AccountFileCodec @Inject constructor(
 
     private fun bitwarden(root: JsonObject): DecodedAccounts {
         if ((root["encrypted"] as? JsonPrimitive)?.content == "true") throw ImportFailure("Encrypted Bitwarden vaults are unsupported")
-        return records("Bitwarden password vault JSON", root.array("items"), { it.safeText("name") }) { item ->
-            val login = item["login"] as? JsonObject ?: throw ImportFailure("Not a login with an OTP")
+        val positions = mutableListOf<Int>()
+        val candidates = root.array("items").filterIndexed { index, raw ->
+            val login = (raw as? JsonObject)?.get("login") as? JsonObject ?: return@filterIndexed false
+            val otp = login["totp"] ?: return@filterIndexed false
+            if (otp == JsonNull || otp is JsonPrimitive && otp.content.isBlank()) return@filterIndexed false
+            bounded(positions.size + 1)
+            positions.add(index + 1)
+            true
+        }
+        if (candidates.isEmpty()) throw ImportFailure(NoBitwardenOtp)
+        val parsed = records("Bitwarden password vault JSON", JsonArray(candidates), { it.safeText("name") }) { item ->
+            val login = item.obj("login")
             bitwardenEntry(login.required("totp"), item.text("name"), login.text("username"))
         }
+        return parsed.copy(rows = parsed.rows.mapIndexed { i, row -> row.copy(source = "Entry ${positions[i]}") })
     }
 
     private fun vaultUris(format: String, inputs: List<BitwardenCsv.Entry>): DecodedAccounts {
         bounded(inputs.size)
-        if (inputs.isEmpty()) throw ImportFailure("This export contains no accounts")
+        if (inputs.isEmpty()) throw ImportFailure(NoBitwardenOtp)
         return DecodedAccounts(format, inputs.map { item ->
             val source = "Row ${item.row}"
             val label = displayLabel(item.name, item.username)
@@ -336,7 +349,7 @@ class AccountFileCodec @Inject constructor(
         if (issuer != null && (issuer.length > 512 || issuer.any(Char::isISOControl) || ':' in issuer)) throw ImportFailure("Invalid issuer")
         if (secret.length > 512 || !Base32.isValidSecret(secret)) throw ImportFailure("Invalid Base32 secret")
         if (digits !in 6L..10L) throw ImportFailure("Digits must be between 6 and 10")
-        if (period !in 1L..86_400L) throw ImportFailure("Period must be between 1 and 86400 seconds")
+        if (period <= 0L) throw ImportFailure("Period must be a positive number of seconds")
         if (counter < 0) throw ImportFailure("Counter must be nonnegative")
         val cleanIssuer = issuer?.trim()?.ifBlank { null }
         if (cleanIssuer == null && ':' in name) throw ImportFailure("Account names containing a colon require an issuer")
@@ -364,6 +377,7 @@ class AccountFileCodec @Inject constructor(
     private fun bounded(size: Int) { if (size > MaxImportEntries) throw ImportFailure("Too many accounts in one import") }
 
     private companion object {
+        const val NoBitwardenOtp = "No authenticator codes found. Choose an export that includes two-step login codes."
         const val Unsupported = "Unrecognized export. Choose a supported authenticator backup or text with one OTP URI per line."
         fun displayLabel(issuer: String?, account: String?): String? = listOfNotNull(issuer, account)
             .map { it.filterNot(Char::isISOControl).trim().take(120) }.filter(String::isNotEmpty)

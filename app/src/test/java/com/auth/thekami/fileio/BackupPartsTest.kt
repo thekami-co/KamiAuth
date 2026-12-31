@@ -9,6 +9,27 @@ class BackupPartsTest {
     private val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
     private val password = "fixture password".toCharArray()
 
+    @Test fun legacyLongPeriodSurvivesEncryptedBackupWithCodesUnchanged() {
+        val saved = (OtpAuthUriParser().parse("otpauth://totp/demo?secret=MZXW6&period=90000", legacy = true) as OtpResult.Success).value
+        val part = codec.backupParts(listOf(saved), listOf(AccountDetails()), password, aegis = true).single()
+        val restored = codec.decryptVendor(BackupVendor.AEGIS, part.decodeToString(), password).entries.single()
+        assertEquals(saved, restored)
+        val hotp = HotpGenerator()
+        val generator = OtpCodeGenerator(hotp, TotpGenerator(hotp, SystemTimeProvider()))
+        for (time in listOf(89999L, 90000L, 180000L)) {
+            val expected = generator.generate(saved, time) as OtpResult.Success
+            val actual = generator.generate(restored, time) as OtpResult.Success
+            assertTrue(expected.value.value == actual.value.value)
+        }
+    }
+
+    @Test fun backupRefusesToClaimSuccessWhenMetadataWouldBeLost() {
+        val entry = OtpAuthUri(OtpType.TOTP, "demo", "Example", "MZXW6")
+        assertThrows(ImportFailure::class.java) {
+            codec.backupParts(listOf(entry), listOf(AccountDetails(tags = listOf("a,b"))), password, aegis = true)
+        }
+    }
+
     @Test fun countOverflowRestoresEveryAccountInOrder() = roundTrip(2001, "test note")
 
     @Test fun multibyteNotesSplitBelowAccountLimit() = roundTrip(800, "ক".repeat(2048))

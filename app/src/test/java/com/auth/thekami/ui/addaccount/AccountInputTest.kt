@@ -23,7 +23,8 @@ class AccountInputTest {
         assertEquals(0L, AccountInput.parameter("0", false))
         assertNull(AccountInput.parameter("0", true))
         assertEquals(86_400L, AccountInput.parameter("86400", true))
-        assertNull(AccountInput.parameter("86401", true))
+        assertEquals(90_000L, AccountInput.parameter("90000", true))
+        assertNull(AccountInput.parameter("9223372036854775808", true))
     }
 
     @Test fun checksTagLimitsAfterTrimmingAndRemovingDuplicates() {

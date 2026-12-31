@@ -26,6 +26,23 @@ class TransferTest {
     private val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
     private val testUri = "otpauth://totp/Example:fixture?secret=MZXW6&issuer=Example&period=60"
 
+    @Test fun bitwardenSkipsUnrelatedVaultItemsBeforeApplyingTheOtpLimit() {
+        val unrelated = List(2001) { """{"login":{"totp":null}}""" }.joinToString(",")
+        val json = codec.decode("""{"items":[$unrelated,{"type":3},{"login":{"totp":" "}},
+            {"name":"Example","login":{"username":"user","totp":"MZXW6"}}]}""")
+        assertEquals("Entry 2004", json.rows.single().source)
+        assertEquals(1, json.entries.size)
+        assertThrows(ImportFailure::class.java) { codec.decode("""{"items":[{"type":3}]}""") }
+    }
+
+    @Test fun aegisOnlyUsesTheServiceAsFallbackWhenAvailable() {
+        val otp = """"type":"totp","info":{"digits":6,"algo":"SHA1","period":30,"secret":"MZXW6"}"""
+        val data = codec.decode("""{"header":{},"version":1,"db":{"version":3,"entries":[
+            {"name":" ","issuer":"Example",$otp},{"issuer":"Only issuer",$otp},{"name":"",$otp}]}}""")
+        assertEquals(listOf("Example", "Only issuer"), data.entries.map { it.accountName })
+        assertEquals(1, data.skipped)
+    }
+
     @Test fun incomingIssuerConflictIsExplainedWithoutBreakingExistingVaultUris() {
         val conflicting = testUri.replace("issuer=Example", "issuer=Other")
         val row = codec.decode(conflicting).rows.single()

@@ -1,6 +1,7 @@
 package com.auth.thekami.fileio
 
 import tech.thekami.kamiauth.otp.OtpAuthUri
+import tech.thekami.kamiauth.otp.provisioningIdentity
 import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 import kotlinx.serialization.json.*
 
@@ -11,11 +12,27 @@ internal fun AccountFileCodec.backupParts(
 ): List<ByteArray> {
     require(entries.isNotEmpty() && entries.size == details.size)
     val ranges = mutableListOf<IntRange>()
-    fun encode(range: IntRange, part: Int?, total: Int?): ByteArray {
+    fun encode(range: IntRange, part: Int?, total: Int?, verify: Boolean = false): ByteArray {
         val end = range.last + 1
         if (aegis) return buildJsonObject {
             aegisDatabase(entries.subList(range.first, end), details.subList(range.first, end))
             if (total != null) { put("backupPart", part); put("backupParts", total) }
+        }.also { db ->
+            // Read the exact outgoing fields with the restore parser before offering a destination.
+            if (verify) {
+                val restored = aegisEntries(db, "Backup check").rows
+                range.forEachIndexed { local, index ->
+                    val row = restored.getOrNull(local)
+                    val expected = entries[index]
+                    val actual = row?.account
+                    if (actual == null || actual.provisioningIdentity() != expected.provisioningIdentity() ||
+                        actual.counter != expected.counter || actual.accountName != expected.accountName ||
+                        actual.issuer != expected.issuer || row.details.notes != details[index].notes ||
+                        row.details.tags != details[index].tags) {
+                        throw ImportFailure("Backup stopped. Account ${index + 1} could not be restored exactly. Keep your previous backup.")
+                    }
+                }
+            }
         }.toString().encodeToByteArray()
         return toJson(entries.subList(range.first, end), details.subList(range.first, end), part, total).encodeToByteArray()
     }
@@ -45,7 +62,7 @@ internal fun AccountFileCodec.backupParts(
         val total = ranges.size.takeIf { it > 1 }
         ranges.forEachIndexed { index, range ->
             checkActive()
-            val bytes = encode(range, total?.let { index + 1 }, total)
+            val bytes = encode(range, total?.let { index + 1 }, total, verify = true)
             try { parts.add(if (aegis) AegisBackup.encrypt(bytes, password) else KamiBackup.encrypt(bytes, password)) }
             finally { bytes.fill(0) }
         }

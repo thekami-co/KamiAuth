@@ -27,10 +27,40 @@ class QrImportTest {
         assertEquals(entries, scan.accept(listOf(last, frames.first()))!!.entries)
     }
 
-    private fun google(index: Long, id: Long = 123, name: String = "account-$index"): String {
+    @Test fun mixedImageIsAtomicEvenWhenItWouldFinishAnExistingTransfer() {
+        val entries = List(8) { sample.copy(accountName = "demo-$it") }
+        val frames = KamiQrTransfer.frames(codec.toJson(entries), entries.size)
+        val other = KamiQrTransfer.frames(codec.toJson(listOf(sample)), 1).first()
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(frames.first(), other)) }
+        assertNull(scan.progress)
+        assertNull(scan.accept(listOf(frames.first())))
+        val progress = scan.progress
+        assertThrows(ImportFailure::class.java) { scan.accept(frames.drop(1) + other) }
+        assertEquals(progress, scan.progress)
+        assertEquals(entries, scan.accept(frames.drop(1))!!.entries)
+    }
+
+    @Test fun googleIssuerPrefixMatchesExistingAccountWithOrWithoutSeparateIssuer() {
+        val result = scan.accept(listOf(google(1, name = "Example:demo"),
+            google(0, name = "example: demo", issuer = "Example")))!!
+        assertEquals(listOf(sample, sample), result.entries)
+        val review = ImportReview.prepare(result, listOf(sample))
+        assertTrue(review.rows.all { it.status == ImportStatus.DUPLICATE })
+    }
+
+    @Test fun googleUnknownAlgorithmDoesNotReplaceOrDiscardOtherAccounts() {
+        val result = scan.accept(listOf(google(0, algorithm = 4), google(1, name = "team:demo", issuer = "Example")))!!
+        val review = ImportReview.prepare(result, emptyList())
+        assertEquals(ImportStatus.UNSUPPORTED, review.rows.first().status)
+        assertEquals("team:demo", review.pendingAccounts.single().accountName)
+    }
+
+    private fun google(index: Long, id: Long = 123, name: String = "account-$index", issuer: String? = null, algorithm: Long = 1): String {
         val entry = ProtobufWriter().apply {
             writeLengthDelimited(1, byteArrayOf(102, 111, 111))
             writeLengthDelimited(2, name.encodeToByteArray())
+            if (issuer != null) writeLengthDelimited(3, issuer.encodeToByteArray())
+            writeVarintField(4, algorithm)
             writeVarintField(6, 2)
         }
         val payload = ProtobufWriter().apply {

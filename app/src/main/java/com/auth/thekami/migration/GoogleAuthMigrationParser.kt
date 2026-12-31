@@ -35,12 +35,13 @@ object GoogleAuthMigrationParser {
     fun parse(uri: String): List<OtpAuthUri> = parseRows(uri).filterNotNull()
 
     fun parseRows(uri: String): List<OtpAuthUri?> = try {
-        parseBatch(uri).takeIf { it.total == 1 }?.rows.orEmpty()
+        parseBatch(uri).takeIf { it.total == 1 }?.rows.orEmpty().map { it.account }
     } catch (_: IllegalArgumentException) {
         emptyList()
     }
 
-    internal class Batch(val id: Long, val total: Int, val index: Int, val rows: List<OtpAuthUri?>)
+    internal data class Row(val account: OtpAuthUri?, val unsupported: String? = null)
+    internal class Batch(val id: Long, val total: Int, val index: Int, val rows: List<Row>)
 
     internal fun parseBatch(uri: String): Batch {
         require(uri.length <= 32_768 && uri.startsWith("$MIGRATION_URI_PREFIX?"))
@@ -57,7 +58,7 @@ object GoogleAuthMigrationParser {
 
     private fun parseMigrationPayload(bytes: ByteArray): Batch {
         val reader = ProtobufReader(bytes)
-        val entries = mutableListOf<OtpAuthUri?>()
+        val entries = mutableListOf<Row>()
         val metadata = mutableMapOf<Int, Long>()
 
         while (reader.hasNext()) {
@@ -65,7 +66,7 @@ object GoogleAuthMigrationParser {
             if (fieldNumber == FIELD_OTP_PARAMETERS && wireType == 2) {
                 require(entries.size < 2_000)
                 val entryBytes = reader.readLengthDelimited()
-                entries.add(try { parseOtpParameters(entryBytes) } catch (_: IllegalArgumentException) { null }
+                entries.add(try { parseOtpParameters(entryBytes) } catch (_: IllegalArgumentException) { Row(null) }
                     finally { entryBytes.fill(0) })
             } else if (fieldNumber in 2..5) {
                 require(wireType == 0 && fieldNumber !in metadata)
@@ -82,7 +83,7 @@ object GoogleAuthMigrationParser {
         return Batch(metadata[5] ?: 0L, total.toInt(), index.toInt(), entries)
     }
 
-    private fun parseOtpParameters(bytes: ByteArray): OtpAuthUri? {
+    private fun parseOtpParameters(bytes: ByteArray): Row {
         val reader = ProtobufReader(bytes)
 
         var secretBytes: ByteArray? = null
@@ -95,6 +96,8 @@ object GoogleAuthMigrationParser {
 
         while (reader.hasNext()) {
             val (fieldNumber, wireType) = reader.readTag()
+            if (fieldNumber in 1..3) require(wireType == 2)
+            if (fieldNumber in 4..7) require(wireType == 0)
             when (fieldNumber) {
                 FIELD_SECRET -> secretBytes = reader.readLengthDelimited()
                 FIELD_NAME -> name = reader.readLengthDelimited().toString(Charsets.UTF_8)
@@ -107,20 +110,29 @@ object GoogleAuthMigrationParser {
             }
         }
 
-        val secret = secretBytes ?: return null
-        if (name.isBlank() || secret.isEmpty() || algorithmValue !in 0..3 || digitsValue !in 0..2 ||
-            typeValue !in 0..2 || counter < 0) return null
+        val secret = secretBytes ?: return Row(null)
+        if (name.isBlank() || secret.isEmpty() || counter < 0 || minOf(algorithmValue, digitsValue, typeValue) < 0) return Row(null)
+        if (algorithmValue > 3) return Row(null, "This Google OTP algorithm is not supported.")
+        if (digitsValue > 2) return Row(null, "This Google OTP digit count is not supported.")
+        if (typeValue > 2) return Row(null, "This Google OTP type is not supported.")
 
-        return OtpAuthUri(
+        // Google exports may include the service both in the label and in field 3.
+        // Keep colons inside the username when its prefix is not the declared issuer.
+        val declared = issuer?.trim()?.ifBlank { null }
+        val prefix = name.substringBefore(':', "").trim()
+        val split = prefix.isNotEmpty() && (declared == null || declared.equals(prefix, ignoreCase = true))
+        val label = if (split) name.substringAfter(':').trim() else name.trim()
+        if (label.isEmpty()) return Row(null)
+        return Row(OtpAuthUri(
             type = if (typeValue == 1L) OtpType.HOTP else OtpType.TOTP,
-            accountName = name,
-            issuer = issuer?.ifBlank { null },
-            secret = base32Encode(secret),
+            accountName = label,
+            issuer = declared ?: prefix.takeIf { split },
+            secret = try { base32Encode(secret) } finally { secret.fill(0) },
             algorithm = mapAlgorithm(algorithmValue),
             digits = if (digitsValue == 2L) 8 else 6,
             period = 30,
             counter = counter
-        )
+        ))
     }
 
     private fun mapAlgorithm(value: Long): OtpAlgorithm = when (value) {

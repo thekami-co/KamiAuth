@@ -19,6 +19,7 @@ internal object BitwardenCsv {
         while (rows.hasNext()) {
             val (line, values) = rows.next()
             if (values.all(String::isBlank)) continue
+            if (values.size == header.size && values[otp].isBlank()) continue
             if (result.size >= MaxImportEntries) throw ImportFailure("Too many accounts in one import")
             result.add(Entry(line, values.getOrNull(name), values.getOrNull(username), values.getOrNull(otp).orEmpty(),
                 "Column count does not match the CSV header".takeIf { values.size != header.size }))

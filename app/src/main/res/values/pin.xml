@@ -8,7 +8,7 @@
     <string name="pin_restart">Start again</string>
     <string name="pin_wrong">Incorrect PIN</string>
     <string name="pin_mismatch">PINs did not match. Start again.</string>
-    <string name="pin_wait">Try again in %1$d seconds</string>
+    <string name="pin_wait">Try again in %1$d s</string>
     <string name="pin_progress">%1$d of %2$d digits entered</string>
     <string name="pin_delete">Delete digit. Hold to clear.</string>
     <string name="pin_bio">Biometric unlock</string>

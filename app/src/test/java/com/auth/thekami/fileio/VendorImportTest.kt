@@ -66,13 +66,13 @@ class VendorImportTest {
         assertEquals("Invalid byte in secret", b.rows.last().problem)
     }
 
-    @Test fun bitwardenVaultIgnoresNonOtpFieldsAndReportsEmptyLogins() {
+    @Test fun bitwardenCountsOnlyOtpCandidatesButReportsMalformedRows() {
         val json = codec.decode("""{"encrypted":false,"items":[{"name":"Example","login":{"username":"User","totp":"MZXW6"}},{"name":"No login"}]}""")
         val csv = codec.decode("name,notes,login_username,login_totp\r\nExample,\"commas,\nand newlines\",User,MZXW6\r\nOther,,,\r\nShort,row")
         assertEquals(json.entries.single(), csv.entries.single())
-        assertEquals(1, json.skipped)
-        assertEquals(2, csv.skipped)
-        assertEquals("Row 4", csv.rows[1].source)
+        assertEquals(0, json.skipped)
+        assertEquals(1, csv.skipped)
+        assertEquals("Row 5", csv.rows[1].source)
         assertThrows(ImportFailure::class.java) { codec.decode("name,login_username,login_totp\n\"unclosed") }
     }
 

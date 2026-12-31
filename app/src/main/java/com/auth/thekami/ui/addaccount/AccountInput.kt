@@ -14,7 +14,7 @@ internal object AccountInput {
 
     fun parameter(value: String, timed: Boolean): Long? {
         if (value.any { it !in '0'..'9' }) return null
-        return value.toLongOrNull()?.takeIf { if (timed) it in 1L..86_400L else it >= 0L }
+        return value.toLongOrNull()?.takeIf { if (timed) it > 0L else it >= 0L }
     }
 
     fun parseTags(text: String): List<String>? {

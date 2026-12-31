@@ -3,6 +3,7 @@ package com.auth.thekami.fileio
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.auth.thekami.settings.AppSettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,6 +44,7 @@ data class TransferState(
 
 @HiltViewModel
 class FileExportImportViewModel @Inject constructor(
+    savedState: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val codec: AccountFileCodec,
     private val storage: OtpAccountRepository,
@@ -259,10 +261,7 @@ class FileExportImportViewModel @Inject constructor(
     }
 
     private var pendingTarget: TransferTarget? = null
-    // Rotation can recreate the authorization prompt. Retain IDs only, never saved-state credentials.
-    internal var draftTarget: TransferTarget? = null
-    internal var draftSelection: Set<String>? = null
-    internal fun clearDraft() { draftTarget = null; draftSelection = null }
+    internal val draft = TransferDraft(savedState)
     private var pendingFile: ByteArray? = null
     private val _filename = MutableStateFlow<String?>(null)
     internal val filename = _filename.asStateFlow()
@@ -294,11 +293,12 @@ class FileExportImportViewModel @Inject constructor(
         pendingTarget = null
         if (uri == null || data == null || target == null) {
             data?.fill(0)
-            if (uri != null) _state.update { it.copy(error = true, message = "Transfer interrupted. Select accounts again.") }
+            if (uri != null) _state.update { it.copy(error = true, message = "Transfer interrupted. Open Export accounts to review and save again.") }
             return
         }
         runTransfer("Could not save the file. Check the destination and remove any partial copy.") {
             writeExport(uri, data, encryptedBackup = target.protectedFile)
+            draft.clear()
             _state.update { it.copy(savedFor = target.name) }
         }
     }

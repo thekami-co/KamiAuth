@@ -5,15 +5,13 @@ import com.auth.thekami.migration.KamiQrTransfer
 
 /** One transfer at a time. Never combine unrelated exports or commit a partial review. */
 internal class QrImport(private val codec: AccountFileCodec) {
-    private val kami = KamiQrTransfer.Collector()
+    private var kami = KamiQrTransfer.Collector()
     private val google = mutableMapOf<Int, GoogleAuthMigrationParser.Batch>()
-    private var kamiActive = false
     var progress: String? = null
         private set
 
     fun clear() {
         kami.clear()
-        kamiActive = false
         google.clear()
         progress = null
     }
@@ -21,36 +19,45 @@ internal class QrImport(private val codec: AccountFileCodec) {
     fun accept(codes: List<String>): DecodedAccounts? {
         if (codes.isEmpty() || codes.size > 256) throw ImportFailure("Choose an image with 1–256 QR codes.")
         val distinct = codes.distinct()
-        if (distinct.all(GoogleAuthMigrationParser::canParse) && !kamiActive) return acceptGoogle(distinct)
+        if (distinct.all(GoogleAuthMigrationParser::canParse) && !kami.inProgress) return acceptGoogle(distinct)
         if (distinct.all { it.startsWith(KamiQrTransfer.Prefix) } && google.isEmpty()) {
-            var result: DecodedAccounts? = null
-            // Check repeats before the final missing frame clears the collector.
-            for (raw in distinct.sortedByDescending(kami::alreadyReceived)) {
-                if (result != null) throw ImportFailure("Choose one QR transfer at a time.")
-                val frame = try { kami.accept(raw) } catch (_: Exception) {
-                    if (!kami.inProgress) {
-                        clear()
-                        throw ImportFailure("Invalid or damaged transfer. Scan every frame again.")
-                    }
-                    throw ImportFailure("Invalid or unrelated frame. Continue this transfer or reset the scanner.")
-                }
-                val complete = frame.message
-                kamiActive = complete == null
-                if (complete == null) progress = "Received ${frame.received} of ${frame.total} frames"
-                else {
-                    progress = null
-                    result = codec.decode(complete.text)
-                    if (result.entries.size != complete.accounts || result.skipped != 0) throw ImportFailure("QR account count doesn't match")
-                }
-            }
-            return result
+            return acceptKami(distinct)
         }
-        if (kamiActive || google.isNotEmpty()) throw ImportFailure("Finish this QR transfer or reset it first.")
+        if (kami.inProgress || google.isNotEmpty()) throw ImportFailure("Finish this QR transfer or reset it first.")
         if (distinct.any { it.startsWith(KamiQrTransfer.Prefix) || GoogleAuthMigrationParser.canParse(it) }) {
             throw ImportFailure("Choose one transfer format at a time.")
         }
         if (distinct.none { it.startsWith("otpauth://", true) }) throw ImportFailure("No supported setup QR found.")
         return DecodedAccounts("OTP QR", distinct.mapIndexed { index, raw -> codec.qrRow("QR ${index + 1}", raw) })
+    }
+
+    private fun acceptKami(codes: List<String>): DecodedAccounts? {
+        // Stage the whole image. A rejected image must not add or consume any prior frames.
+        val staged = if (codes.size == 1) kami else kami.snapshot()
+        try {
+            var last: KamiQrTransfer.Progress? = null
+            for (raw in codes.sortedByDescending(staged::alreadyReceived)) {
+                if (last?.message != null) throw ImportFailure("Choose one QR transfer at a time.")
+                last = try { staged.accept(raw) } catch (_: Exception) {
+                    if (!kami.inProgress) throw ImportFailure("Invalid or damaged transfer. Scan every frame again.")
+                    throw ImportFailure("This image does not match. Your previous frames are still saved.")
+                }
+            }
+            val frame = checkNotNull(last)
+            val message = frame.message
+            if (message == null) {
+                if (kami !== staged) { kami.clear(); kami = staged }
+                progress = "Received ${frame.received} of ${frame.total} frames"
+                return null
+            }
+            val result = codec.decode(message.text)
+            if (result.entries.size != message.accounts || result.skipped != 0) throw ImportFailure("QR account count doesn't match")
+            clear()
+            return result
+        } finally {
+            if (staged !== kami) staged.clear()
+            if (!kami.inProgress) progress = null
+        }
     }
 
     private fun acceptGoogle(codes: List<String>): DecodedAccounts? {
@@ -84,8 +91,11 @@ internal class QrImport(private val codec: AccountFileCodec) {
         clear()
         return DecodedAccounts("Google Authenticator QR", entries.mapIndexed { index, entry ->
             val source = "Entry ${index + 1}"
-            if (entry == null) ImportRow(source, null, null, "Invalid or unsupported Google OTP fields")
-            else codec.prepared(source, entry)
+            when {
+                entry.unsupported != null -> ImportRow(source, null, null, entry.unsupported, unsupported = true)
+                entry.account == null -> ImportRow(source, null, null, "Invalid Google OTP fields")
+                else -> codec.prepared(source, entry.account)
+            }
         })
     }
 }
