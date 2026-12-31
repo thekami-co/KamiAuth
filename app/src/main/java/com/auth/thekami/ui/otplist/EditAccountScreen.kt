@@ -38,6 +38,13 @@ internal fun EditAccountScreen(id: String, onBack: () -> Unit, appearance: Accou
                         copyHaptics: Boolean = false,
                         viewModel: OtpListViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    if (action == AccountAction.QR || action == AccountAction.SHARE) {
+        var authorized by remember(id, action) { mutableStateOf(false) }
+        if (!authorized) {
+            com.auth.thekami.fileio.TransferUnlock(hiltViewModel(), onBack) { authorized = true }
+            return
+        }
+    }
     val vault by viewModel.vault.collectAsStateWithLifecycle()
     val account = vault.accounts.find { it.id == id }
     val busy by viewModel.busy.collectAsStateWithLifecycle()

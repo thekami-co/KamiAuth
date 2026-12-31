@@ -26,6 +26,38 @@ class TransferTest {
     private val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
     private val testUri = "otpauth://totp/Example:fixture?secret=MZXW6&issuer=Example&period=60"
 
+    @Test fun incomingIssuerConflictIsExplainedWithoutBreakingExistingVaultUris() {
+        val conflicting = testUri.replace("issuer=Example", "issuer=Other")
+        val row = codec.decode(conflicting).rows.single()
+        assertNull(row.account)
+        assertTrue(row.problem.orEmpty().contains("disagree"))
+        assertTrue(OtpAuthUriParser().parse(conflicting, legacy = true) is tech.thekami.kamiauth.otp.OtpResult.Success)
+    }
+
+    @Test fun aegisMetadataLimitsDoNotDropValidCredentials() {
+        val decoded = codec.decode("""{"version":1,"header":{},"db":{"version":3,
+            "groups":[{"uuid":"a","name":"work, team"},{"uuid":"b","name":"keep"}],
+            "entries":[{"name":"demo","issuer":"Example","type":"totp","groups":["a","b"],"note":"${"a".repeat(2049)}",
+            "info":{"algo":"SHA1","digits":6,"period":60,"secret":"MZXW6"}}]}}""")
+        val review = ImportReview.prepare(decoded, emptyList())
+        assertEquals(60L, review.pendingAccounts.single().period)
+        assertEquals(listOf("keep"), review.rows.single().row.details.tags)
+        assertTrue(review.rows.single().detail.orEmpty().contains("notes or groups"))
+    }
+
+    @Test fun bitwardenTitleAndUnsupportedSteamRemainDistinct() {
+        val input = "name,login_username,login_totp\nExample: work,user,MZXW6\nSteam,test,steam://fixture"
+        val review = ImportReview.prepare(codec.decode(input), emptyList())
+        assertEquals("user", review.pendingAccounts.single().accountName)
+        assertEquals(ImportStatus.UNSUPPORTED, review.rows.last().status)
+    }
+
+    @Test fun photoAndArchiveAreNotAndOtpPrompts() {
+        assertTrue(AndOtpBackup.knownOtherFile(byteArrayOf(-1,-40,-1) + ByteArray(100)))
+        assertTrue(AndOtpBackup.knownOtherFile("PK\u0003\u0004".encodeToByteArray() + ByteArray(100)))
+        assertFalse(AndOtpBackup.knownOtherFile(byteArrayOf(0,1,2,3) + ByteArray(80)))
+    }
+
     @Test fun uriTextAndNativeJsonRoundTrip() {
         val uriText = codec.decode("\uFEFF$testUri\nnot an account")
         assertEquals(1, uriText.skipped)

@@ -40,11 +40,12 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
         .catch { emit(HomeState(loading = false, error = "The local vault couldn't be read")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), HomeState())
     private val whitespace = Regex("\\s+")
-    val displayed = combine(vault, query, sort) { state, term, order ->
+    val displayed = combine(vault, query, sort, settings.settings.map { it.showUsername }.distinctUntilChanged()) { state, term, order, showNames ->
         val words = term.trim().lowercase().split(whitespace).filter { it.isNotEmpty() }
         val matches = if (words.isEmpty()) state.accounts else state.accounts.filter { account ->
             val otp = account.otpAuthUri
-            val search = "${otp.issuer.orEmpty()} ${otp.accountName} ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period} ${account.details.tags.joinToString(" ")}".lowercase()
+            val name = if (showNames) otp.accountName else account.id.take(6)
+            val search = "${otp.issuer.orEmpty()} $name ${otp.type} ${otp.algorithm} ${otp.digits} ${otp.period} ${account.details.tags.joinToString(" ")}".lowercase()
             words.all { it in search }
         }
         val sorted = matches.orderedBy(order)

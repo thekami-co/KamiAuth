@@ -3,8 +3,8 @@
     <string name="send_kami">Send to KamiAuth</string>
     <string name="send_kami_hint">Scan the full sequence on your other device</string>
     <string name="send_other">Send to another app</string>
-    <string name="unknown_backup">Is this an encrypted andOTP backup?</string>
-    <string name="unknown_backup_hint">We could not identify this file. Only continue if you exported it from andOTP. Otherwise, choose a different backup.</string>
+    <string name="unknown_backup">Unrecognized file</string>
+    <string name="unknown_backup_hint">Choose an authenticator backup. If you exported an encrypted file from andOTP, you can open it manually below.</string>
     <string name="transfer_unlock_failed">Could not verify your password. Wait a moment and try again.</string>
     <string name="confirm_app_password">Enter your KamiAuth password</string>
     <string name="where_to_move">Where are you moving?</string>

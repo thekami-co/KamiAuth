@@ -18,7 +18,8 @@ import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 internal const val MaxImportEntries = 2_000
 
 data class ImportRow(val source: String, val label: String?, val account: OtpAuthUri?, val problem: String? = null,
-                     val unsupported: Boolean = false, val details: AccountDetails = AccountDetails())
+                     val unsupported: Boolean = false, val details: AccountDetails = AccountDetails(),
+                     val warning: String? = null)
 data class DecodedAccounts(val format: String, val rows: List<ImportRow>) {
     val entries: List<OtpAuthUri> get() = rows.mapNotNull { it.account }
     val skipped: Int get() = rows.count { it.account == null }
@@ -40,7 +41,7 @@ class AccountFileCodec @Inject constructor(
         if (uri.startsWith("otpauth://steam/", true)) {
             return ImportRow(source, null, null, "Steam codes are not supported", unsupported = true)
         }
-        return when (val result = parser.parse(uri)) {
+        return when (val result = parser.parseIncoming(uri)) {
             is OtpResult.Success -> prepared(source, result.value)
             is OtpResult.Failure -> ImportRow(source, null, null, result.error.message)
         }
@@ -169,18 +170,26 @@ class AccountFileCodec @Inject constructor(
             val name = group.safeText("name") ?: return@mapNotNull null
             group.safeText("uuid")?.let { it to name }
         }.toMap()
-        return records(title, db.array("entries"), { it.label("issuer", "name") }, { item ->
-            val tags = (item["groups"] as? JsonArray).orEmpty().mapNotNull { groups[(it as? JsonPrimitive)?.content] }
-            val details = AccountDetails(item.safeText("note").orEmpty(), tags)
-            if (!details.isValid()) throw ImportFailure("Notes or groups exceed KamiAuth limits")
-            details
-        }) { item ->
+        val entries = db.array("entries")
+        val parsed = records(title, entries, { it.label("issuer", "name") }) { item ->
             val otp = item.obj("info")
             val type = item.required("type")
             entry(type, item.required("name"), item.text("issuer"), otp.required("secret"), otp.required("algo"),
                 otp.number("digits"), if (type.equals("totp", true)) otp.number("period") else 30,
                 if (type.equals("hotp", true)) otp.number("counter") else 0)
         }
+        return parsed.copy(rows = parsed.rows.mapIndexed { index, row ->
+            if (row.account == null) return@mapIndexed row
+            val item = entries[index] as JsonObject
+            val ids = (item["groups"] as? JsonArray).orEmpty()
+            val tags = ids.asSequence().mapNotNull { groups[(it as? JsonPrimitive)?.content] }
+                .filter { it.isNotBlank() && it.length <= 40 && ',' !in it }.take(20).toList()
+            val note = item.safeText("note").orEmpty()
+            val details = AccountDetails(note.takeIf { it.length <= 2048 }.orEmpty(), tags)
+            val warning = if (tags.size != ids.size || details.notes != note)
+                "Some notes or groups cannot be imported. Keep the original backup." else null
+            row.copy(details = details, warning = warning)
+        })
     }
 
     private fun andOtp(rows: JsonArray): DecodedAccounts {
@@ -242,7 +251,7 @@ class AccountFileCodec @Inject constructor(
                 item.problem?.let { throw ImportFailure(it) }
                 val account = bitwardenEntry(item.otp, item.name, item.username)
                 prepared(source, account)
-            } catch (e: ImportFailure) { ImportRow(source, label, null, e.message) }
+            } catch (e: ImportFailure) { ImportRow(source, label, null, e.message, e is UnsupportedOtp) }
         })
     }
 
@@ -251,10 +260,12 @@ class AccountFileCodec @Inject constructor(
         if (trimmed.isEmpty()) throw ImportFailure("No OTP configured")
         if (trimmed.startsWith("steam://", true)) throw UnsupportedOtp("Steam codes are not supported")
         if (trimmed.startsWith("otpauth://", true)) return fromUri(trimmed)
-        return entry("TOTP", username?.takeIf { it.isNotBlank() } ?: name.orEmpty(), name, trimmed, "SHA1", 6, 30, 0)
+        // A vault item title is free text, not necessarily a valid OTP issuer.
+        val service = name?.replace(':', '：')
+        return entry("TOTP", username?.takeIf { it.isNotBlank() } ?: name.orEmpty(), service, trimmed, "SHA1", 6, 30, 0)
     }
 
-    private fun fromUri(uri: String): OtpAuthUri = when (val result = parser.parse(uri)) {
+    private fun fromUri(uri: String): OtpAuthUri = when (val result = parser.parseIncoming(uri)) {
         is OtpResult.Success -> result.value
         is OtpResult.Failure -> throw ImportFailure(result.error.message)
     }

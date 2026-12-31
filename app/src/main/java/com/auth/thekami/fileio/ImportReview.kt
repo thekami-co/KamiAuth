@@ -43,7 +43,7 @@ data class ImportReview(val format: String, val rows: List<ReviewedImportRow>, v
                     }
                     identity in saved -> ReviewedImportRow(row, ImportStatus.DUPLICATE, "Already in your vault")
                     prior != null -> ReviewedImportRow(row, ImportStatus.DUPLICATE, "Repeated in this export")
-                    else -> ReviewedImportRow(row, ImportStatus.READY)
+                    else -> ReviewedImportRow(row, ImportStatus.READY, row.warning)
                 }
             })
         }

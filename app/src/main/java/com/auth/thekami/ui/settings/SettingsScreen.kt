@@ -71,14 +71,14 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     var pending by remember { mutableStateOf<LockMethod?>(null) }
     var needsCurrentPassword by remember { mutableStateOf(false) }
     var currentPassword by remember { mutableStateOf<String?>(null) }
-    var verifyPin by remember { mutableStateOf(false) }
+    var verifyLock by remember { mutableStateOf(false) }
     var biometricChange by remember { mutableStateOf<Boolean?>(null) }
-    fun clear() { pending = null; currentPassword = null; needsCurrentPassword = false; verifyPin = false; biometricChange = null }
+    fun clear() { pending = null; currentPassword = null; needsCurrentPassword = false; verifyLock = false; biometricChange = null }
     fun choose(method: LockMethod) {
         pending = method
         needsCurrentPassword = settings.lockMethod == LockMethod.PASSWORD
-        verifyPin = settings.lockMethod == LockMethod.PIN
-        if (!verifyPin && !needsCurrentPassword && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
+        verifyLock = settings.lockMethod != LockMethod.NONE && !needsCurrentPassword
+        if (!verifyLock && !needsCurrentPassword && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
             viewModel.lock(null, null, method)
             clear()
         }
@@ -99,7 +99,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
             }
             SettingsPage.SHORTCUTS -> ShortcutPreferences()
             SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose) {
-                biometricChange = it; verifyPin = true
+                biometricChange = it; verifyLock = true
             }
         }
     }
@@ -113,9 +113,9 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
             confirmButton = { TextButton(viewModel::clearError) { Text(stringResource(android.R.string.ok)) } })
     }
 
-    if (verifyPin) com.auth.thekami.ui.lock.PinDialog(::clear) {
-        com.auth.thekami.ui.lock.PinGate(settings, ::clear) {
-            verifyPin = false
+    if (verifyLock) {
+        com.auth.thekami.fileio.TransferUnlock(hiltViewModel(), ::clear) {
+            verifyLock = false
             val bio = biometricChange
             val method = pending
             if (bio != null) {

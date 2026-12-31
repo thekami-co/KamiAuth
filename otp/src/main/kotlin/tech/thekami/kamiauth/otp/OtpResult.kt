@@ -14,6 +14,7 @@ sealed class OtpError(val message: String) {
     data object InvalidDigits : OtpError("Digits must be between 6 and 10")
     data object InvalidPeriod : OtpError("TOTP period must be a positive number of seconds")
     data object InvalidUri : OtpError("otpauth URI is malformed")
+    data object IssuerMismatch : OtpError("The service names in this setup link disagree. Check the original service before adding it.")
     data object MissingSecret : OtpError("otpauth URI is missing the 'secret' parameter")
     data object MissingCounter : OtpError("HOTP otpauth URI is missing the 'counter' parameter")
     data class GenerationFailed(val cause: Throwable) :

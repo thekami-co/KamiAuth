@@ -24,9 +24,14 @@ internal class QrImport(private val codec: AccountFileCodec) {
         if (distinct.all(GoogleAuthMigrationParser::canParse) && !kamiActive) return acceptGoogle(distinct)
         if (distinct.all { it.startsWith(KamiQrTransfer.Prefix) } && google.isEmpty()) {
             var result: DecodedAccounts? = null
-            for (raw in distinct) {
+            // Check repeats before the final missing frame clears the collector.
+            for (raw in distinct.sortedByDescending(kami::alreadyReceived)) {
                 if (result != null) throw ImportFailure("Choose one QR transfer at a time.")
-                val frame = try { kami.accept(raw) } catch (_: IllegalArgumentException) {
+                val frame = try { kami.accept(raw) } catch (_: Exception) {
+                    if (!kami.inProgress) {
+                        clear()
+                        throw ImportFailure("Invalid or damaged transfer. Scan every frame again.")
+                    }
                     throw ImportFailure("Invalid or unrelated frame. Continue this transfer or reset the scanner.")
                 }
                 val complete = frame.message

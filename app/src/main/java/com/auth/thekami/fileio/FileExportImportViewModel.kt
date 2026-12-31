@@ -105,6 +105,7 @@ class FileExportImportViewModel @Inject constructor(
                     else codec.decode(text)
                 }
                 if (decoded != null) prepare(decoded)
+                else if (AndOtpBackup.knownOtherFile(bytes)) throw ImportFailure("Choose an authenticator backup. For a QR image, use Scan QR → Gallery.")
                 else if (bytes.size >= 28) {
                     encrypted = EncryptedInput.AndOtp(bytes.copyOf())
                     _state.update { it.copy(unknownBinary = true) }
@@ -258,6 +259,10 @@ class FileExportImportViewModel @Inject constructor(
     }
 
     private var pendingTarget: TransferTarget? = null
+    // Rotation can recreate the authorization prompt. Retain IDs only, never saved-state credentials.
+    internal var draftTarget: TransferTarget? = null
+    internal var draftSelection: Set<String>? = null
+    internal fun clearDraft() { draftTarget = null; draftSelection = null }
     private var pendingFile: ByteArray? = null
     private val _filename = MutableStateFlow<String?>(null)
     internal val filename = _filename.asStateFlow()

@@ -13,6 +13,20 @@ class QrImportTest {
     private val scan = QrImport(codec)
     private val sample = OtpAuthUri(OtpType.TOTP, "demo", "Example", "MZXW6")
 
+    @Test fun galleryCanFinishBeforeRepeatsAndCorruptionResetsProgress() {
+        val entries = List(6) { sample.copy(accountName = "demo-$it") }
+        val frames = KamiQrTransfer.frames(codec.toJson(entries), entries.size)
+        assertTrue(frames.size > 1)
+        assertNull(scan.accept(frames.dropLast(1)))
+        val last = frames.last()
+        val start = last.lastIndexOf(':') + 1
+        val damaged = last.replaceRange(start, start + 1, if (last[start] == 'A') "B" else "A")
+        assertThrows(ImportFailure::class.java) { scan.accept(listOf(damaged)) }
+        assertNull(scan.progress)
+        assertNull(scan.accept(frames.dropLast(1)))
+        assertEquals(entries, scan.accept(listOf(last, frames.first()))!!.entries)
+    }
+
     private fun google(index: Long, id: Long = 123, name: String = "account-$index"): String {
         val entry = ProtobufWriter().apply {
             writeLengthDelimited(1, byteArrayOf(102, 111, 111))

@@ -11,6 +11,13 @@ import javax.crypto.spec.SecretKeySpec
 
 /** andOTP binary backups are not self-identifying. Only attempted after explicit format selection. */
 internal object AndOtpBackup {
+    // A legacy nonce is random. Never guess an app from a filename or a binary header alone.
+    fun knownOtherFile(bytes: ByteArray): Boolean {
+        val head = bytes.copyOf(minOf(bytes.size, 16)).toString(Charsets.ISO_8859_1)
+        return listOf("\u0089PNG", "\u00ff\u00d8\u00ff", "GIF87a", "GIF89a", "%PDF-", "PK\u0003\u0004",
+            "SQLite format 3", "RIFF", "\u001f\u008b", "Rar!").any { head.startsWith(it) } || head.startsWith("ftyp", 4)
+    }
+
     fun hasCurrentHeader(bytes: ByteArray) = bytes.size >= 44 && ByteBuffer.wrap(bytes).int in 1..2_000_000
 
     // Legacy backups start with a random nonce, which may also look like a round count.

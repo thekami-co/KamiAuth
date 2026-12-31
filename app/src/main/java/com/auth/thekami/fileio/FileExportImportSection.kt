@@ -37,11 +37,11 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
                  qrViewModel: ExportViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val qr by qrViewModel.uiState.collectAsStateWithLifecycle()
-    var action by remember { mutableStateOf<TransferAction?>(null) }
+    var action by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<TransferAction?>(null) }
     var authorized by remember { mutableStateOf(false) }
     var pasteUri by remember { mutableStateOf(false) }
     var qrOptions by remember { mutableStateOf(false) }
-    fun start(next: TransferAction) { authorized = false; action = next }
+    fun start(next: TransferAction) { viewModel.clearDraft(); authorized = false; action = next }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it) } }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json"), viewModel::finishBackupPicker)
     val transfer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*"), viewModel::finishTransfer)
@@ -156,7 +156,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         text = { Text(stringResource(R.string.unknown_backup_hint)) },
         confirmButton = { TextButton(viewModel::confirmAndOtp, enabled = !state.busy) { Text(stringResource(R.string.encrypted_andotp)) } },
         dismissButton = { TextButton(viewModel::reset) { Text(stringResource(R.string.cancel_account_action)) } })
-    val close = { action = null; authorized = false }
+    val close = { action = null; authorized = false; viewModel.clearDraft() }
     action?.let { next ->
         if (!authorized) TransferUnlock(viewModel, close) { authorized = true }
         else when (next) {
@@ -177,7 +177,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     state.savedFor?.let { TransferComplete(TransferTarget.valueOf(it), viewModel::reset) }
     state.passwordFormat?.let { format -> PasswordDialog(stringResource(R.string.backup_password_for, format), false, viewModel::reset,
         state.busy, state.message, submit = viewModel::decrypt) }
-    ImportPreviewDialog(state, viewModel::reset, viewModel::confirm, onImported)
+    ImportPreviewDialog(state, viewModel::reset, viewModel::confirm, onImported, viewModel)
     qr.qrBatches?.let { ExportDialog(it, qr.currentBatchIndex, qrViewModel::nextBatch, qrViewModel::previousBatch, qrViewModel::dismiss, qr.standard) }
 }
 
@@ -211,8 +211,9 @@ internal fun TransferFeedback(state: TransferState) {
 
 @Composable
 internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confirm: () -> Unit,
-                                 onImported: (() -> Unit)? = null) {
+                                 onImported: (() -> Unit)? = null, vm: FileExportImportViewModel) {
     val preview = state.preview ?: return
+    val config by vm.settings.settings.collectAsStateWithLifecycle(null)
     val finish = onImported?.takeIf { preview.completed && preview.rows.any { it.status == ImportStatus.IMPORTED } }
     val counts = remember(preview) { preview.rows.groupingBy { it.status }.eachCount() }
     val pending = counts[ImportStatus.READY] ?: 0
@@ -235,7 +236,9 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
             }
             items(preview.rows) { item ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    Text(item.row.label ?: item.row.source, style = MaterialTheme.typography.bodyLarge)
+                    val label = if (config?.showUsername == true) item.row.label ?: item.row.source
+                        else listOfNotNull(item.row.account?.issuer, item.row.source).joinToString(" · ")
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
                     Text(listOfNotNull(item.status.label, item.detail).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

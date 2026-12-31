@@ -11,12 +11,16 @@ import javax.inject.Inject
 class OtpAuthUriParser @Inject constructor() {
 
     fun parse(uri: String, legacy: Boolean = false): OtpResult<OtpAuthUri> = try {
-        parseUri(uri, legacy)
+        parseUri(uri, legacy, checkIssuer = false)
     } catch (_: IllegalArgumentException) {
         OtpResult.Failure(OtpError.InvalidUri)
     }
 
-    private fun parseUri(uri: String, legacy: Boolean): OtpResult<OtpAuthUri> {
+    fun parseIncoming(uri: String): OtpResult<OtpAuthUri> = try {
+        parseUri(uri, legacy = false, checkIssuer = true)
+    } catch (_: IllegalArgumentException) { OtpResult.Failure(OtpError.InvalidUri) }
+
+    private fun parseUri(uri: String, legacy: Boolean, checkIssuer: Boolean): OtpResult<OtpAuthUri> {
         if (uri.length > 16_384) return OtpResult.Failure(OtpError.InvalidUri)
         val parsed = try {
             URI(uri)
@@ -47,6 +51,10 @@ class OtpAuthUriParser @Inject constructor() {
         if (accountName.isEmpty()) return OtpResult.Failure(OtpError.InvalidUri)
 
         val params = parseQuery(parsed.rawQuery, legacy)
+        val issuer = params["issuer"]
+        if (checkIssuer && !labelIssuer.isNullOrEmpty() && issuer != null && !labelIssuer.equals(issuer.trim(), true)) {
+            return OtpResult.Failure(OtpError.IssuerMismatch)
+        }
         if (!legacy && "encoder" in params) return OtpResult.Failure(OtpError.InvalidUri)
 
         val secret = params["secret"] ?: return OtpResult.Failure(OtpError.MissingSecret)

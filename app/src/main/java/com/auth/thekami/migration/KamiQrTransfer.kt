@@ -29,6 +29,12 @@ internal object KamiQrTransfer {
         private data class Header(val digest: String, val frames: Int, val accounts: Int)
         private var active: Header? = null
         private val chunks = mutableMapOf<Int, ByteArray>()
+        val inProgress get() = active != null
+
+        fun alreadyReceived(raw: String): Boolean {
+            val index = raw.removePrefix(Prefix).split(':', limit = 5).getOrNull(3)?.toIntOrNull() ?: return false
+            return index in chunks
+        }
 
         fun clear() { active = null; chunks.values.forEach { it.fill(0) }; chunks.clear() }
 

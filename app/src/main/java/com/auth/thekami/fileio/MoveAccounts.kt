@@ -80,7 +80,12 @@ internal fun TransferUnlock(vm: FileExportImportViewModel, cancel: () -> Unit, p
 @Composable
 internal fun MoveAccounts(vm: FileExportImportViewModel, qrOnly: Boolean, close: () -> Unit,
                           send: (TransferTarget, List<OtpAccount>, String?) -> Unit) {
-    var destination by remember { mutableStateOf(if (qrOnly) TransferTarget.OTHER else null) }
+    var destination by remember { mutableStateOf(if (qrOnly) TransferTarget.OTHER else vm.draftTarget) }
+    fun select(target: TransferTarget?) {
+        vm.clearDraft()
+        vm.draftTarget = target
+        destination = target
+    }
     var accounts by remember { mutableStateOf<List<OtpAccount>?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -94,7 +99,7 @@ internal fun MoveAccounts(vm: FileExportImportViewModel, qrOnly: Boolean, close:
     }
     val canReturn = destination != null && !qrOnly
     VaultSheetFrame(destination?.title ?: stringResource(R.string.where_to_move), close,
-        onStepBack = if (canReturn) ({ destination = null }) else null) {
+        onStepBack = if (canReturn) ({ select(null) }) else null) {
         AnimatedContent(destination, modifier = Modifier.fillMaxWidth().weight(1f, fill = false), label = "Transfer destination") { target ->
             val rows = accounts
             when {
@@ -115,24 +120,25 @@ internal fun MoveAccounts(vm: FileExportImportViewModel, qrOnly: Boolean, close:
                                 app.qr -> R.drawable.ic_quick_scan
                                 app.protectedFile -> R.drawable.ic_lock_keyhole
                                 else -> R.drawable.ic_send_line
-                            }), null) }) { destination = app }
+                            }), null) }) { select(app) }
                         }
                     }
                 }
                 rows == null -> LinearProgressIndicator(Modifier.padding(PageGutter))
-                else -> TransferSelection(target, rows, settings?.showUsername == true,
-                    if (qrOnly) null else ({ destination = null }), send)
+                else -> TransferSelection(target, rows, settings?.showUsername == true, vm,
+                    if (qrOnly) null else ({ select(null) }), send)
             }
         }
     }
 }
 
 @Composable
-private fun TransferSelection(target: TransferTarget, rows: List<OtpAccount>, showNames: Boolean,
+private fun TransferSelection(target: TransferTarget, rows: List<OtpAccount>, showNames: Boolean, vm: FileExportImportViewModel,
                               change: (() -> Unit)?, send: (TransferTarget, List<OtpAccount>, String?) -> Unit) {
     val problems = remember(target, rows) { rows.associate { it.id to target.limitation(it.otpAuthUri) } }
     val compatible = remember(problems) { problems.filterValues { it == null }.keys }
-    var selected by remember(compatible) { mutableStateOf(compatible) }
+    var selected by remember(compatible) { mutableStateOf(vm.draftSelection?.intersect(compatible) ?: compatible) }
+    fun updateSelection(ids: Set<String>) { selected = ids; vm.draftSelection = ids }
     var warning by remember { mutableStateOf(false) }
     var protect by remember { mutableStateOf(false) }
     val feedback = LocalTouch.current
@@ -149,7 +155,7 @@ private fun TransferSelection(target: TransferTarget, rows: List<OtpAccount>, sh
                 }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (compatible.size < rows.size) Text(stringResource(R.string.transfer_excluded, rows.size - compatible.size),
                     color = MaterialTheme.colorScheme.error)
-                TextButton({ selected = if (selected == compatible) emptySet() else compatible }) {
+                TextButton({ updateSelection(if (selected == compatible) emptySet() else compatible) }) {
                     Text(stringResource(if (selected == compatible) R.string.transfer_clear else R.string.transfer_all))
                 }
             }
@@ -159,7 +165,7 @@ private fun TransferSelection(target: TransferTarget, rows: List<OtpAccount>, sh
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, enabled = problem == null,
                     role = Role.Checkbox) { value ->
                     feedback.tick()
-                    selected = if (value) selected + row.id else selected - row.id
+                    updateSelection(if (value) selected + row.id else selected - row.id)
                 }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked, null, enabled = problem == null)
                     Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {

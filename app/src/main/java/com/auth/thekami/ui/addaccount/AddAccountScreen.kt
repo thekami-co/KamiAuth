@@ -107,7 +107,7 @@ fun AddAccountScreen(
             return
         }
         val parsed = if (raw.startsWith("otpauth://", ignoreCase = true))
-            tech.thekami.kamiauth.otp.OtpAuthUriParser().parse(raw) else null
+            tech.thekami.kamiauth.otp.OtpAuthUriParser().parseIncoming(raw) else null
         if (parsed is tech.thekami.kamiauth.otp.OtpResult.Success) {
             cameraActive = false
             draft.prefill = parsed.value
@@ -189,7 +189,7 @@ fun AddAccountScreen(
     ImportPreviewDialog(transferState, {
         cameraActive = false
         transfer.reset()
-    }, transfer::confirm, onImported)
+    }, transfer::confirm, onImported, transfer)
 }
 
 @Composable
