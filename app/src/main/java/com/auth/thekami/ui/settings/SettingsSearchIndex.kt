@@ -60,8 +60,8 @@ internal fun settingsSearchIndex(context: Context, lock: LockMethod, sdk: Int): 
         add(SearchEntry(id, context.getString(label), context.getString(R.string.title_data_backup), icon, terms))
     }
     data("import", R.string.backup_import, "accounts file QR andOTP link HTML Ente Aegis supported formats gallery Bitwarden CSV JSON TXT 2FAS Proton FreeOTP")
-    data("export", R.string.backup_export, "accounts QR transfer plaintext JSON TXT")
-    data("create", R.string.backup_create, "local encrypted kami")
+    data("export", R.string.backup_export, "move accounts transfer another authenticator Aegis 2FAS Google Ente Proton Bitwarden FreeOTP andOTP")
+    data("create", R.string.backup_create, "local encrypted password Aegis")
     data("restore", R.string.backup_restore, "local encrypted kami recovery")
     data("recovery", R.string.recovery_title, "restore backup recover accounts", R.drawable.ic_lock_keyhole)
     data("trash", R.string.backup_trash, "recently deleted recycle bin", R.drawable.ic_trash_line)

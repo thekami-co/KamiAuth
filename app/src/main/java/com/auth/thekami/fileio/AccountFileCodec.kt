@@ -158,7 +158,23 @@ class AccountFileCodec @Inject constructor(
 
     private fun aegisEntries(db: JsonObject, format: String): DecodedAccounts {
         if (db.number("version") !in 1L..3L) throw ImportFailure("Unsupported Aegis database version")
-        return records(format, db.array("entries"), { it.label("issuer", "name") }) { item ->
+        val title = if ("backupParts" in db) {
+            val part = db.number("backupPart")
+            val count = db.number("backupParts")
+            if (count !in 2L..Int.MAX_VALUE.toLong() || part !in 1L..count) throw ImportFailure("Invalid backup part number")
+            "Aegis · Part $part of $count. Restore every part separately."
+        } else format
+        val groups = (db["groups"] as? JsonArray).orEmpty().mapNotNull { raw ->
+            val group = raw as? JsonObject ?: return@mapNotNull null
+            val name = group.safeText("name") ?: return@mapNotNull null
+            group.safeText("uuid")?.let { it to name }
+        }.toMap()
+        return records(title, db.array("entries"), { it.label("issuer", "name") }, { item ->
+            val tags = (item["groups"] as? JsonArray).orEmpty().mapNotNull { groups[(it as? JsonPrimitive)?.content] }
+            val details = AccountDetails(item.safeText("note").orEmpty(), tags)
+            if (!details.isValid()) throw ImportFailure("Notes or groups exceed KamiAuth limits")
+            details
+        }) { item ->
             val otp = item.obj("info")
             val type = item.required("type")
             entry(type, item.required("name"), item.text("issuer"), otp.required("secret"), otp.required("algo"),

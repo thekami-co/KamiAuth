@@ -43,18 +43,18 @@ The `.aab` is an Android App Bundle for distribution. The source archives are fo
 
 ## Back up and restore
 
-KamiAuth has no automatic cloud backup. A `.kami` file is a **snapshot**: make a new one after adding accounts or changing important details.
+KamiAuth has no automatic cloud backup. A backup is a **snapshot**: make a new one after adding accounts or changing important details.
 
-1. Open **Settings → Data & Backup → Create backup**. Choose a strong backup password and save the `.kami` file.
-2. Keep a copy away from the phone and store the password separately. Large vaults use numbered `.kami` files with a common set identifier. Save **every part** separately and keep them together. If you cancel or a part cannot be verified, keep your previous backup and start again.
-3. On the destination device, choose **Import or restore** during setup, or **Settings → Data & Backup → Restore**. Select the file, enter the backup password and review the entries before saving.
-4. For a numbered backup, repeat Restore for each part in order using the same password. Check the import results and test sign-in before erasing the original device. For HOTP accounts, avoid using two copies with different counter values.
+1. Open **Settings → Data & Backup → Create secure backup**. Choose a strong backup password and save the encrypted Aegis vault. The `.json` extension describes the container; account data inside it is encrypted.
+2. Keep a copy away from the phone and store the password separately. Large vaults use numbered files with a common set identifier. Save **every part** separately and keep them together. If you cancel or a part cannot be verified, keep your previous backup and start again.
+3. On the destination device, choose **Import or restore** during setup, or **Settings → Data & Backup → Import accounts**. Select the file, enter the backup password and review the entries before saving. Older `.kami` backups still work here.
+4. For a numbered backup, repeat import for each part in order using the same password. Check the import results and test sign-in before erasing the original device. For HOTP accounts, avoid using two copies with different counter values.
 
 The file includes active OTP accounts, notes and tags. It does not include Trash, app preferences or custom icons. **The backup password is separate from the app lock.** There is no password reset for an encrypted backup. If you lose access to both the vault and its backup, use each service's recovery codes or contact that service.
 
 ## Import compatibility
 
-Use **Settings → Data & Backup → Import → Import by app** for format-specific guidance. Review skipped, invalid and duplicate entries before you retire the source app. Support depends on the export format and version, not just the app name.
+**Import accounts** opens the file picker directly. KamiAuth reads the contents locally and asks for a password when needed. Encrypted andOTP files have no unique signature; confirm the source if prompted. Review skipped, invalid and duplicate entries before you retire the source app.
 
 | Source | Supported input |
 | --- | --- |
@@ -73,7 +73,7 @@ Each imported file is limited to **4 MiB** and **2,000 entries**. Use **Create b
 
 ### Moving accounts to another app
 
-In **Settings → Data & Backup → Export**, choose the file format offered by the destination’s import screen. Choose **Aegis JSON** for an Aegis plaintext importer, **andOTP JSON** for an andOTP plaintext importer, or **OTP links** for apps accepting one `otpauth://` URL per line. `.kami`, KamiAuth JSON and the multi-frame KamiAuth transfer are intended for KamiAuth. Apps without a compatible file importer may require individual setup QR codes or re-enrollment.
+In **Settings → Data & Backup → Export accounts**, choose the destination and review your selection. Aegis and Proton use an encrypted Aegis file. For 2FAS, FreeOTP+ and Bitwarden choose Aegis in the receiving app. Ente uses text links and andOTP uses its own plain backup. These unprotected files require confirmation. For Google Authenticator or another QR scanner, scan one setup code at a time. The animated multi-frame transfer is for KamiAuth only.
 
 Compare the number of accounts, labels, codes and HOTP counters before retiring the original. In particular, Bitwarden Authenticator’s Aegis importer can reject a file with HOTP. The 2FAS Android Aegis importer can skip TOTP periods outside 10, 30, 60 and 90 seconds or digits outside 6–8. Support varies by version. Plaintext exports omit private notes, tags and logo settings.
 
@@ -81,7 +81,7 @@ Compare the number of accounts, labels, codes and HOTP counters before retiring 
 
 ## Security and privacy
 
-- **Vault:** KamiAuth stores encrypted account data locally in Room. Android Keystore protects the device key used for AES-256-GCM encryption. Portable `.kami` v1 backups use a separate password-derived key (PBKDF2-HMAC-SHA256, 600,000 iterations) and AES-GCM.
+- **Vault:** KamiAuth stores encrypted account data locally in Room. Android Keystore protects the device key used for AES-256-GCM encryption. New Aegis v1 backups use scrypt and AES-256-GCM. Legacy `.kami` v1 backups use PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-GCM.
 - **App lock:** On a new installation, app lock is off and screenshot protection is on. Choose **Settings → Security → Unlock method** to set an app password or a supported device authentication method. Configure auto-lock and recent-apps privacy there. Keep a backup before changing access settings.
 - **Camera and files:** Camera access is for QR scanning. You can enter a key manually or select a QR image instead. Android's file picker lets you choose where to read and save backups.
 - **Website logos:** Downloads are automatic. On first setup or upgrade, KamiAuth shows a notice before loading account logos. The previous download switch no longer applies. KamiAuth matches service names locally using [2FA Directory](https://2fa.directory/) data. For cards displaying logos, it requests missing images from `icons.bitwarden.net` for matched domains or the website domain you enter under advanced account options. This reveals the domain and your IP address to that service. The request does not include the account name, password, setup key or OTP. Downloaded images are kept in private app storage for offline use and survive clearing the cache. Clearing app data or uninstalling removes them. Domain overrides and downloaded logos are not part of `.kami` backups.

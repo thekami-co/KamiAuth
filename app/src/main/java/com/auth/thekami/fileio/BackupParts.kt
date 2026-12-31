@@ -2,21 +2,26 @@ package com.auth.thekami.fileio
 
 import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.storage.domain.model.AccountDetails
+import kotlinx.serialization.json.*
 
-/** Every part is an independent version-1 .kami file. Keep only ciphertext across picker launches. */
+/** Each part is independently restorable. Keep only ciphertext across picker launches. */
 internal fun AccountFileCodec.backupParts(
     entries: List<OtpAuthUri>, details: List<AccountDetails>, password: CharArray,
-    checkActive: () -> Unit = {}
+    aegis: Boolean = false, checkActive: () -> Unit = {}
 ): List<ByteArray> {
     require(entries.isNotEmpty() && entries.size == details.size)
     val ranges = mutableListOf<IntRange>()
     fun encode(range: IntRange, part: Int?, total: Int?): ByteArray {
         val end = range.last + 1
+        if (aegis) return buildJsonObject {
+            aegisDatabase(entries.subList(range.first, end), details.subList(range.first, end))
+            if (total != null) { put("backupPart", part); put("backupParts", total) }
+        }.toString().encodeToByteArray()
         return toJson(entries.subList(range.first, end), details.subList(range.first, end), part, total).encodeToByteArray()
     }
     // Measure small groups so long Unicode notes never require building a vault-sized JSON string.
     // Keeping the wrapper in each estimate slightly overcounts, covering separators and part numbers.
-    val limit = KamiBackup.MaxBytes - KamiBackup.MinBytes
+    val limit = if (aegis) (KamiBackup.MaxBytes - 2048) / 4 * 3 else KamiBackup.MaxBytes - KamiBackup.MinBytes
     var start = 0
     var used = 0
     val groupSize = 25
@@ -41,7 +46,8 @@ internal fun AccountFileCodec.backupParts(
         ranges.forEachIndexed { index, range ->
             checkActive()
             val bytes = encode(range, total?.let { index + 1 }, total)
-            try { parts.add(KamiBackup.encrypt(bytes, password)) } finally { bytes.fill(0) }
+            try { parts.add(if (aegis) AegisBackup.encrypt(bytes, password) else KamiBackup.encrypt(bytes, password)) }
+            finally { bytes.fill(0) }
         }
         return parts
     } finally {

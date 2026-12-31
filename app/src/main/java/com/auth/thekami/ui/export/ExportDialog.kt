@@ -40,10 +40,11 @@ fun ExportDialog(
     currentBatchIndex: Int,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    standard: Boolean = false
 ) {
     val currentQr = qrBatches.getOrNull(currentBatchIndex)
-    var animated by remember { mutableStateOf(true) }
+    var animated by remember { mutableStateOf(!standard) }
     var bitmap by remember(currentQr) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(currentQr) {
@@ -79,7 +80,7 @@ fun ExportDialog(
                 }
 
                 if (qrBatches.size > 1) {
-                    TextButton({ animated = !animated }) { Text(if (animated) stringResource(R.string.pause_qr) else stringResource(R.string.resume_qr)) }
+                    if (!standard) TextButton({ animated = !animated }) { Text(if (animated) stringResource(R.string.pause_qr) else stringResource(R.string.resume_qr)) }
                     Spacer(modifier = Modifier.height(12.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -103,7 +104,7 @@ fun ExportDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = stringResource(R.string.transfer_warning),
+                    text = stringResource(if (standard) R.string.standard_qr_help else R.string.transfer_warning),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

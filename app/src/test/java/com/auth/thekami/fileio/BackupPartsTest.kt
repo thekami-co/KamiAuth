@@ -22,14 +22,19 @@ class BackupPartsTest {
         assertFalse(json.contains("backupPart"))
     }
 
-    private fun roundTrip(count: Int, note: String) {
+    @Test fun encryptedAegisPartsRestoreAccountsAndGroups() = roundTrip(2001, "পরীক্ষা", aegis = true)
+
+    @Test fun encryptedAegisAccountsForBase64Expansion() = roundTrip(550, "ক".repeat(2048), aegis = true)
+
+    private fun roundTrip(count: Int, note: String, aegis: Boolean = false) {
         val entries = List(count) { OtpAuthUri(OtpType.HOTP, "fixture-$it", "Example", "MZXW6", counter = it.toLong()) }
         val details = List(count) { AccountDetails(note, listOf("tag-$it")) }
-        val parts = codec.backupParts(entries, details, password)
+        val parts = codec.backupParts(entries, details, password, aegis = aegis)
         assertTrue(parts.size > 1)
         val rows = parts.flatMapIndexed { index, part ->
             assertTrue(part.size <= KamiBackup.MaxBytes)
-            val decoded = codec.decode(KamiBackup.decrypt(part, password).decodeToString())
+            val decoded = if (aegis) codec.decryptVendor(BackupVendor.AEGIS, part.decodeToString(), password)
+                else codec.decode(KamiBackup.decrypt(part, password).decodeToString())
             assertTrue(decoded.format.contains("Part ${index + 1} of ${parts.size}"))
             assertTrue(decoded.rows.size in 1..MaxImportEntries)
             assertEquals(0, decoded.skipped)

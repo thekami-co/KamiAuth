@@ -3,10 +3,7 @@ package com.auth.thekami.fileio
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,35 +37,32 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
                  qrViewModel: ExportViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val qr by qrViewModel.uiState.collectAsStateWithLifecycle()
-    var plaintextWarning by remember { mutableStateOf(false) }
-    var exportFormat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlainFormat.KAMI) }
-    var backupPassword by remember { mutableStateOf(false) }
-    var andOtpChoice by remember { mutableStateOf(false) }
+    var action by remember { mutableStateOf<TransferAction?>(null) }
+    var authorized by remember { mutableStateOf(false) }
     var pasteUri by remember { mutableStateOf(false) }
-    var importOptions by remember { mutableStateOf(false) }
-    var fileFormats by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var exportOptions by remember { mutableStateOf(false) }
+    var qrOptions by remember { mutableStateOf(false) }
+    fun start(next: TransferAction) { authorized = false; action = next }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it) } }
-    val andOtp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, false) } }
-    val legacy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.open(it, true) } }
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        viewModel.finishBackupPicker(uri)
-    }
-    val plain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) viewModel.exportPlain(uri, exportFormat)
-    }
-    val text = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) viewModel.exportPlain(uri, PlainFormat.LINKS)
-    }
-
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json"), viewModel::finishBackupPicker)
+    val transfer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*"), viewModel::finishTransfer)
+    val filename by viewModel.filename.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val ready = !state.busy && state.backupFile == null && state.confirmParts == 0 && !qr.isLoading
+    val ready = !state.busy && state.backupFile == null && state.confirmParts == 0 && !qr.isLoading && filename == null
     val safeBack = { if (ready) onBack() }
     BackHandler(!ready) { }
     fun launchPicker(action: () -> Unit) {
         try { action() }
         catch (_: android.content.ActivityNotFoundException) { viewModel.pickerUnavailable() }
         catch (_: SecurityException) { viewModel.pickerUnavailable() }
+    }
+    LaunchedEffect(filename, state.busy, lifecycle) {
+        val name = filename ?: return@LaunchedEffect
+        if (!state.busy) lifecycle.withResumed {
+            viewModel.transferPickerLaunched()
+            try { transfer.launch(name) }
+            catch (_: android.content.ActivityNotFoundException) { viewModel.finishTransfer(null); viewModel.pickerUnavailable() }
+            catch (_: SecurityException) { viewModel.finishTransfer(null); viewModel.pickerUnavailable() }
+        }
     }
     if (state.confirmParts > 1) {
         AlertDialog(onDismissRequest = { viewModel.cancelBackup() },
@@ -106,37 +100,35 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 
-        if (setup) {
-            PreferenceGroup(stringResource(R.string.backup_restore)) {
-                PreferenceLink(stringResource(R.string.restore_kami), stringResource(R.string.restore_hint), ready,
-                    icon = { Icon(painterResource(R.drawable.ic_lock_keyhole), null) }, onOpen = ::chooseFile)
-            }
-            PreferenceGroup(stringResource(R.string.backup_import)) {
-                PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary), ready) { fileFormats = true }
-                PreferenceDivider()
-                PreferenceLink(stringResource(R.string.choose_file), stringResource(R.string.import_file_hint), ready, onOpen = ::chooseFile)
-                PreferenceDivider()
-                PreferenceLink(stringResource(R.string.enter_link), stringResource(R.string.review_link), ready) { pasteUri = true }
-            }
-            return@VaultPage
-        }
-        PreferenceGroup(stringResource(R.string.backup_title)) {
+        if (!setup) PreferenceGroup(stringResource(R.string.backup_title)) {
             PreferenceAnchor("create", target) {
-                PreferenceLink(stringResource(R.string.backup_create), backupStatus, ready) { backupPassword = true }
-            }
-            PreferenceDivider()
-            PreferenceAnchor("restore", target) {
-                PreferenceLink(stringResource(R.string.backup_restore), stringResource(R.string.restore_hint), ready, onOpen = ::chooseFile)
+                PreferenceLink(stringResource(R.string.backup_create), backupStatus, ready,
+                    icon = { Icon(painterResource(R.drawable.ic_lock_keyhole), null) }) { start(TransferAction.BACKUP) }
             }
         }
         PreferenceGroup(stringResource(R.string.transfer_group)) {
-            PreferenceAnchor("import", target) {
-                PreferenceLink(stringResource(R.string.backup_import), stringResource(R.string.import_hint), ready) { importOptions = true }
+            PreferenceAnchor(if (target == "restore") "restore" else "import", target) {
+                PreferenceLink(stringResource(R.string.backup_import), stringResource(R.string.import_hint), ready,
+                    icon = { Icon(painterResource(R.drawable.ic_nav_storage), null) }, onOpen = ::chooseFile)
+            }
+            if (!setup) {
+                PreferenceDivider()
+                PreferenceAnchor("export", target) {
+                    PreferenceLink(stringResource(R.string.backup_export), stringResource(R.string.export_hint), ready,
+                        icon = { Icon(painterResource(R.drawable.ic_send_line), null) }) { start(TransferAction.MOVE) }
+                }
+            }
+            if (!setup || onQrImport != null) {
+                PreferenceDivider()
+                PreferenceLink(stringResource(if (setup) R.string.scan_qr else R.string.qr_transfer),
+                    stringResource(if (setup) R.string.qr_sources else R.string.qr_transfer_hint), ready,
+                    icon = { Icon(painterResource(R.drawable.ic_quick_scan), null) }) {
+                    if (setup) onQrImport?.invoke() else qrOptions = true
+                }
             }
             PreferenceDivider()
-            PreferenceAnchor("export", target) {
-                PreferenceLink(stringResource(R.string.backup_export), stringResource(R.string.export_hint), ready) { exportOptions = true }
-            }
+            PreferenceLink(stringResource(R.string.enter_link), stringResource(R.string.review_link), ready,
+                icon = { Icon(painterResource(R.drawable.ic_manual_keys), null) }) { pasteUri = true }
         }
         if (onDuplicates != null || onTrash != null) PreferenceGroup(stringResource(R.string.manage_group)) {
             if (onDuplicates != null) PreferenceLink(stringResource(R.string.backup_duplicates), stringResource(R.string.duplicates_summary), ready, onOpen = onDuplicates)
@@ -144,94 +136,49 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
             if (onTrash != null) PreferenceLink(stringResource(R.string.backup_trash), stringResource(R.string.trash_summary), ready, onOpen = onTrash)
         }
     }
-    if (importOptions) VaultSheet(stringResource(R.string.backup_import), { importOptions = false }) {
-        PreferenceLink(stringResource(R.string.choose_file)) { importOptions = false; chooseFile() }
-        if (onQrImport != null) PreferenceLink(stringResource(R.string.scan_qr), stringResource(R.string.qr_sources)) { importOptions = false; onQrImport() }
-        PreferenceLink(stringResource(R.string.enter_link), stringResource(R.string.review_link)) { importOptions = false; pasteUri = true }
-        PreferenceLink(stringResource(R.string.andotp_file), stringResource(R.string.andotp_format), icon = { Icon(painterResource(R.drawable.ic_lock_keyhole), null) }) { importOptions = false; andOtpChoice = true }
-        PreferenceLink(stringResource(R.string.import_by_app), stringResource(R.string.formats_summary)) { importOptions = false; fileFormats = true }
-    }
-    if (fileFormats) ImportGuide(onDismiss = { fileFormats = false },
-        file = { fileFormats = false; chooseFile() },
-        encryptedAndOtp = { fileFormats = false; andOtpChoice = true },
-        qr = onQrImport?.let { scan -> { fileFormats = false; scan() } })
-    if (exportOptions) VaultSheet(stringResource(R.string.backup_export), { exportOptions = false }) {
-        Button({ exportOptions = false; backupPassword = true }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-            Text(stringResource(R.string.backup_create))
+    if (qrOptions) VaultSheet(stringResource(R.string.qr_transfer), { qrOptions = false }) {
+        if (onQrImport != null) PreferenceLink(stringResource(R.string.scan_qr), stringResource(R.string.qr_sources)) {
+            qrOptions = false; onQrImport()
         }
-        Text(stringResource(R.string.export_privacy),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        PreferenceLink(stringResource(R.string.qr_transfer), stringResource(R.string.qr_transfer_hint)) { exportOptions = false; qrViewModel.generateExportQr() }
-        fun select(format: PlainFormat) {
-            exportOptions = false
-            exportFormat = format
-            plaintextWarning = true
+        PreferenceLink(stringResource(R.string.send_kami), stringResource(R.string.send_kami_hint)) {
+            qrOptions = false; start(TransferAction.QR)
         }
-        PreferenceLink(stringResource(R.string.uri_format), stringResource(R.string.uri_hint)) { select(PlainFormat.LINKS) }
-        PreferenceLink(stringResource(R.string.aegis_format), stringResource(R.string.aegis_hint)) { select(PlainFormat.AEGIS) }
-        PreferenceLink(stringResource(R.string.andotp_plain_format), stringResource(R.string.andotp_plain_hint)) { select(PlainFormat.ANDOTP) }
-        PreferenceLink(stringResource(R.string.native_format), stringResource(R.string.native_hint)) { select(PlainFormat.KAMI) }
+        PreferenceLink(stringResource(R.string.send_other), stringResource(R.string.standard_qr_help)) {
+            qrOptions = false; start(TransferAction.STANDARD)
+        }
     }
     if (pasteUri) PasteOtpDialog(onDismiss = { pasteUri = false }, onSubmit = {
         pasteUri = false
         viewModel.scan(it)
     })
-    if (andOtpChoice) VaultSheet(stringResource(R.string.encrypted_andotp), { andOtpChoice = false }) {
-        Text(stringResource(R.string.andotp_hint), style = MaterialTheme.typography.bodyMedium)
-        PreferenceLink(stringResource(R.string.andotp_password), stringResource(R.string.andotp_current)) {
-            andOtpChoice = false; launchPicker { andOtp.launch(arrayOf("*/*")) }
-        }
-        PreferenceLink(stringResource(R.string.andotp_legacy), stringResource(R.string.legacy_hint)) {
-            andOtpChoice = false; launchPicker { legacy.launch(arrayOf("*/*")) }
-        }
-    }
-    if (backupPassword) {
-        PasswordDialog(stringResource(R.string.protect_backup), true, { backupPassword = false }) { password ->
-            backupPassword = false
-            viewModel.prepareBackup(password)
-        }
-    }
-    if (plaintextWarning) {
-        val aegis = exportFormat == PlainFormat.AEGIS
-        var checking by remember(exportFormat) { mutableStateOf(aegis) }
-        var report by remember(exportFormat) { mutableStateOf<ImportCompatibility?>(null) }
-        LaunchedEffect(exportFormat) {
-            if (aegis) {
-                try { report = viewModel.compatibility() }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { report = null }
-                finally { checking = false }
+    if (state.unknownBinary) AlertDialog(onDismissRequest = viewModel::reset,
+        title = { Text(stringResource(R.string.unknown_backup)) },
+        text = { Text(stringResource(R.string.unknown_backup_hint)) },
+        confirmButton = { TextButton(viewModel::confirmAndOtp, enabled = !state.busy) { Text(stringResource(R.string.encrypted_andotp)) } },
+        dismissButton = { TextButton(viewModel::reset) { Text(stringResource(R.string.cancel_account_action)) } })
+    val close = { action = null; authorized = false }
+    action?.let { next ->
+        if (!authorized) TransferUnlock(viewModel, close) { authorized = true }
+        else when (next) {
+            TransferAction.BACKUP -> PasswordDialog(stringResource(R.string.protect_backup), true, close,
+                hint = stringResource(R.string.backup_security)) { password ->
+                close(); viewModel.prepareBackup(password)
+            }
+            TransferAction.QR -> VaultSheet(stringResource(R.string.send_kami), close) {
+                Text(stringResource(R.string.transfer_warning))
+                Button({ close(); qrViewModel.generateExportQr() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.continue_action)) }
+            }
+            else -> MoveAccounts(viewModel, next == TransferAction.STANDARD, close) { target, accounts, password ->
+                close()
+                if (target.qr) qrViewModel.generateExportQr(accounts) else viewModel.prepareTransfer(target, accounts, password)
             }
         }
-        AlertDialog(onDismissRequest = { plaintextWarning = false },
-        title = { Text(stringResource(R.string.export_question)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.export_warning))
-                if (aegis) {
-                    Text(stringResource(R.string.aegis_limits))
-                    val counts = report
-                    if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else if (counts != null) {
-                        Text(stringResource(R.string.aegis_count, counts.total))
-                        if (counts.twoFasExcluded > 0) Text(stringResource(R.string.twofas_excluded, counts.twoFasExcluded),
-                            color = MaterialTheme.colorScheme.error)
-                        if (counts.bitwardenHotp > 0) Text(stringResource(R.string.bitwarden_hotp, counts.bitwardenHotp),
-                            color = MaterialTheme.colorScheme.error)
-                    } else Text(stringResource(R.string.export_check_failed), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = { TextButton({
-            plaintextWarning = false
-            launchPicker { if (exportFormat == PlainFormat.LINKS) text.launch(exportFormat.filename) else plain.launch(exportFormat.filename) }
-        }, enabled = !aegis || (!checking && report != null)) { Text(stringResource(R.string.export_plaintext)) } },
-        dismissButton = { TextButton({ plaintextWarning = false }) { Text(stringResource(R.string.cancel_account_action)) } })
     }
+    state.savedFor?.let { TransferComplete(TransferTarget.valueOf(it), viewModel::reset) }
     state.passwordFormat?.let { format -> PasswordDialog(stringResource(R.string.backup_password_for, format), false, viewModel::reset,
-        state.busy, state.message, viewModel::decrypt) }
+        state.busy, state.message, submit = viewModel::decrypt) }
     ImportPreviewDialog(state, viewModel::reset, viewModel::confirm, onImported)
-    qr.qrBatches?.let { ExportDialog(it, qr.currentBatchIndex, qrViewModel::nextBatch, qrViewModel::previousBatch, qrViewModel::dismiss) }
+    qr.qrBatches?.let { ExportDialog(it, qr.currentBatchIndex, qrViewModel::nextBatch, qrViewModel::previousBatch, qrViewModel::dismiss, qr.standard) }
 }
 
 @Composable
@@ -267,42 +214,55 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
                                  onImported: (() -> Unit)? = null) {
     val preview = state.preview ?: return
     val finish = onImported?.takeIf { preview.completed && preview.rows.any { it.status == ImportStatus.IMPORTED } }
-    AlertDialog(onDismissRequest = { if (!state.busy) (finish ?: cancel).invoke() },
-        title = { Text(if (preview.completed) stringResource(R.string.import_results) else stringResource(R.string.review_format, preview.format)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val counts = remember(preview) { preview.rows.groupingBy { it.status }.eachCount() }
-                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 360.dp)) {
-                    item { Text(counts.entries.joinToString(" · ") { "${it.value} ${it.key.label.lowercase()}" }) }
-                    items(preview.rows) { item ->
-                        ListItem(headlineContent = { Text(item.row.label ?: item.row.source) },
-                            supportingContent = {
-                                Text(listOfNotNull(item.row.source.takeIf { item.row.label != null },
-                                    item.status.label, item.detail).joinToString(" · "))
-                            })
+    val counts = remember(preview) { preview.rows.groupingBy { it.status }.eachCount() }
+    val pending = counts[ImportStatus.READY] ?: 0
+    val canSave = !preview.completed && pending > 0
+    val dismiss = finish ?: cancel
+    VaultSheetFrame(if (preview.completed) stringResource(R.string.import_results) else stringResource(R.string.review_total, preview.rows.size),
+        { if (!state.busy) dismiss() }, allowDismiss = !state.busy) {
+        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = PageGutter)) {
+            item {
+                Text(preview.format, style = MaterialTheme.typography.titleMedium)
+                counts.forEach { (status, count) ->
+                    val color = when (status) {
+                        ImportStatus.READY, ImportStatus.IMPORTED -> MaterialTheme.colorScheme.primary
+                        ImportStatus.DUPLICATE -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.error
                     }
+                    Text("$count · ${status.label}", color = color, modifier = Modifier.padding(vertical = 3.dp))
                 }
-                TransferFeedback(state)
+                HorizontalDivider(Modifier.padding(vertical = SectionSpacing))
             }
-        },
-        confirmButton = {
-            if (!preview.completed && preview.rows.any { it.status == ImportStatus.READY }) {
-                TextButton(confirm, enabled = !state.busy) { Text(stringResource(R.string.import_accounts)) }
-            } else if (finish != null) {
-                TextButton(finish, enabled = !state.busy) { Text(stringResource(R.string.go_home)) }
+            items(preview.rows) { item ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Text(item.row.label ?: item.row.source, style = MaterialTheme.typography.bodyLarge)
+                    Text(listOfNotNull(item.status.label, item.detail).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-        },
-        dismissButton = { if (finish == null) TextButton(cancel, enabled = !state.busy) { Text(stringResource(R.string.close_account_action)) } })
+        }
+        Column(Modifier.padding(PageGutter)) {
+            TransferFeedback(state)
+            Button(if (canSave) confirm else dismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !state.busy) {
+                Text(when {
+                    canSave -> stringResource(R.string.review_import_count, pending)
+                    finish != null -> stringResource(R.string.go_home)
+                    else -> stringResource(R.string.done_action)
+                })
+            }
+        }
+    }
 }
 
 @Composable
 internal fun PasswordDialog(title: String, confirmPassword: Boolean, cancel: () -> Unit,
-                            busy: Boolean = false, error: String? = null, submit: (String) -> Unit) {
+                            busy: Boolean = false, error: String? = null, hint: String? = null, submit: (String) -> Unit) {
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { if (!busy) cancel() }, title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hint != null) Text(hint)
                 if (confirmPassword) Text(stringResource(R.string.password_requirements))
                 OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.password_label)) }, isError = password.length > 256,
                     singleLine = true, visualTransformation = PasswordVisualTransformation(), enabled = !busy,

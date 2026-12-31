@@ -22,8 +22,14 @@ import tech.thekami.kamiauth.storage.domain.OtpAccountRepository
 import tech.thekami.kamiauth.storage.domain.StorageResult
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
+import kotlinx.serialization.json.buildJsonObject
+import tech.thekami.kamiauth.storage.domain.model.OtpAccount
+import com.auth.thekami.lock.AppLockState
+import com.auth.thekami.lock.ProtectedPasswordVerifier
 
 data class TransferState(
+    val unknownBinary: Boolean = false,
+    val savedFor: String? = null,
     val chooseDestination: Boolean = false,
     val backupFile: String? = null,
     val confirmParts: Int = 0,
@@ -40,14 +46,16 @@ class FileExportImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val codec: AccountFileCodec,
     private val storage: OtpAccountRepository,
-    private val settings: AppSettingsRepository
+    internal val settings: AppSettingsRepository,
+    private val verifier: ProtectedPasswordVerifier,
+    private val lock: AppLockState
 ) : ViewModel() {
     private val _state = MutableStateFlow(TransferState())
     val state = _state.asStateFlow()
     private val frames = QrImport(codec)
     private sealed interface EncryptedInput {
         data class Kami(val bytes: ByteArray) : EncryptedInput
-        data class AndOtp(val bytes: ByteArray, val legacy: Boolean) : EncryptedInput
+        data class AndOtp(val bytes: ByteArray) : EncryptedInput
         data class External(val vendor: BackupVendor, val envelope: String) : EncryptedInput
     }
     private var encrypted: EncryptedInput? = null
@@ -74,13 +82,12 @@ class FileExportImportViewModel @Inject constructor(
         }
     }
 
-    fun open(uri: Uri, andOtpLegacy: Boolean? = null) = runTransfer("Couldn't read the selected file") {
+    fun open(uri: Uri) = runTransfer("Couldn't read the selected file") {
         clearEncrypted()
+        frames.clear()
+        _state.update { it.copy(progress = null) }
         val bytes = withContext(Dispatchers.IO) { readBounded(uri) }
-        if (andOtpLegacy != null) {
-            encrypted = EncryptedInput.AndOtp(bytes, andOtpLegacy)
-            _state.update { it.copy(passwordFormat = if (andOtpLegacy) "Legacy andOTP" else "andOTP") }
-        } else if (KamiBackup.recognizes(bytes)) {
+        if (KamiBackup.recognizes(bytes)) {
             if (bytes.size < KamiBackup.MinBytes) {
                 bytes.fill(0)
                 throw ImportFailure("This .kami backup is incomplete. Choose another copy.")
@@ -91,11 +98,17 @@ class FileExportImportViewModel @Inject constructor(
         } else {
             try {
                 val decoded = withContext(Dispatchers.Default) {
-                    val text = bytes.decodeToString(throwOnInvalidSequence = true)
+                    val text = try { bytes.decodeToString(throwOnInvalidSequence = true) }
+                    catch (_: java.nio.charset.CharacterCodingException) { null }
+                    if (text == null || '\u0000' in text) return@withContext null
                     if (EnteHtmlExport.recognizes(text)) EnteHtmlExport.decode(text, EmbeddedQrReader::read, codec::qrRow)
                     else codec.decode(text)
                 }
-                prepare(decoded)
+                if (decoded != null) prepare(decoded)
+                else if (bytes.size >= 28) {
+                    encrypted = EncryptedInput.AndOtp(bytes.copyOf())
+                    _state.update { it.copy(unknownBinary = true) }
+                } else throw ImportFailure("This file is incomplete. Choose an authenticator backup.")
             }
             catch (e: BackupPasswordRequired) {
                 encrypted = EncryptedInput.External(e.vendor, e.envelope)
@@ -103,6 +116,10 @@ class FileExportImportViewModel @Inject constructor(
             }
             finally { bytes.fill(0) }
         }
+    }
+
+    fun confirmAndOtp() {
+        if (encrypted is EncryptedInput.AndOtp) _state.update { it.copy(unknownBinary = false, passwordFormat = "andOTP") }
     }
 
     fun decrypt(password: String) = runTransfer("Wrong backup password or damaged backup") {
@@ -125,7 +142,7 @@ class FileExportImportViewModel @Inject constructor(
                         }
                     } else codec.decryptVendor(input.vendor, input.envelope, chars)
                     is EncryptedInput.AndOtp -> {
-                        val plain = AndOtpBackup.decrypt(input.bytes, chars, input.legacy)
+                        val plain = AndOtpBackup.decryptDetected(input.bytes, chars)
                         try { codec.decode(plain.decodeToString(throwOnInvalidSequence = true)).copy(format = "Encrypted andOTP") }
                         finally { plain.fill(0) }
                     }
@@ -168,7 +185,7 @@ class FileExportImportViewModel @Inject constructor(
             clearParts()
             val accounts = exportAccounts()
             pendingBackup = withContext(Dispatchers.Default) {
-                codec.backupParts(accounts.map { it.otpAuthUri }, accounts.map { it.details }, chars) { ensureActive() }
+                codec.backupParts(accounts.map { it.otpAuthUri }, accounts.map { it.details }, chars, aegis = true) { ensureActive() }
             }
             setName = java.util.UUID.randomUUID().toString().take(8)
             if (pendingBackup.size == 1) requestPart() else {
@@ -187,7 +204,7 @@ class FileExportImportViewModel @Inject constructor(
         val count = pendingBackup.size
         val n = savedParts.size + 1
         if (n > count) return
-        val file = if (count == 1) "KamiAuth.kami" else "KamiAuth-$setName-$n-of-$count.kami"
+        val file = if (count == 1) "KamiAuth-Backup.json" else "KamiAuth-$setName-$n-of-$count.json"
         _state.update { it.copy(chooseDestination = true, backupFile = file, confirmParts = 0) }
     }
 
@@ -232,20 +249,56 @@ class FileExportImportViewModel @Inject constructor(
         }
     }
 
-    internal suspend fun compatibility(): ImportCompatibility = withContext(Dispatchers.Default) {
-        checkImportCompatibility(exportAccounts().map { it.otpAuthUri })
+    internal suspend fun verifyAppPassword(value: String): Boolean = withContext(Dispatchers.Default) {
+        val stored = settings.settings.first().passwordVerifier ?: return@withContext false
+        if (!lock.canAttemptPassword()) return@withContext false
+        val chars = value.toCharArray()
+        try { verifier.matches(chars, stored).also { if (!it) lock.recordIncorrectPassword() } }
+        finally { chars.fill('\u0000') }
     }
 
-    internal fun exportPlain(uri: Uri, format: PlainFormat) = runTransfer("Couldn't write to the selected document") {
-        val accounts = exportAccounts()
-        val data = withContext(Dispatchers.Default) {
-            codec.portableExport(accounts.map { it.otpAuthUri }, format)
+    private var pendingTarget: TransferTarget? = null
+    private var pendingFile: ByteArray? = null
+    private val _filename = MutableStateFlow<String?>(null)
+    internal val filename = _filename.asStateFlow()
+
+    internal fun prepareTransfer(target: TransferTarget, selected: List<OtpAccount>, password: String?) =
+        runTransfer("Could not prepare transfer. Your accounts are unchanged.") {
+            if (target.qr || selected.isEmpty() || selected.size > MaxImportEntries) throw ImportFailure("Choose 1–2,000 accounts.")
+            val current = exportAccounts().associateBy { it.id }
+            if (selected.any { current[it.id]?.otpAuthUri != it.otpAuthUri || target.limitation(it.otpAuthUri) != null }) {
+                throw ImportFailure("Account details changed or are incompatible. Review your selection again.")
+            }
+            pendingFile = withContext(Dispatchers.Default) {
+                val entries = selected.map { it.otpAuthUri }
+                if (target.format != null) codec.portableExport(entries, target.format) else {
+                    val bytes = buildJsonObject { aegisDatabase(entries) }.toString().encodeToByteArray()
+                    val chars = requireNotNull(password).toCharArray()
+                    try { AegisBackup.encrypt(bytes, chars) } finally { chars.fill('\u0000'); bytes.fill(0) }
+                }
+            }
+            pendingTarget = target
+            _filename.value = target.format?.filename ?: "KamiAuth-Transfer.json"
         }
-        writeExport(uri, data, encryptedBackup = false)
-        _state.update { it.copy(message = "File saved") }
+
+    internal fun transferPickerLaunched() { _filename.value = null }
+    internal fun finishTransfer(uri: Uri?) {
+        val data = pendingFile
+        val target = pendingTarget
+        pendingFile = null
+        pendingTarget = null
+        if (uri == null || data == null || target == null) {
+            data?.fill(0)
+            if (uri != null) _state.update { it.copy(error = true, message = "Transfer interrupted. Select accounts again.") }
+            return
+        }
+        runTransfer("Could not save the file. Check the destination and remove any partial copy.") {
+            writeExport(uri, data, encryptedBackup = target.protectedFile)
+            _state.update { it.copy(savedFor = target.name) }
+        }
     }
 
-    private suspend fun exportAccounts(): List<tech.thekami.kamiauth.storage.domain.model.OtpAccount> {
+    internal suspend fun exportAccounts(): List<OtpAccount> {
         val vault = storage.observeVault().first()
         if (vault.unreadableCount != 0) throw ImportFailure("Backup stopped: some accounts are unreadable")
         if (vault.accounts.isEmpty()) throw ImportFailure("There are no accounts to back up")
@@ -309,5 +362,5 @@ class FileExportImportViewModel @Inject constructor(
         (encrypted as? EncryptedInput.AndOtp)?.bytes?.fill(0)
         encrypted = null
     }
-    override fun onCleared() { clearEncrypted(); frames.clear(); clearParts() }
+    override fun onCleared() { pendingFile?.fill(0); clearEncrypted(); frames.clear(); clearParts() }
 }

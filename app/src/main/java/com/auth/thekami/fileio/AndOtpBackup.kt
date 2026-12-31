@@ -11,6 +11,17 @@ import javax.crypto.spec.SecretKeySpec
 
 /** andOTP binary backups are not self-identifying. Only attempted after explicit format selection. */
 internal object AndOtpBackup {
+    fun hasCurrentHeader(bytes: ByteArray) = bytes.size >= 44 && ByteBuffer.wrap(bytes).int in 1..2_000_000
+
+    // Legacy backups start with a random nonce, which may also look like a round count.
+    fun decryptDetected(bytes: ByteArray, password: CharArray): ByteArray {
+        if (hasCurrentHeader(bytes)) {
+            try { return decrypt(bytes, password, legacy = false) }
+            catch (_: javax.crypto.BadPaddingException) { /* Require a valid legacy GCM tag below. */ }
+        }
+        return decrypt(bytes, password, legacy = true)
+    }
+
     fun decrypt(bytes: ByteArray, password: CharArray, legacy: Boolean): ByteArray {
         val offset = if (legacy) 0 else 16
         require(bytes.size in (offset + 28)..KamiBackup.MaxBytes)

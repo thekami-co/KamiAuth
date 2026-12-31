@@ -35,7 +35,7 @@
     <string name="title_data_backup">Data &amp; Backup</string>
     <string name="title_about">About KamiAuth</string>
     <string name="title_security">Security</string>
-    <string name="backup_create">Create backup</string>
+    <string name="backup_create">Create secure backup</string>
     <string name="backup_parts_title">Save %1$d encrypted files</string>
     <string name="backup_parts_hint">This vault needs more than one file. Save each numbered part with its own filename. Keep all parts together and restore them one at a time using the same password.</string>
     <string name="hidden_account_label">Account %1$s</string>
@@ -44,8 +44,8 @@
     <string name="logo_notice_ack">Got it</string>
     <string name="settings_saving">Saving changes…</string>
     <string name="backup_restore">Restore</string>
-    <string name="backup_import">Import</string>
-    <string name="backup_export">Export</string>
+    <string name="backup_import">Import accounts</string>
+    <string name="backup_export">Export accounts</string>
     <string name="backup_duplicates">Duplicates</string>
     <string name="backup_trash">Trash</string>
     <string name="setting_password">Change app password</string>
@@ -65,8 +65,8 @@
     <string name="setting_shortcuts">Quick Settings tile</string>
     <string name="done_action">Done</string>
     <string name="transfer_group">Transfer</string>
-    <string name="import_hint">Files, QR and setup links</string>
-    <string name="export_hint">Encrypted backup, plain files or QR</string>
+    <string name="import_hint">Choose a backup or transfer file</string>
+    <string name="export_hint">Move to another authenticator</string>
     <string name="manage_group">Manage accounts</string>
     <string name="duplicates_summary">Review matches</string>
     <string name="trash_summary">Restore within 30 days</string>
@@ -81,7 +81,7 @@
     <string name="formats_list">Ente Auth TXT, printable HTML and encrypted JSON v1; Aegis, 2FAS v4, Proton v1, andOTP and FreeOTP+; Bitwarden JSON or CSV; and standard OTP URI lists. Encrypted Ente backups may require more memory than this device can provide.</string>
     <string name="export_privacy">Anyone with the file or QR can generate your codes. Use an encrypted backup for safekeeping.</string>
     <string name="qr_transfer">Transfer by QR</string>
-    <string name="qr_transfer_hint">Scan with KamiAuth</string>
+    <string name="qr_transfer_hint">Send or scan accounts between devices</string>
     <string name="uri_format">OTP URI text</string>
     <string name="uri_hint">Standard setup links (.txt)</string>
     <string name="native_format">KamiAuth JSON</string>
@@ -103,7 +103,7 @@
     <string name="legacy_hint">For older andOTP exports only</string>
     <string name="protect_backup">Protect your backup</string>
     <string name="export_question">Export without encryption?</string>
-    <string name="export_warning">This file exposes every OTP seed. Keep it offline, transfer it privately and remove it when finished.</string>
+    <string name="export_warning">This file has no password. Anyone with a copy can generate your codes. Transfer it privately and delete it after checking the codes.</string>
     <string name="export_plaintext">Export plaintext</string>
     <string name="go_home">Go to Home</string>
     <string name="password_requirements">Use at least 8 characters. There is no password reset.</string>

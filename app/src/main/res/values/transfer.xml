@@ -1,0 +1,35 @@
+<resources>
+    <string name="standard_qr_help">Scan each code in the other app. Keep the screen private and compare codes before removing any accounts.</string>
+    <string name="send_kami">Send to KamiAuth</string>
+    <string name="send_kami_hint">Scan the full sequence on your other device</string>
+    <string name="send_other">Send to another app</string>
+    <string name="unknown_backup">Is this an encrypted andOTP backup?</string>
+    <string name="unknown_backup_hint">We could not identify this file. Only continue if you exported it from andOTP. Otherwise, choose a different backup.</string>
+    <string name="transfer_unlock_failed">Could not verify your password. Wait a moment and try again.</string>
+    <string name="confirm_app_password">Enter your KamiAuth password</string>
+    <string name="where_to_move">Where are you moving?</string>
+    <string name="find_authenticator">Search apps</string>
+    <string name="no_authenticator_match">No match. Clear the search and choose Other authenticator to use QR codes.</string>
+    <string name="standard_qr">One QR code per account</string>
+    <string name="protected_transfer">Password-protected file</string>
+    <string name="unprotected_transfer">File without a password</string>
+    <string name="change_destination">Change app</string>
+    <string name="transfer_supported">%1$d of %2$d accounts available</string>
+    <string name="protected_transfer_help">Set a password for this file. Enter it again when you import from Aegis in the other app.</string>
+    <string name="transfer_excluded">%1$d unavailable for this app. See the reasons below or change apps to keep all accounts.</string>
+    <string name="transfer_clear">Clear selection</string>
+    <string name="transfer_all">Select all available</string>
+    <string name="transfer_limit">Select up to 2,000 accounts at a time.</string>
+    <string name="show_codes_count">Show QR codes (%1$d)</string>
+    <string name="transfer_count">Create transfer file (%1$d)</string>
+    <string name="transfer_saved">Transfer file verified</string>
+    <string name="next_aegis">Open %1$s and import the saved Aegis vault. Enter the password you just set.</string>
+    <string name="next_ente">Open %1$s and import the saved text file with your setup links.</string>
+    <string name="next_andotp">Open %1$s and restore the saved plain backup.</string>
+    <string name="next_import_aegis">In %1$s, choose Import from Aegis and select the file you just saved.</string>
+    <string name="check_protected">Enter the file password when prompted. Compare the codes in both apps before removing any accounts.</string>
+    <string name="check_plain">Compare the codes in both apps before removing any accounts. Delete the unprotected file when finished.</string>
+    <string name="review_total">Accounts found: %1$d</string>
+    <string name="review_import_count">Import (%1$d)</string>
+    <string name="backup_security">This password protects an encrypted Aegis backup, including notes and tags. Keep it separate from the file. It cannot be recovered.</string>
+</resources>

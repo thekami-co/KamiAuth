@@ -40,14 +40,25 @@ internal fun VaultSheet(title: String, onDismiss: () -> Unit, content: @Composab
 /** A fixed close control, with scrolling owned by the body (including lazy pickers). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VaultSheetFrame(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+internal fun VaultSheetFrame(title: String, onDismiss: () -> Unit, allowDismiss: Boolean = true,
+                             onStepBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val canClose = androidx.compose.runtime.rememberUpdatedState(allowDismiss)
+    val stepBack = androidx.compose.runtime.rememberUpdatedState(onStepBack)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+        confirmValueChange = { next ->
+            when {
+                next != SheetValue.Hidden -> true
+                !canClose.value -> false
+                stepBack.value != null -> { stepBack.value?.invoke(); false }
+                else -> true
+            }
+        }),
         sheetMaxWidth = PageWidth, dragHandle = null, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                FilledIconButton(onDismiss, colors = IconButtonDefaults.filledIconButtonColors(
+                FilledIconButton(onDismiss, enabled = allowDismiss, colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close_account_action), Modifier.size(18.dp))
                 }

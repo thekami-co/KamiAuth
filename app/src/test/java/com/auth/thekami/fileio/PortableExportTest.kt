@@ -6,6 +6,30 @@ import org.junit.Test
 import tech.thekami.kamiauth.otp.*
 
 class PortableExportTest {
+    @Test fun protectedAegisBackupPreservesMetadataAndAuthenticatesEachFile() {
+        val details = accounts.mapIndexed { index, _ -> tech.thekami.kamiauth.storage.domain.model.AccountDetails(
+            "private note $index", listOf("shared", "ব্যক্তিগত $index")) }
+        val password = "example-নমুনা".toCharArray()
+        val file = codec.backupParts(accounts, details, password, aegis = true).single().decodeToString()
+        assertFalse(file.contains(sample.secret))
+        assertFalse(file.contains("private note"))
+        val prompt = assertThrows(BackupPasswordRequired::class.java) { codec.decode(file) }
+        assertEquals(BackupVendor.AEGIS, prompt.vendor)
+        val restored = codec.decryptVendor(prompt.vendor, prompt.envelope, password)
+        assertEquals(accounts, restored.entries)
+        assertEquals(details, restored.rows.map { it.details })
+        assertThrows(javax.crypto.AEADBadTagException::class.java) {
+            codec.decryptVendor(prompt.vendor, prompt.envelope, "wrong password".toCharArray())
+        }
+    }
+
+    @Test fun limitationsAreSpecificToTheDestination() {
+        assertNull(TransferTarget.TWO_FAS.limitation(sample))
+        assertNotNull(TransferTarget.TWO_FAS.limitation(accounts[1]))
+        assertNotNull(TransferTarget.BITWARDEN.limitation(accounts.last()))
+        assertNull(TransferTarget.AEGIS.limitation(accounts.last()))
+        assertNotNull(TransferTarget.GOOGLE.limitation(accounts[1]))
+    }
     private val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
     private val sample = OtpAuthUri(OtpType.TOTP, "বাংলা + user@example.org", "Example & Co", "JBSWY3DPEHPK3PXP")
     private val accounts = listOf(sample, sample.copy(accountName = "personal", algorithm = OtpAlgorithm.SHA256,

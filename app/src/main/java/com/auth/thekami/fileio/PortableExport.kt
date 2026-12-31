@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 import tech.thekami.kamiauth.otp.Base32
 import tech.thekami.kamiauth.otp.OtpAuthUri
 import tech.thekami.kamiauth.otp.OtpType
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 
 internal enum class PlainFormat(val filename: String) {
     KAMI("KamiAuth.json"), LINKS("OTP-accounts.txt"), AEGIS("KamiAuth-Aegis.json"), ANDOTP("KamiAuth-andOTP.json")
@@ -34,24 +35,7 @@ internal fun AccountFileCodec.portableExport(entries: List<OtpAuthUri>, format: 
             put("version", 1)
             putJsonObject("header") { put("slots", JsonNull); put("params", JsonNull) }
             putJsonObject("db") {
-                put("version", 3)
-                put("icons_optimized", true)
-                putJsonArray("groups") { }
-                putJsonArray("entries") {
-                    entries.forEach { otp ->
-                        addJsonObject {
-                            put("type", otp.type.name.lowercase())
-                            put("uuid", UUID.randomUUID().toString())
-                            put("issuer", otp.issuer.orEmpty())
-                            put("name", otp.accountName)
-                            put("note", "")
-                            put("favorite", false)
-                            put("icon", JsonNull)
-                            putJsonArray("groups") { }
-                            putJsonObject("info") { credential(otp, "algo") }
-                        }
-                    }
-                }
+                aegisDatabase(entries)
             }
         }.toString()
         PlainFormat.ANDOTP -> buildJsonArray {
@@ -72,6 +56,31 @@ internal fun AccountFileCodec.portableExport(entries: List<OtpAuthUri>, format: 
         throw ImportFailure("Use Create backup to save this vault in encrypted parts.")
     }
     return bytes
+}
+
+internal fun JsonObjectBuilder.aegisDatabase(entries: List<OtpAuthUri>, details: List<AccountDetails>? = null) {
+    put("version", 3)
+    put("icons_optimized", true)
+    val groups = details.orEmpty().flatMap { it.tags }.distinct().associateWith { UUID.randomUUID().toString() }
+    putJsonArray("groups") {
+        groups.forEach { (name, id) -> addJsonObject { put("uuid", id); put("name", name) } }
+    }
+    putJsonArray("entries") {
+        entries.forEachIndexed { index, otp ->
+            val detail = details?.get(index)
+            addJsonObject {
+                put("type", otp.type.name.lowercase())
+                put("uuid", UUID.randomUUID().toString())
+                put("issuer", otp.issuer.orEmpty())
+                put("name", otp.accountName)
+                put("note", detail?.notes.orEmpty())
+                put("favorite", false)
+                put("icon", JsonNull)
+                putJsonArray("groups") { detail?.tags?.forEach { add(groups.getValue(it)) } }
+                putJsonObject("info") { credential(otp, "algo") }
+            }
+        }
+    }
 }
 
 private fun JsonObjectBuilder.credential(otp: OtpAuthUri, algorithmKey: String) {

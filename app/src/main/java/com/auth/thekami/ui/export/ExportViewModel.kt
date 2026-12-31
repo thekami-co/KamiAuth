@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class ExportUiState(
+    val standard: Boolean = false,
     val isLoading: Boolean = false,
     val qrBatches: List<String>? = null,
     val currentBatchIndex: Int = 0,
@@ -33,7 +34,7 @@ class ExportViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ExportUiState())
     val uiState: StateFlow<ExportUiState> = _uiState.asStateFlow()
 
-    fun generateExportQr() {
+    fun generateExportQr(selected: List<tech.thekami.kamiauth.storage.domain.model.OtpAccount>? = null) {
         if (_uiState.value.isLoading) return
 
         viewModelScope.launch {
@@ -51,9 +52,14 @@ class ExportViewModel @Inject constructor(
                     return@launch
                 }
                 val batches = withContext(Dispatchers.Default) {
-                    KamiQrTransfer.frames(codec.toJson(vault.accounts.map { it.otpAuthUri }), vault.accounts.size)
+                    if (selected == null) KamiQrTransfer.frames(codec.toJson(vault.accounts.map { it.otpAuthUri }), vault.accounts.size)
+                    else {
+                        val current = vault.accounts.associateBy { it.id }
+                        require(selected.isNotEmpty() && selected.all { current[it.id]?.otpAuthUri == it.otpAuthUri })
+                        selected.map { codec.toUriText(listOf(it.otpAuthUri)) }
+                    }
                 }
-                _uiState.update { it.copy(isLoading = false, qrBatches = batches, currentBatchIndex = 0) }
+                _uiState.update { it.copy(isLoading = false, qrBatches = batches, currentBatchIndex = 0, standard = selected != null) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { _uiState.update { it.copy(isLoading = false, errorMessage = "Cannot transfer this vault by QR. Try an encrypted backup.") } }
         }
