@@ -71,11 +71,14 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     var pending by remember { mutableStateOf<LockMethod?>(null) }
     var needsCurrentPassword by remember { mutableStateOf(false) }
     var currentPassword by remember { mutableStateOf<String?>(null) }
-    fun clear() { pending = null; currentPassword = null; needsCurrentPassword = false }
+    var verifyPin by remember { mutableStateOf(false) }
+    var biometricChange by remember { mutableStateOf<Boolean?>(null) }
+    fun clear() { pending = null; currentPassword = null; needsCurrentPassword = false; verifyPin = false; biometricChange = null }
     fun choose(method: LockMethod) {
         pending = method
         needsCurrentPassword = settings.lockMethod == LockMethod.PASSWORD
-        if (!needsCurrentPassword && method != LockMethod.PASSWORD) {
+        verifyPin = settings.lockMethod == LockMethod.PIN
+        if (!verifyPin && !needsCurrentPassword && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
             viewModel.lock(null, null, method)
             clear()
         }
@@ -95,7 +98,9 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                 open(SettingsPage.SHORTCUTS, null)
             }
             SettingsPage.SHORTCUTS -> ShortcutPreferences()
-            SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose)
+            SettingsPage.SECURITY -> SecurityPreferences(settings, selected, busy, viewModel, ::choose) {
+                biometricChange = it; verifyPin = true
+            }
         }
     }
     if (busy && page == SettingsPage.SECURITY) {
@@ -108,12 +113,28 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
             confirmButton = { TextButton(viewModel::clearError) { Text(stringResource(android.R.string.ok)) } })
     }
 
-    pending?.let { method ->
+    if (verifyPin) com.auth.thekami.ui.lock.PinDialog(::clear) {
+        com.auth.thekami.ui.lock.PinGate(settings, ::clear) {
+            verifyPin = false
+            val bio = biometricChange
+            val method = pending
+            if (bio != null) {
+                settings.passwordVerifier?.let { viewModel.pinBiometric(it, bio) }
+                clear()
+            } else if (method != null && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
+                viewModel.lock(null, null, method); clear()
+            }
+        }
+    } else pending?.let { method ->
         if (needsCurrentPassword) PasswordDialog(stringResource(R.string.confirm_current), false, ::clear) { entered ->
-            if (method == LockMethod.PASSWORD) { currentPassword = entered; needsCurrentPassword = false }
+            if (method == LockMethod.PASSWORD || method == LockMethod.PIN) { currentPassword = entered; needsCurrentPassword = false }
             else { viewModel.lock(settings.passwordVerifier ?: "", entered, method); clear() }
+        } else if (method == LockMethod.PIN) com.auth.thekami.ui.lock.CreatePin(::clear) { pin ->
+            viewModel.lock(settings.passwordVerifier.takeIf { settings.lockMethod == LockMethod.PASSWORD }, currentPassword,
+                LockMethod.PIN, pin, settings.pinBiometric)
+            clear()
         } else if (method == LockMethod.PASSWORD) PasswordDialog(stringResource(R.string.set_password), true, ::clear) { password ->
-            viewModel.lock(settings.passwordVerifier, currentPassword, LockMethod.PASSWORD, password)
+            viewModel.lock(settings.passwordVerifier.takeIf { settings.lockMethod == LockMethod.PASSWORD }, currentPassword, LockMethod.PASSWORD, password)
             clear()
         }
     }
@@ -229,12 +250,12 @@ private fun ShortcutPreferences() {
 
 @Composable
 private fun SecurityPreferences(settings: AppSettings, selected: String?, busy: Boolean, viewModel: SettingsViewModel,
-                                choose: (LockMethod) -> Unit) {
+                                choose: (LockMethod) -> Unit, biometric: (Boolean) -> Unit) {
     val available = BiometricAuthenticator.available(LocalContext.current)
     PreferenceGroup(stringResource(R.string.lock_group), stringResource(R.string.lock_hint)) {
         PreferenceAnchor("lock", selected) {
             PreferenceChoice(stringResource(R.string.setting_method), settings.lockMethod,
-                listOf(LockMethod.NONE) + available.sortedBy { it.ordinal } + LockMethod.PASSWORD,
+                listOf(LockMethod.NONE, LockMethod.PIN, LockMethod.PASSWORD) + available.sortedBy { it.ordinal },
                 { it.label }, !busy, choose)
         }
         if (settings.lockMethod != LockMethod.NONE) {
@@ -242,6 +263,17 @@ private fun SecurityPreferences(settings: AppSettings, selected: String?, busy: 
             PreferenceAnchor("relock", selected) {
                 PreferenceChoice(stringResource(R.string.setting_duration), settings.autoLockDuration, AutoLockDuration.entries,
                     { it.label }, !busy, viewModel::duration)
+            }
+        }
+        if (settings.lockMethod == LockMethod.PIN) {
+            PreferenceDivider()
+            PreferenceAnchor("pin", selected) {
+                PreferenceLink(stringResource(R.string.change_pin), enabled = !busy) { choose(LockMethod.PIN) }
+            }
+            if (settings.pinBiometric || LockMethod.BIOMETRIC in available) {
+                PreferenceDivider()
+                Toggle(stringResource(R.string.pin_bio), settings.pinBiometric, !busy, biometric,
+                    summary = stringResource(R.string.bio_summary))
             }
         }
         if (settings.lockMethod == LockMethod.PASSWORD) {

@@ -139,6 +139,13 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        config.lockMethod == LockMethod.PIN -> com.auth.thekami.ui.components.TouchHost(config.touchFeedback) {
+                            androidx.compose.runtime.key(config.passwordVerifier) {
+                                com.auth.thekami.ui.lock.PinGate(config) {
+                                    if (foreground && settings?.passwordVerifier == config.passwordVerifier) unlock()
+                                }
+                            }
+                        }
                         else -> LockScreen(config.lockMethod, methods, authBusy, authError, ::authenticate, ::checkPassword)
                     }
                 }

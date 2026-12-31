@@ -10,6 +10,19 @@ import tech.thekami.kamiauth.core.crypto.KeystoreManager
 
 @RunWith(AndroidJUnit4::class)
 class ProtectedPasswordVerifierTest {
+    @Test fun pinKeepsLeadingZerosAndIsSeparateFromPasswordCredentials() {
+        val verifier = ProtectedPasswordVerifier(AesGcmCipher(KeystoreManager()))
+        for (pin in listOf("0123", "000123")) {
+            val stored = verifier.createPin(pin)
+            assertTrue(verifier.matchesPin(pin, stored))
+            assertFalse(verifier.matchesPin(if (pin.length == 4) "000123" else "0123", stored))
+            assertFalse(verifier.matches("fixture password".toCharArray(), stored))
+        }
+        for (bad in listOf("", "12345", "abcd", "1234567")) {
+            assertTrue(runCatching { verifier.createPin(bad) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
     @Test fun protectedVerifierAndLegacyVerifierBothRequireTheCorrectPassword() {
         val verifier = ProtectedPasswordVerifier(AesGcmCipher(KeystoreManager()))
         val secret = "fixture password".toCharArray()

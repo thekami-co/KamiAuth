@@ -7,6 +7,23 @@ import tech.thekami.kamiauth.core.crypto.CryptoResult
 
 /** New verifiers are sealed to this installation. Existing v1 values remain readable. */
 class ProtectedPasswordVerifier @Inject constructor(private val cipher: AesGcmCipher) {
+    // Separate PIN inputs from passwords without relaxing password or backup length rules.
+    private fun pinInput(pin: String): CharArray {
+        require(pin.length in listOf(4, 6) && pin.all { it in '0'..'9' })
+        return "KamiAuth:PIN:v1:".toCharArray() + pin.toCharArray()
+    }
+
+    fun createPin(pin: String): String {
+        val input = pinInput(pin)
+        return try { "pin:" + create(input) } finally { input.fill('\u0000') }
+    }
+
+    fun matchesPin(pin: String, stored: String): Boolean {
+        if (!stored.startsWith("pin:2:")) return false
+        val input = pinInput(pin)
+        return try { matches(input, stored.removePrefix("pin:")) } finally { input.fill('\u0000') }
+    }
+
     fun create(password: CharArray): String {
         val plaintext = PasswordVerifier.create(password).toByteArray(Charsets.UTF_8)
         try {

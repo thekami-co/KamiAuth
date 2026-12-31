@@ -47,7 +47,10 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
     fun finishOnboarding(name: String) = save { repository.completeOnboarding(name) }
     fun acknowledgeLogos() = save { repository.acknowledgeLogoNotice() }
 
-    fun lock(currentVerifier: String?, currentPassword: String?, method: LockMethod, newPassword: String? = null) = save {
+    fun pinBiometric(expected: String, enabled: Boolean) = save { repository.setPinBiometric(expected, enabled) }
+
+    fun lock(currentVerifier: String?, currentPassword: String?, method: LockMethod, newPassword: String? = null,
+             biometric: Boolean = false) = save {
         val verifier = withContext(Dispatchers.Default) {
             if (currentVerifier != null) {
                 val supplied = currentPassword.orEmpty().toCharArray()
@@ -55,12 +58,13 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
                     if (!passwordVerifier.matches(supplied, currentVerifier)) throw InvalidPassword()
                 } finally { supplied.fill('\u0000') }
             }
-            if (method != LockMethod.PASSWORD) null else {
+            if (method == LockMethod.PIN) passwordVerifier.createPin(requireNotNull(newPassword))
+            else if (method != LockMethod.PASSWORD) null else {
                 val chars = newPassword.orEmpty().toCharArray()
                 try { passwordVerifier.create(chars) } finally { chars.fill('\u0000') }
             }
         }
-        repository.setLock(method, verifier)
+        repository.setLock(method, verifier, if (method == LockMethod.PIN) requireNotNull(newPassword).length else 6, biometric)
     }
 
     private class InvalidPassword : RuntimeException()

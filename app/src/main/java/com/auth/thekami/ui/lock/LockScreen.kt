@@ -42,7 +42,7 @@ fun LockScreen(method: LockMethod, available: Set<LockMethod>, busy: Boolean, er
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(painterResource(R.drawable.ic_lock_keyhole), null, tint = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.unlock_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.app_locked), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.unlock_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (method == LockMethod.PASSWORD) {
                 OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = !busy,

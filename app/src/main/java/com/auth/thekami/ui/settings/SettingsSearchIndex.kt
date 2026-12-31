@@ -8,6 +8,7 @@ private data class PreferenceTarget(val id: String, val label: Int, val page: Se
 private val preferenceTargets = listOf(
     PreferenceTarget("lock", R.string.setting_method, SettingsPage.SECURITY, "app lock biometric fingerprint face password device credential pin"),
     PreferenceTarget("password", R.string.setting_password, SettingsPage.SECURITY, "update password"),
+    PreferenceTarget("pin", R.string.change_pin, SettingsPage.SECURITY, "update pin biometric unlock"),
     PreferenceTarget("relock", R.string.setting_duration, SettingsPage.SECURITY, "auto lock automatic timeout background immediate seconds"),
     PreferenceTarget("capture", R.string.setting_capture, SettingsPage.SECURITY, "screen capture privacy screenshots"),
     PreferenceTarget("recents", R.string.setting_recents, SettingsPage.SECURITY, "background recent apps screenshot privacy"),
@@ -41,6 +42,7 @@ internal fun settingsSearchIndex(context: Context, lock: LockMethod, sdk: Int): 
     for (target in preferenceTargets) {
         when (target.id) {
             "password" -> if (lock != LockMethod.PASSWORD) continue
+            "pin" -> if (lock != LockMethod.PIN) continue
             "relock" -> if (lock == LockMethod.NONE) continue
             "dynamic" -> if (sdk < 31) continue
             "recents" -> if (sdk < 33) continue

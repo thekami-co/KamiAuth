@@ -52,6 +52,10 @@ KamiAuth has no automatic cloud backup. A backup is a **snapshot**: make a new o
 
 The file includes active OTP accounts, notes and tags. It does not include Trash, app preferences or custom icons. **The backup password is separate from the app lock.** There is no password reset for an encrypted backup. If you lose access to both the vault and its backup, use each service's recovery codes or contact that service.
 
+## App PIN
+
+In **Security → Unlock method**, choose **PIN** and confirm six digits or switch to four. Hold backspace to clear the keypad. Repeated mistakes increase the wait between attempts. If you enable biometric unlock, enrolled biometrics can also confirm exports and PIN changes. Android chooses the available biometric. Without a working unlock method, use your separate encrypted backup on another device.
+
 ## Import compatibility
 
 **Import accounts** opens the file picker directly. KamiAuth reads the contents locally and asks for a password when needed. Encrypted andOTP files have no unique signature; confirm the source if prompted. Review skipped, invalid and duplicate entries before you retire the source app.

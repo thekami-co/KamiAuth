@@ -34,7 +34,7 @@ enum class AutoLockDuration(val minutes: Int, val label: String) {
 
 enum class LockMethod(val label: String) {
     NONE("No app lock"), BIOMETRIC("Biometrics"), DEVICE("Device PIN, pattern or password"),
-    SYSTEM("Biometrics or device credential"), PASSWORD("App password")
+    SYSTEM("Biometrics or device credential"), PASSWORD("App password"), PIN("PIN")
 }
 
 // Keep LIGHT, DARK and SYSTEM as stable keys for existing installations.
@@ -70,6 +70,8 @@ data class AppSettings(
     val copyHaptics: Boolean = false,
     val lockMethod: LockMethod = LockMethod.NONE,
     val passwordVerifier: String? = null,
+    val pinLength: Int = 6,
+    val pinBiometric: Boolean = false,
     val autoLockDuration: AutoLockDuration = AutoLockDuration.ONE_MINUTE,
     val theme: AppTheme = AppTheme.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -104,6 +106,10 @@ class AppSettingsRepository @Inject constructor(
         val AUTO_LOCK_MINUTES = intPreferencesKey("auto_lock_minutes")
         val LOCK = stringPreferencesKey("lock_method")
         val PASSWORD = stringPreferencesKey("password_verifier")
+        val PIN_LENGTH = intPreferencesKey("pin_length")
+        val PIN_BIO = booleanPreferencesKey("pin_biometric")
+        val FAILURES = intPreferencesKey("pin_failures")
+        val RETRY = longPreferencesKey("pin_retry")
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val IDENTITY = stringPreferencesKey("account_identity")
@@ -126,6 +132,8 @@ class AppSettingsRepository @Inject constructor(
             lockMethod = prefs[Keys.LOCK]?.let { value -> LockMethod.entries.find { it.name == value } ?: LockMethod.PASSWORD }
                 ?: if (prefs[Keys.BIOMETRIC_LOCK_ENABLED] == true) LockMethod.SYSTEM else LockMethod.NONE,
             passwordVerifier = prefs[Keys.PASSWORD],
+            pinLength = if (prefs[Keys.PIN_LENGTH] == 4) 4 else 6,
+            pinBiometric = prefs[Keys.PIN_BIO] == true,
             autoLockDuration = AutoLockDuration.fromStoredValue(
                 prefs[Keys.AUTO_LOCK_MINUTES] ?: AutoLockDuration.ONE_MINUTE.minutes
             ),
@@ -167,12 +175,56 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit { it[Keys.COPY_HAPTICS] = enabled }
     }
 
-    suspend fun setLock(method: LockMethod, verifier: String? = null) {
-        require((method == LockMethod.PASSWORD) == (verifier != null))
+    suspend fun setLock(method: LockMethod, verifier: String? = null, pinLength: Int = 6, biometric: Boolean = false) {
+        require((method == LockMethod.PASSWORD || method == LockMethod.PIN) == (verifier != null))
+        require(pinLength == 4 || pinLength == 6)
         context.settingsDataStore.edit {
             it[Keys.LOCK] = method.name
+            it[Keys.PIN_LENGTH] = pinLength
+            it[Keys.PIN_BIO] = method == LockMethod.PIN && biometric
+            it.remove(Keys.FAILURES)
+            it.remove(Keys.RETRY)
             if (verifier == null) it.remove(Keys.PASSWORD) else it[Keys.PASSWORD] = verifier
             it.remove(Keys.BIOMETRIC_LOCK_ENABLED)
+        }
+    }
+
+    suspend fun setPinBiometric(expected: String, enabled: Boolean) {
+        context.settingsDataStore.edit {
+            check(it[Keys.LOCK] == LockMethod.PIN.name && it[Keys.PASSWORD] == expected)
+            it[Keys.PIN_BIO] = enabled
+        }
+    }
+
+    // Reserve the attempt before checking so cancellation or restart cannot erase a failure.
+    suspend fun reservePinAttempt(expected: String): Long {
+        var wait = 0L
+        context.settingsDataStore.edit {
+            check(it[Keys.LOCK] == LockMethod.PIN.name && it[Keys.PASSWORD] == expected)
+            val now = System.currentTimeMillis()
+            val remaining = (it[Keys.RETRY] ?: 0L) - now
+            if (remaining in 1L..300_000L) wait = (remaining + 999) / 1000
+            else {
+                val count = ((it[Keys.FAILURES] ?: 0) + 1).coerceIn(1, 10)
+                it[Keys.FAILURES] = count
+                it[Keys.RETRY] = now + when (count) {
+                    1, 2 -> 0L
+                    3, 4 -> 5_000L
+                    5, 6 -> 30_000L
+                    7, 8 -> 60_000L
+                    else -> 300_000L
+                }
+            }
+        }
+        return wait
+    }
+
+    suspend fun pinVerified(expected: String, biometric: Boolean) {
+        context.settingsDataStore.edit {
+            check(it[Keys.LOCK] == LockMethod.PIN.name && it[Keys.PASSWORD] == expected)
+            check(!biometric || it[Keys.PIN_BIO] == true)
+            it.remove(Keys.FAILURES)
+            it.remove(Keys.RETRY)
         }
     }
 

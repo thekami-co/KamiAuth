@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_locked">App locked</string>
+    <string name="create_pin">Create PIN</string>
+    <string name="confirm_pin">Confirm PIN</string>
+    <string name="change_pin">Change PIN</string>
+    <string name="enter_pin">Enter PIN</string>
+    <string name="pin_length">Use %1$d-digit PIN</string>
+    <string name="pin_restart">Start again</string>
+    <string name="pin_wrong">Incorrect PIN</string>
+    <string name="pin_mismatch">PINs did not match. Start again.</string>
+    <string name="pin_wait">Try again in %1$d seconds</string>
+    <string name="pin_progress">%1$d of %2$d digits entered</string>
+    <string name="pin_delete">Delete digit. Hold to clear.</string>
+    <string name="pin_bio">Biometric unlock</string>
+    <string name="bio_summary">Use biometrics enrolled on this device to unlock, export or change your PIN.</string>
+    <string name="forgot_pin">I don’t remember</string>
+    <string name="pin_help">Forgot your PIN?</string>
+    <string name="pin_bio_help">Unlock with biometrics, then go to Security → Change PIN and verify with biometrics again.</string>
+    <string name="pin_backup_help">Your PIN cannot be reset here. Restore your encrypted backup on another device using its backup password, or use the recovery codes from each service. Keep the original app and data.</string>
+</resources>

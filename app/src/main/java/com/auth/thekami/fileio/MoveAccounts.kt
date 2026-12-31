@@ -44,7 +44,11 @@ internal fun TransferUnlock(vm: FileExportImportViewModel, cancel: () -> Unit, p
     val credential = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) proceed() else cancel()
     }
-    if (method == LockMethod.PASSWORD) {
+    if (method == LockMethod.PIN) {
+        com.auth.thekami.ui.lock.PinDialog(cancel) {
+            com.auth.thekami.ui.lock.PinGate(requireNotNull(settings), cancel, verified = proceed)
+        }
+    } else if (method == LockMethod.PASSWORD) {
         val failed = stringResource(R.string.transfer_unlock_failed)
         PasswordDialog(stringResource(R.string.confirm_app_password), false, cancel, busy, error) { value ->
             busy = true
