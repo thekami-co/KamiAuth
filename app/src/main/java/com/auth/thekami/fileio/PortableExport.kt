@@ -71,7 +71,7 @@ internal fun JsonObjectBuilder.aegisDatabase(entries: List<OtpAuthUri>, details:
             addJsonObject {
                 put("type", otp.type.name.lowercase())
                 put("uuid", UUID.randomUUID().toString())
-                put("issuer", otp.issuer.orEmpty())
+                put("issuer", otp.issuer.orEmpty().trim())
                 put("name", otp.accountName)
                 put("note", detail?.notes.orEmpty())
                 put("favorite", false)

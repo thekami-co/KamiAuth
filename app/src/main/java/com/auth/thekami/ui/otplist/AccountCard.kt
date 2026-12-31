@@ -55,7 +55,7 @@ import tech.thekami.kamiauth.otp.*
 internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewModel, appearance: AccountAppearance,
                          showUsername: Boolean, logoDomain: String, copyHaptics: Boolean = false,
                          onCopied: () -> Unit = {}, onActions: (() -> Unit)? = null,
-                         pinned: Boolean = false, selected: Boolean = false, onSelect: (() -> Unit)? = null) {
+                         pinned: Boolean = false, selected: Boolean = false, distinguish: Boolean = false, onSelect: (() -> Unit)? = null) {
     val now = if (entry.type == OtpType.TOTP) {
         viewModel.seconds.collectAsStateWithLifecycle(initialValue = System.currentTimeMillis() / 1000).value
     } else 0L
@@ -83,7 +83,7 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
         }
     }
     val issuer = entry.issuer?.trim()?.takeIf { it.isNotEmpty() }
-    val title = accountLabel(issuer, entry.accountName, showUsername, stringResource(R.string.hidden_account_label, id.take(6)))
+    val title = accountLabel(issuer, entry.accountName, showUsername, stringResource(R.string.hidden_account_label, id.take(6)), distinguish)
     val username = entry.accountName.takeIf { showUsername && issuer != null && it.isNotBlank() && it != title }
     val minimumHeight = when (appearance.density) {
         AccountDensity.COMPACT -> 106.dp
@@ -101,7 +101,7 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
         onLongClickLabel = stringResource(R.string.account_actions), onLongClick = onActions, onClick = onSelect ?: copy
     ), shape = shape, color = fill, border = if (selected) BorderStroke(2.dp, colors.primary) else null) {
         Box {
-            if (window != null) CycleEdge(window.secondsRemaining, entry.period)
+            if (window != null) CycleEdge(window.secondsRemaining, entry.period, window.index)
             Column(Modifier.fillMaxWidth().heightIn(min = minimumHeight).padding(horizontal = 16.dp,
                 vertical = if (compact) 10.dp else 18.dp), verticalArrangement = Arrangement.Center) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -165,12 +165,12 @@ private fun IssuerMark(issuer: String?, name: String, title: String, size: Dp) {
 }
 
 @Composable
-private fun CycleEdge(seconds: Long, period: Long) {
+private fun CycleEdge(seconds: Long, period: Long, windowIndex: Long) {
     val description = pluralStringResource(R.plurals.otp_seconds_left, seconds.toInt(), seconds)
     val progress = remember(period) { Animatable(seconds.toFloat() / period) }
     val colors = MaterialTheme.colorScheme
     val expiry by animateFloatAsState(if (seconds <= 5) 1f else 0f, tween(160), label = "Expiry")
-    LaunchedEffect(seconds, period) {
+    LaunchedEffect(seconds, period, windowIndex) {
         val left = 1000L - Math.floorMod(System.currentTimeMillis(), 1000L)
         val end = (seconds - 1).toFloat() / period
         progress.snapTo(end + left / 1000f / period)

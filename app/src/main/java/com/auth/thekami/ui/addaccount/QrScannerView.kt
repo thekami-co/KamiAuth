@@ -6,6 +6,10 @@ import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.material3.Button
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -53,14 +57,19 @@ fun QrScannerView(
     val analyzing by rememberUpdatedState(enabled)
     val previewView = remember(context) { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var error by remember { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    var previewSize by remember { mutableStateOf(IntSize.Zero) }
+    var multiple by remember { mutableStateOf(false) }
 
-    DisposableEffect(previewView, lifecycleOwner) {
+    if (previewSize != IntSize.Zero) DisposableEffect(previewView, lifecycleOwner, previewSize, retry) {
         val cameraExecutor = Executors.newSingleThreadExecutor()
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .build()
         val scanner = BarcodeScanning.getClient(options)
         error = false
+        multiple = false
+        var failures = 0
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         var disposed = false
         var lastValue: String? = null
@@ -86,23 +95,41 @@ fun QrScannerView(
                         imageProxy.close()
                         return@setAnalyzer
                     }
-                    val input = InputImage.fromMediaImage(image, imageProxy.imageInfo.rotationDegrees)
+                    val rotation = imageProxy.imageInfo.rotationDegrees
+                    val crop = imageProxy.cropRect
+                    val input = InputImage.fromMediaImage(image, rotation)
+                    val frame = ScanFrame(imageProxy.width, imageProxy.height, rotation,
+                        crop.left, crop.top, crop.right, crop.bottom)
                     scanner.process(input).addOnSuccessListener { barcodes ->
-                        val value = barcodes.firstOrNull()?.rawValue
+                        if (disposed || !analyzing) return@addOnSuccessListener
+                        failures = 0
+                        error = false
+                        // Both use cases share the centered viewport. ML Kit reports upright coordinates.
+                        val inside = barcodes.mapNotNull { barcode ->
+                            val bounds = barcode.boundingBox ?: return@mapNotNull null
+                            if (frame.contains(bounds.exactCenterX(), bounds.exactCenterY())) barcode.rawValue else null
+                        }.distinct()
+                        multiple = inside.size > 1
+                        val value = inside.singleOrNull()
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (!disposed && analyzing && value != null && (value != lastValue || now - lastTime > 1_500L)) {
                             lastValue = value
                             lastTime = now
                             onDetected(value)
                         }
+                    }.addOnFailureListener {
+                        if (!disposed && ++failures >= 3) error = true
                     }.addOnCompleteListener { imageProxy.close() }
                 } catch (_: Exception) {
                     imageProxy.close()
+                    previewView.post { if (!disposed) error = true }
                 }
             }
 
             try {
-                cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageAnalysis)
+                val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(imageAnalysis)
+                    .setViewPort(checkNotNull(previewView.viewPort)).build()
+                cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, group)
                 unbind = { imageAnalysis.clearAnalyzer(); cameraProvider.unbind(preview, imageAnalysis) }
             } catch (_: Exception) {
                 imageAnalysis.clearAnalyzer()
@@ -118,7 +145,7 @@ fun QrScannerView(
     }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
+        AndroidView(modifier = Modifier.fillMaxSize().onSizeChanged { previewSize = it }, factory = { previewView })
 
         ScanFrameOverlay()
 
@@ -130,11 +157,16 @@ fun QrScannerView(
             verticalArrangement = Arrangement.Bottom
         ) {
             Text(
-                text = if (error) stringResource(R.string.camera_error) else stringResource(R.string.align_qr),
+                text = stringResource(when {
+                    error -> R.string.camera_error
+                    multiple -> R.string.one_qr_at_time
+                    else -> R.string.align_qr
+                }),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small).padding(8.dp),
                 style = MaterialTheme.typography.bodyLarge
             )
+            if (error) Button({ retry++ }, enabled = enabled) { Text(stringResource(R.string.try_again_action)) }
         }
     }
 }
@@ -142,7 +174,7 @@ fun QrScannerView(
 @Composable
 private fun ScanFrameOverlay() {
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val frameSize = size.minDimension * 0.6f
+        val frameSize = size.minDimension * ScanFrame.Fraction
         val left = (size.width - frameSize) / 2f
         val top = (size.height - frameSize) / 2f
 

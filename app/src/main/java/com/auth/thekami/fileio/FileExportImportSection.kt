@@ -5,7 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -28,11 +35,11 @@ import com.auth.thekami.ui.export.ExportDialog
 import com.auth.thekami.ui.export.ExportViewModel
 import com.auth.thekami.ui.settings.PreferenceAnchor
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBackup: Long = 0L,
                  onDuplicates: (() -> Unit)? = null, onTrash: (() -> Unit)? = null, onQrImport: (() -> Unit)? = null,
-                 target: String? = null, recovery: Boolean = false,
+                 target: String? = null, recovery: Boolean = false, openImmediately: Boolean = false,
                  viewModel: FileExportImportViewModel = hiltViewModel(),
                  qrViewModel: ExportViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,6 +97,17 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         stringResource(R.string.last_backup, android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date(lastBackup)))
     val setup = onImported != null
     fun chooseFile() = launchPicker { open.launch(arrayOf("*/*")) }
+    var initialPicker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(openImmediately) }
+    LaunchedEffect(lifecycle) {
+        if (initialPicker) lifecycle.withResumed { initialPicker = false; chooseFile() }
+    }
+    val feedbackAnchor = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.message, qr.errorMessage, state.busy) {
+        if (!state.busy && (state.message != null || qr.errorMessage != null)) {
+            withFrameNanos { }
+            feedbackAnchor.bringIntoView()
+        }
+    }
     val title = when {
         setup -> R.string.setup_import
         recovery -> R.string.recovery_title
@@ -97,12 +115,14 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
     }
     VaultPage(stringResource(title), safeBack) {
         if (recovery) Text(stringResource(R.string.welcome_backup_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TransferFeedback(state)
+        Column(Modifier.bringIntoViewRequester(feedbackAnchor).semantics { liveRegion = LiveRegionMode.Polite }) {
+            TransferFeedback(state)
+            qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        }
         if (state.progress != null) OutlinedButton(viewModel::reset, enabled = ready) {
             Text(stringResource(R.string.reset_qr_transfer))
         }
         if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        qr.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 
         if (!setup) PreferenceGroup(stringResource(R.string.backup_title)) {
             PreferenceAnchor("create", target) {
@@ -162,7 +182,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         dismissButton = { TextButton(viewModel::reset) { Text(stringResource(R.string.cancel_account_action)) } })
     val close = { action = null; authorized = false; viewModel.draft.clear() }
     action?.let { next ->
-        if (!authorized) TransferUnlock(viewModel, close) { authorized = true }
+        if (!authorized) com.auth.thekami.ui.lock.ConfirmIdentity(close) { authorized = true }
         else when (next) {
             TransferAction.BACKUP -> PasswordDialog(stringResource(R.string.protect_backup), true, close,
                 hint = stringResource(R.string.backup_security)) { password ->
@@ -228,11 +248,14 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
     val finish = onImported?.takeIf { preview.completed && preview.rows.any { it.status == ImportStatus.IMPORTED } }
     val counts = remember(preview) { preview.rows.groupingBy { it.status }.eachCount() }
     val pending = counts[ImportStatus.READY] ?: 0
+    val unresolved = preview.rows.indexOfFirst { it.status == ImportStatus.REVIEW }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val canSave = !preview.completed && pending > 0
     val dismiss = finish ?: cancel
     VaultSheetFrame(if (preview.completed) stringResource(R.string.import_results) else stringResource(R.string.review_total, preview.rows.size),
         { if (!state.busy) dismiss() }, allowDismiss = !state.busy) {
-        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = PageGutter)) {
+        LazyColumn(Modifier.weight(1f, fill = false), state = list, contentPadding = PaddingValues(horizontal = PageGutter)) {
             item {
                 Text(preview.format, style = MaterialTheme.typography.titleMedium)
                 counts.forEach { (status, count) ->
@@ -245,20 +268,39 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
                 }
                 HorizontalDivider(Modifier.padding(vertical = SectionSpacing))
             }
-            items(preview.rows) { item ->
+            itemsIndexed(preview.rows) { index, item ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                     val label = if (config?.showUsername == true) item.row.label ?: item.row.source
                         else listOfNotNull(item.row.account?.issuer, item.row.source).joinToString(" · ")
                     Text(label, style = MaterialTheme.typography.bodyLarge)
                     Text(listOfNotNull(item.status.label, item.detail).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!preview.completed && item.choiceGroup != null) {
+                        val chosen = item.status == ImportStatus.READY
+                        if (!chosen) TextButton({ vm.chooseRow(index, true) }, enabled = !state.busy) {
+                            Text(stringResource(R.string.review_use_entry))
+                        }
+                        if (item.status != ImportStatus.SKIPPED) TextButton({ vm.chooseRow(index, false) }, enabled = !state.busy) {
+                            Text(stringResource(R.string.review_skip))
+                        }
+                    }
+                    if (!preview.completed && item.mergeId != null) {
+                        val merge = item.status == ImportStatus.READY
+                        TextButton({ vm.chooseRow(index, !merge) }, enabled = !state.busy) {
+                            Text(stringResource(if (merge) R.string.keep_existing else R.string.merge_details))
+                        }
+                    }
                 }
             }
         }
         Column(Modifier.padding(PageGutter)) {
             TransferFeedback(state)
-            Button(if (canSave) confirm else dismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !state.busy) {
+            Button({
+                if (!preview.completed && unresolved >= 0) scope.launch { list.scrollToItem(unresolved + 1) }
+                else if (canSave) confirm() else dismiss()
+            }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !state.busy) {
                 Text(when {
+                    !preview.completed && unresolved >= 0 -> stringResource(R.string.review_next)
                     canSave -> stringResource(R.string.review_import_count, pending)
                     finish != null -> stringResource(R.string.go_home)
                     else -> stringResource(R.string.done_action)

@@ -324,6 +324,16 @@ internal fun ManualEntryTabContent(
     val issuerOptional = initial != null && initial.issuer.isNullOrBlank()
     val advanced = fields.advanced
     var reveal by remember { mutableStateOf(false) }
+    var verifyKey by remember { mutableStateOf(false) }
+    if (editing) {
+        androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+            onStopOrDispose { reveal = false }
+        }
+        if (verifyKey) com.auth.thekami.ui.lock.ConfirmIdentity({ verifyKey = false }) {
+            verifyKey = false
+            reveal = true
+        }
+    }
     val notes = fields.notes
     val tags = fields.tags
 
@@ -369,11 +379,13 @@ internal fun ManualEntryTabContent(
         FormField(accountName, { fields.accountName = it }, if (issuerOptional && issuer.isBlank()) R.string.account_required_label else R.string.account_label,
             nameError.takeIf { attempted || accountName.isNotEmpty() }, !busy)
         val shownKeyError = keyError.takeIf { attempted || secret.isNotEmpty() }
-        OutlinedTextField(secret, { fields.secret = it }, Modifier.fillMaxWidth(), enabled = !busy,
+        val protected = editing && !reveal
+        OutlinedTextField(if (protected) "••••••••" else secret, { if (!protected) fields.secret = it }, Modifier.fillMaxWidth(),
+            readOnly = protected, enabled = !busy,
             label = { Text(stringResource(R.string.setup_key)) }, singleLine = true,
             isError = shownKeyError != null, supportingText = fieldError(shownKeyError),
             visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = { TextButton({ reveal = !reveal }) {
+            trailingIcon = { TextButton({ if (protected) verifyKey = true else reveal = !reveal }, enabled = !busy) {
                 Text(stringResource(if (reveal) R.string.hide_key else R.string.show_key))
             } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 

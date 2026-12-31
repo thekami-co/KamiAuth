@@ -46,9 +46,22 @@ class OtpAccountRepositoryImpl @Inject constructor(
     private val uriParser: OtpAuthUriParser
 ) : OtpAccountRepository {
 
-    override fun observeVault(): Flow<VaultSnapshot> = dao.observeAll().map { rows ->
-        val accounts = rows.mapNotNull(::decode)
-        VaultSnapshot(accounts, rows.size - accounts.size)
+    override fun observeVault(): Flow<VaultSnapshot> = kotlinx.coroutines.flow.flow {
+        // Per-collector only: Room invalidates the table even for copy statistics. Reuse
+        // immutable content only for the same ID and identical ciphertext, never failed reads.
+        var previous = emptyMap<String, Pair<ByteArray, OtpAccount>>()
+        dao.observeAll().collect { rows ->
+            val next = HashMap<String, Pair<ByteArray, OtpAccount>>(rows.size)
+            val accounts = rows.mapNotNull { row ->
+                val cached = previous[row.id]?.takeIf { it.first.contentEquals(row.encryptedPayload) }?.second
+                val account = cached?.copy(createdAt = row.createdAt, pinned = row.pinned,
+                    lastUsedAt = row.lastUsedAt, usageCount = row.usageCount) ?: decode(row) ?: return@mapNotNull null
+                next[row.id] = row.encryptedPayload to account
+                account
+            }
+            previous = next
+            emit(VaultSnapshot(accounts, rows.size - accounts.size))
+        }
     }.flowOn(Dispatchers.IO)
 
     override fun observeAccounts(): Flow<List<OtpAccount>> = observeVault().map { it.accounts }
@@ -115,11 +128,19 @@ class OtpAccountRepositoryImpl @Inject constructor(
 
     override suspend fun importAccounts(entries: List<ImportAccount>): StorageResult<List<ImportWrite>> = write {
         val rows = dao.all()
-        val seen = requireReadable(rows).mapTo(mutableSetOf()) { it.otpAuthUri.provisioningIdentity() }
+        val existing = requireReadable(rows).associateBy { it.id }.toMutableMap()
+        val seen = existing.values.mapTo(mutableSetOf()) { it.otpAuthUri.provisioningIdentity() }
         var order = (rows.maxOfOrNull { it.displayOrder } ?: -1) + 1
         entries.map { input ->
             val entry = validated(input.entry)
-            if (seen.add(entry.provisioningIdentity())) {
+            if (input.mergeInto != null) {
+                val current = existing[input.mergeInto] ?: fail(StorageError.AccountNotFound)
+                if (current.otpAuthUri.provisioningIdentity() != entry.provisioningIdentity()) fail(StorageError.WriteFailed)
+                val merged = current.details.mergedWith(input.details) ?: fail(StorageError.InvalidDetails)
+                dao.updatePayload(current.id, encrypt(current.otpAuthUri, merged))
+                existing[current.id] = current.copy(details = merged)
+                ImportWrite.IMPORTED
+            } else if (seen.add(entry.provisioningIdentity())) {
                 insert(entry, order++, input.details)
                 ImportWrite.IMPORTED
             } else ImportWrite.DUPLICATE

@@ -19,8 +19,9 @@ internal const val MaxImportEntries = 2_000
 
 data class ImportRow(val source: String, val label: String?, val account: OtpAuthUri?, val problem: String? = null,
                      val unsupported: Boolean = false, val details: AccountDetails = AccountDetails(),
-                     val warning: String? = null)
-data class DecodedAccounts(val format: String, val rows: List<ImportRow>) {
+                     val warning: String? = null, val requiresReview: Boolean = false)
+data class BackupPart(val setId: String, val number: Int, val total: Int)
+data class DecodedAccounts(val format: String, val rows: List<ImportRow>, val part: BackupPart? = null) {
     val entries: List<OtpAuthUri> get() = rows.mapNotNull { it.account }
     val skipped: Int get() = rows.count { it.account == null }
 }
@@ -159,11 +160,17 @@ class AccountFileCodec @Inject constructor(
 
     internal fun aegisEntries(db: JsonObject, format: String): DecodedAccounts {
         if (db.number("version") !in 1L..3L) throw ImportFailure("Unsupported Aegis database version")
+        var setPart: BackupPart? = null
         val title = if ("backupParts" in db) {
             val part = db.number("backupPart")
             val count = db.number("backupParts")
             if (count !in 2L..Int.MAX_VALUE.toLong() || part !in 1L..count) throw ImportFailure("Invalid backup part number")
-            "Aegis · Part $part of $count. Restore every part separately."
+            val set = db.text("backupSet")
+            if (set != null) {
+                if (!set.matches(Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"))) throw ImportFailure("Invalid backup set identifier")
+                setPart = BackupPart(set.lowercase(), part.toInt(), count.toInt())
+            }
+            "Aegis · Part $part of $count" + if (set == null) ". Restore every part separately." else " · Set ${set.take(8)}"
         } else format
         val groups = (db["groups"] as? JsonArray).orEmpty().mapNotNull { raw ->
             val group = raw as? JsonObject ?: return@mapNotNull null
@@ -180,7 +187,7 @@ class AccountFileCodec @Inject constructor(
                 otp.number("digits"), if (type.equals("totp", true)) otp.number("period") else 30,
                 if (type.equals("hotp", true)) otp.number("counter") else 0)
         }
-        return parsed.copy(rows = parsed.rows.mapIndexed { index, row ->
+        return parsed.copy(part = setPart, rows = parsed.rows.mapIndexed { index, row ->
             if (row.account == null) return@mapIndexed row
             val item = entries[index] as JsonObject
             val ids = (item["groups"] as? JsonArray).orEmpty()
@@ -272,7 +279,15 @@ class AccountFileCodec @Inject constructor(
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) throw ImportFailure("No OTP configured")
         if (trimmed.startsWith("steam://", true)) throw UnsupportedOtp("Steam codes are not supported")
-        if (trimmed.startsWith("otpauth://", true)) return fromUri(trimmed)
+        if (trimmed.startsWith("otpauth://", true)) {
+            val parsed = fromUri(trimmed)
+            val service = name?.trim()?.replace(':', '：')?.ifBlank { null }
+            val user = username?.trim()?.ifBlank { null }
+            // A service-only URI often accompanies a separate login username. Preserve explicit labels.
+            val issuer = parsed.issuer?.ifBlank { null } ?: service
+            val label = if (user != null && parsed.accountName.equals(issuer, true)) user else parsed.accountName
+            return parsed.copy(issuer = issuer, accountName = label)
+        }
         // A vault item title is free text, not necessarily a valid OTP issuer.
         val service = name?.replace(':', '：')
         return entry("TOTP", username?.takeIf { it.isNotBlank() } ?: name.orEmpty(), service, trimmed, "SHA1", 6, 30, 0)

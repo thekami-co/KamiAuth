@@ -92,6 +92,7 @@ internal fun PinGate(settings: AppSettings, cancel: (() -> Unit)? = null,
     val scope = rememberCoroutineScope()
     val feedback = LocalTouch.current
     val currentVerified by rememberUpdatedState(verified)
+    val interrupted = stringResource(R.string.pin_interrupted)
     var help by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
@@ -132,7 +133,9 @@ internal fun PinGate(settings: AppSettings, cancel: (() -> Unit)? = null,
                         feedback.success()
                         delay(230)
                         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) currentVerified()
+                        else error = interrupted
                     }
+                    else -> error = interrupted
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = context.getString(R.string.transfer_unlock_failed) }
@@ -205,10 +208,12 @@ private fun PinPad(title: String, length: Int, error: String?, busy: Boolean, su
                     Box(Modifier.scale(scale).size(13.dp).border(1.6.dp, ink, CircleShape).background(fill, CircleShape))
                 }
             }
-            if (remaining > 0L) Text(stringResource(R.string.pin_wait, remaining), color = MaterialTheme.colorScheme.primary)
-            else if (error != null) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Box(Modifier.fillMaxWidth().heightIn(min = if (compact) 26.dp else 42.dp), contentAlignment = Alignment.Center) {
+                if (remaining > 0L) Text(stringResource(R.string.pin_wait, remaining), color = MaterialTheme.colorScheme.primary)
+                else if (error != null) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
             TextButton({ digits = ""; onAction() }, enabled = !busy) { Text(action) }
-            Spacer(Modifier.height(if (compact) 4.dp else 22.dp))
+            Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
             repeat(4) { row ->
                 Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
                     repeat(3) { column ->

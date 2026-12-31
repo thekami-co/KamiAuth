@@ -59,8 +59,8 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
     val list = key(query) { rememberLazyListState() }
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val index = remember(context, LocalConfiguration.current, settings.lockMethod) {
-        settingsSearchIndex(context, settings.lockMethod, android.os.Build.VERSION.SDK_INT)
+    val index = remember(context, LocalConfiguration.current, settings.lockMethod, settings.pinBiometric) {
+        settingsSearchIndex(context, settings.lockMethod, android.os.Build.VERSION.SDK_INT, settings.pinBiometric)
     }
     val results = remember(index, query) { index.searchFor(query) }
     LifecycleResumeEffect(Unit) {

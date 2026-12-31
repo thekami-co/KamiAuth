@@ -49,15 +49,9 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
 
     fun pinBiometric(expected: String, enabled: Boolean) = save { repository.setPinBiometric(expected, enabled) }
 
-    fun lock(currentVerifier: String?, currentPassword: String?, method: LockMethod, newPassword: String? = null,
-             biometric: Boolean = false) = save {
+    fun lock(method: LockMethod, newPassword: String? = null,
+              biometric: Boolean = false) = save {
         val verifier = withContext(Dispatchers.Default) {
-            if (currentVerifier != null) {
-                val supplied = currentPassword.orEmpty().toCharArray()
-                try {
-                    if (!passwordVerifier.matches(supplied, currentVerifier)) throw InvalidPassword()
-                } finally { supplied.fill('\u0000') }
-            }
             if (method == LockMethod.PIN) passwordVerifier.createPin(requireNotNull(newPassword))
             else if (method != LockMethod.PASSWORD) null else {
                 val chars = newPassword.orEmpty().toCharArray()
@@ -67,7 +61,6 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
         repository.setLock(method, verifier, if (method == LockMethod.PIN) requireNotNull(newPassword).length else 6, biometric)
     }
 
-    private class InvalidPassword : RuntimeException()
     private fun save(block: suspend () -> Unit) {
         if (_busy.value) return
         _busy.value = true
@@ -75,7 +68,6 @@ class SettingsViewModel @Inject constructor(private val repository: AppSettingsR
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (_: InvalidPassword) { _error.value = "Incorrect current app password" }
             catch (_: Exception) { _error.value = "Couldn't save settings" }
             finally { _busy.value = false }
         }

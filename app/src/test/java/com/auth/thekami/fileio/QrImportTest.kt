@@ -52,7 +52,18 @@ class QrImportTest {
         val result = scan.accept(listOf(google(0, algorithm = 4), google(1, name = "team:demo", issuer = "Example")))!!
         val review = ImportReview.prepare(result, emptyList())
         assertEquals(ImportStatus.UNSUPPORTED, review.rows.first().status)
-        assertEquals("team:demo", review.pendingAccounts.single().accountName)
+        assertEquals(ImportStatus.REVIEW, review.rows.last().status)
+        assertTrue(review.pendingAccounts.isEmpty())
+        assertEquals("team:demo", review.choose(1, true).pendingAccounts.single().accountName)
+    }
+
+    @Test fun emptySuffixUsesServiceAndOldPrefixesRequireReview() {
+        val result = scan.accept(listOf(google(0, name = "Example:", issuer = "Example"),
+            google(1, name = "Example:Example:demo", issuer = "Example")))!!
+        assertEquals("Example", result.entries.first().accountName)
+        val review = ImportReview.prepare(result, listOf(sample))
+        assertEquals(ImportStatus.REVIEW, review.rows.last().status)
+        assertEquals(listOf(result.entries.first()), review.choose(1, false).pendingAccounts)
     }
 
     private fun google(index: Long, id: Long = 123, name: String = "account-$index", issuer: String? = null, algorithm: Long = 1): String {
@@ -118,7 +129,10 @@ class QrImportTest {
             assertTrue(review.rows.single().detail.orEmpty().contains("counter mismatch"))
         }
         val repeated = ImportReview.prepare(codec.decode(codec.toJson(listOf(low, high))), emptyList())
-        assertEquals(listOf(low), repeated.pendingAccounts)
+        assertTrue(repeated.pendingAccounts.isEmpty())
+        assertEquals(listOf(high), repeated.choose(1, true).pendingAccounts)
+        assertEquals(listOf(low), repeated.choose(1, true).choose(0, true).pendingAccounts)
+        assertTrue(repeated.choose(1, false).pendingAccounts.isEmpty())
         assertTrue(repeated.rows.last().detail.orEmpty().contains("counter mismatch"))
     }
 }

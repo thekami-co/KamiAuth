@@ -69,17 +69,14 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
         return
     }
     var pending by remember { mutableStateOf<LockMethod?>(null) }
-    var needsCurrentPassword by remember { mutableStateOf(false) }
-    var currentPassword by remember { mutableStateOf<String?>(null) }
     var verifyLock by remember { mutableStateOf(false) }
     var biometricChange by remember { mutableStateOf<Boolean?>(null) }
-    fun clear() { pending = null; currentPassword = null; needsCurrentPassword = false; verifyLock = false; biometricChange = null }
+    fun clear() { pending = null; verifyLock = false; biometricChange = null }
     fun choose(method: LockMethod) {
         pending = method
-        needsCurrentPassword = settings.lockMethod == LockMethod.PASSWORD
-        verifyLock = settings.lockMethod != LockMethod.NONE && !needsCurrentPassword
-        if (!verifyLock && !needsCurrentPassword && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
-            viewModel.lock(null, null, method)
+        verifyLock = settings.lockMethod != LockMethod.NONE
+        if (!verifyLock && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
+            viewModel.lock(method)
             clear()
         }
     }
@@ -114,7 +111,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     }
 
     if (verifyLock) {
-        com.auth.thekami.fileio.TransferUnlock(hiltViewModel(), ::clear) {
+        com.auth.thekami.ui.lock.ConfirmIdentity(::clear) {
             verifyLock = false
             val bio = biometricChange
             val method = pending
@@ -122,19 +119,15 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                 settings.passwordVerifier?.let { viewModel.pinBiometric(it, bio) }
                 clear()
             } else if (method != null && method != LockMethod.PASSWORD && method != LockMethod.PIN) {
-                viewModel.lock(null, null, method); clear()
+                viewModel.lock(method); clear()
             }
         }
     } else pending?.let { method ->
-        if (needsCurrentPassword) PasswordDialog(stringResource(R.string.confirm_current), false, ::clear) { entered ->
-            if (method == LockMethod.PASSWORD || method == LockMethod.PIN) { currentPassword = entered; needsCurrentPassword = false }
-            else { viewModel.lock(settings.passwordVerifier ?: "", entered, method); clear() }
-        } else if (method == LockMethod.PIN) com.auth.thekami.ui.lock.CreatePin(::clear) { pin ->
-            viewModel.lock(settings.passwordVerifier.takeIf { settings.lockMethod == LockMethod.PASSWORD }, currentPassword,
-                LockMethod.PIN, pin, settings.pinBiometric)
+        if (method == LockMethod.PIN) com.auth.thekami.ui.lock.CreatePin(::clear) { pin ->
+            viewModel.lock(LockMethod.PIN, pin, settings.pinBiometric)
             clear()
         } else if (method == LockMethod.PASSWORD) PasswordDialog(stringResource(R.string.set_password), true, ::clear) { password ->
-            viewModel.lock(settings.passwordVerifier.takeIf { settings.lockMethod == LockMethod.PASSWORD }, currentPassword, LockMethod.PASSWORD, password)
+            viewModel.lock(LockMethod.PASSWORD, password)
             clear()
         }
     }
@@ -272,8 +265,10 @@ private fun SecurityPreferences(settings: AppSettings, selected: String?, busy: 
             }
             if (settings.pinBiometric || LockMethod.BIOMETRIC in available) {
                 PreferenceDivider()
-                Toggle(stringResource(R.string.pin_bio), settings.pinBiometric, !busy, biometric,
-                    summary = stringResource(R.string.bio_summary))
+                PreferenceAnchor("pinBio", selected) {
+                    Toggle(stringResource(R.string.pin_bio), settings.pinBiometric, !busy, biometric,
+                        summary = stringResource(R.string.bio_summary))
+                }
             }
         }
         if (settings.lockMethod == LockMethod.PASSWORD) {

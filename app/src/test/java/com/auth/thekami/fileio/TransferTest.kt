@@ -12,6 +12,25 @@ import tech.thekami.kamiauth.otp.OtpAuthUriParser
 import tech.thekami.kamiauth.otp.OtpType
 
 class TransferTest {
+    @Test fun bitwardenServiceOnlyUriUsesLoginButNeverReplacesExplicitAccount() {
+        val result = codec.decode("name,login_username,login_totp\nExample,demo,MZXW6\nExample,demo,otpauth://totp/Example?secret=MZXW6\nExample,demo,otpauth://totp/Example:work?secret=MZXW6")
+        assertEquals(result.entries[0], result.entries[1])
+        assertEquals("work", result.entries[2].accountName)
+        assertEquals(2, ImportReview.prepare(result, emptyList()).pendingAccounts.size)
+    }
+
+    @Test fun notesMergeIsOptInAndPreservesLocalData() {
+        val entry = codec.decode(testUri).entries.single()
+        val local = tech.thekami.kamiauth.storage.domain.model.AccountDetails("local", listOf("old"), "example.com")
+        val incoming = tech.thekami.kamiauth.storage.domain.model.AccountDetails("incoming", listOf("new", "old"))
+        val account = tech.thekami.kamiauth.storage.domain.model.OtpAccount("local-id", entry, 0, false, details = local)
+        val review = ImportReview.prepare(codec.decode(codec.toJson(listOf(entry), listOf(incoming))), listOf(entry), listOf(account))
+        assertTrue(review.pendingAccounts.isEmpty())
+        assertEquals(account.id, review.choose(0, true).rows.single().mergeId)
+        assertEquals(listOf(entry), review.choose(0, true).pendingAccounts)
+        assertEquals(local.copy(notes = "local\n\nincoming", tags = listOf("old", "new")), local.mergedWith(incoming))
+        assertNull(local.mergedWith(incoming.copy(notes = "x".repeat(2048))))
+    }
     @Test fun encryptedBackupRetainsPrivateNotesAndTags() {
         val codec = AccountFileCodec(OtpAuthUriBuilder(), OtpAuthUriParser())
         val entry = OtpAuthUri(OtpType.TOTP, "Fixture", "Example", "MZXW6")

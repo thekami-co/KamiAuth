@@ -100,17 +100,18 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
             grid.scrollToItem(0)
         }
     }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
+    val selected by viewModel.selection.collectAsStateWithLifecycle()
+    val repeated = remember(vault.accounts) { repeatedIssuers(vault.accounts.map { it.otpAuthUri.issuer }) }
     val selecting = selected.isNotEmpty()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.message.collectAsStateWithLifecycle()
-    LaunchedEffect(accounts, selecting) {
-        if (selecting) selected = selected.intersect(accounts.mapTo(hashSetOf()) { it.id })
+    LaunchedEffect(accounts, selecting, vault.loading) {
+        if (selecting && !vault.loading && vault.error == null) viewModel.selection.value = selected.intersect(accounts.mapTo(hashSetOf()) { it.id })
     }
     fun toggle(id: String) {
         if (busy) return
         touch.tick()
-        selected = if (id in selected) selected - id else selected + id
+        viewModel.selection.value = if (id in selected) selected - id else selected + id
     }
     val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
@@ -120,7 +121,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     }
     BackHandler(selecting || menu || search) {
         when {
-            selecting -> if (!busy) selected = emptySet()
+            selecting -> if (!busy) viewModel.selection.value = emptySet()
             menu -> menu = false
             else -> closeSearch()
         }
@@ -128,7 +129,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     val header: @Composable () -> Unit = {
         Box {
             if (selecting) SelectionHeader(selected.size, accounts.size, busy,
-                { selected = accounts.mapTo(hashSetOf()) { it.id } }, { selected = emptySet() })
+                { viewModel.selection.value = accounts.mapTo(hashSetOf()) { it.id } }, { viewModel.selection.value = emptySet() })
             else HomeToolbar(search, query, { viewModel.query.value = it.take(256) },
                 closeSearch, { touch.tick(); search = true }, { closeSearch(); onSettings() },
                 { touch.tick(); keyboard?.hide(); sorting = true })
@@ -140,8 +141,8 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     Scaffold(swipe.scrollFeedback(), contentWindowInsets = WindowInsets.safeDrawing, topBar = header,
         bottomBar = {
             if (selecting) SelectionDock(accounts.filter { it.id in selected }, busy, error,
-                onOpen = { id, action -> selected = emptySet(); onAccountAction(id, action) },
-                onApply = { operation -> viewModel.applySelection(selected, operation) { selected = emptySet(); touch.success() } })
+                onOpen = { id, action -> viewModel.selection.value = emptySet(); onAccountAction(id, action) },
+                onApply = { operation -> viewModel.applySelection(selected, operation) { viewModel.selection.value = emptySet(); touch.success() } })
         }) { insets ->
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
         val bottomInset = insets.calculateBottomPadding()
@@ -179,7 +180,11 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                                     Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text(stringResource(if (noMatches) R.string.no_matches else R.string.empty_vault),
                                     style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                                Text(stringResource(if (noMatches) R.string.try_another_search else R.string.empty_vault_hint),
+                                Text(stringResource(when {
+                                    !noMatches -> R.string.empty_vault_hint
+                                    settings.showUsername -> R.string.try_another_search
+                                    else -> R.string.search_private_hint
+                                }),
                                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (!search) FilledTonalButton(onBackup, Modifier.padding(top = 8.dp)) {
@@ -192,6 +197,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                         AccountCard(account.id, account.otpAuthUri, viewModel, settings.accountAppearance, settings.showUsername,
                             logoDomain = account.details.logoDomain, copyHaptics = settings.copyHaptics,
                             pinned = account.pinned, selected = account.id in selected,
+                            distinguish = account.otpAuthUri.issuer.orEmpty().trim().lowercase() in repeated,
                             onSelect = if (selecting) ({ toggle(account.id) }) else null,
                             onCopied = {
                                 viewModel.copied(account.id)

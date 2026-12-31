@@ -29,6 +29,7 @@ data class DisplayedVault(val vault: HomeState = HomeState(), val accounts: List
 class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator,
     private val settings: AppSettingsRepository) : ViewModel() {
     val query = MutableStateFlow("")
+    val selection = MutableStateFlow<Set<String>>(emptySet())
     val sort = settings.settings.map { it.sort }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), AccountSort.MANUAL)
     private val _message = MutableStateFlow<String?>(null)

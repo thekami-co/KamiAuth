@@ -127,8 +127,8 @@ internal fun ReorderScreen(back: () -> Unit, settings: AppSettings, vm: OtpListV
 }
 
 @Composable
-private fun OtpAccount.service(showNames: Boolean) = accountLabel(otpAuthUri.issuer, otpAuthUri.accountName,
-    showNames, stringResource(R.string.hidden_account_label, id.take(6)))
+private fun OtpAccount.service(showNames: Boolean, repeated: Set<String>) = accountLabel(otpAuthUri.issuer, otpAuthUri.accountName,
+    showNames, stringResource(R.string.hidden_account_label, id.take(6)), otpAuthUri.issuer.orEmpty().trim().lowercase() in repeated)
 
 @Composable
 private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, showNames: Boolean,
@@ -138,6 +138,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
     val scope = rememberCoroutineScope()
     val ids = draft.ids
     val pinned = remember(accounts) { accounts.values.count { it.pinned } }
+    val repeated = remember(accounts) { repeatedIssuers(accounts.values.map { it.otpAuthUri.issuer }) }
     var editing by remember { mutableStateOf<String?>(null) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var center by remember { mutableFloatStateOf(0f) }
@@ -171,7 +172,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         itemsIndexed(ids, key = { _, id -> id }) { index, id ->
             val account = accounts.getValue(id)
-            val title = account.service(showNames)
+            val title = account.service(showNames, repeated)
             val active = dragging == id
             val movement = if (!active) Modifier.animateItem() else Modifier.zIndex(1f).graphicsLayer {
                 val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
@@ -213,7 +214,7 @@ private fun ReorderList(draft: OrderDraft, accounts: Map<String, OtpAccount>, sh
         val range = if (from < pinned) 1..pinned else (pinned + 1)..ids.size
         var input by remember(id) { mutableStateOf("") }
         val position = input.toIntOrNull()?.takeIf { it in range }
-        AlertDialog(onDismissRequest = { editing = null }, title = { Text(accounts.getValue(id).service(showNames)) }, text = {
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text(accounts.getValue(id).service(showNames, repeated)) }, text = {
             OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text((from + 1).toString()) }, isError = input.isNotEmpty() && position == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

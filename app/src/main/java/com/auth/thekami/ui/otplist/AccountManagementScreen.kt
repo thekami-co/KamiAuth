@@ -111,10 +111,12 @@ private fun TrashList(deleted: List<TrashedAccount>, showNames: Boolean, query: 
             shape = MaterialTheme.shapes.large, label = { Text(stringResource(R.string.search_accounts)) })
         LaunchedEffect(Unit) { focus.requestFocus() }
     }
-    val entries = remember(deleted, query) {
+    val repeated = remember(deleted) { repeatedIssuers(deleted.map { it.issuer }) }
+    val entries = remember(deleted, query, showNames) {
         val term = query.orEmpty().trim()
         if (term.isEmpty()) deleted else deleted.filter {
-            "${it.issuer.orEmpty()} ${it.name.orEmpty()}".contains(term, ignoreCase = true)
+            val name = if (showNames) it.name.orEmpty() else it.id.take(6)
+            "${it.issuer.orEmpty()} $name".contains(term, ignoreCase = true)
         }
     }
     if (entries.isEmpty()) {
@@ -126,7 +128,8 @@ private fun TrashList(deleted: List<TrashedAccount>, showNames: Boolean, query: 
         verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
         items(entries, key = { it.id }) { entry ->
             val title = if (entry.name == null) stringResource(R.string.unreadable_account) else
-                accountLabel(entry.issuer, entry.name, showNames, stringResource(R.string.hidden_account_label, entry.id.take(6)))
+                accountLabel(entry.issuer, entry.name, showNames, stringResource(R.string.hidden_account_label, entry.id.take(6)),
+                    entry.issuer.orEmpty().trim().lowercase() in repeated)
             val elapsed = (System.currentTimeMillis() - entry.deletedAt).coerceAtLeast(0L)
             val days = ((TrashRetentionMillis - elapsed + 86_399_999L) / 86_400_000L).coerceAtLeast(0L)
             val remaining = pluralStringResource(R.plurals.trash_days_left, days.toInt(), dates.format(Date(entry.deletedAt)), days)

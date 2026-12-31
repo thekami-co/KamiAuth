@@ -94,6 +94,9 @@ internal class QrImport(private val codec: AccountFileCodec) {
             when {
                 entry.unsupported != null -> ImportRow(source, null, null, entry.unsupported, unsupported = true)
                 entry.account == null -> ImportRow(source, null, null, "Invalid Google OTP fields")
+                entry.ambiguousLabel -> codec.prepared(source, entry.account).copy(
+                    warning = "The label prefix differs from the service. Confirm the account before importing.",
+                    requiresReview = true)
                 else -> codec.prepared(source, entry.account)
             }
         })

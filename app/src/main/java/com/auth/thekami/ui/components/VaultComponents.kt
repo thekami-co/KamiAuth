@@ -56,6 +56,9 @@ internal fun VaultSheetFrame(title: String, onDismiss: () -> Unit, allowDismiss:
         sheetMaxWidth = PageWidth, dragHandle = null, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onStepBack != null) IconButton(onStepBack, enabled = allowDismiss) {
+                    Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back_action))
+                }
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FilledIconButton(onDismiss, enabled = allowDismiss, colors = IconButtonDefaults.filledIconButtonColors(

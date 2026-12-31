@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AccountLabelTest {
+    @Test fun hiddenAccountsAtTheSameIssuerUseStableLocalIdentifiers() {
+        val repeated = repeatedIssuers(listOf("Example", " example ", null, "Other"))
+        assertEquals(setOf("example"), repeated)
+        assertEquals("Account ab1234 · Example", accountLabel("Example", "private", false, "Account ab1234", true))
+        assertEquals("Example", accountLabel("Example", "private", true, "Account ab1234", true))
+    }
     @Test fun hiddenNamesNeverBecomeAnIssuerFallback() {
         for (issuer in listOf(null, "", "  ")) {
             assertEquals("Account 123456", accountLabel(issuer, "private@example.com", false, "Account 123456"))

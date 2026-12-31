@@ -31,7 +31,8 @@ interface OtpAccountRepository {
 const val TrashRetentionMillis = 30L * 86_400_000L
 data class IconReference(val id: String, val issuer: String?, val domain: String)
 data class TrashedAccount(val id: String, val issuer: String?, val name: String?, val deletedAt: Long)
-data class ImportAccount(val entry: OtpAuthUri, val details: AccountDetails = AccountDetails())
+data class ImportAccount(val entry: OtpAuthUri, val details: AccountDetails = AccountDetails(),
+                         val mergeInto: String? = null)
 
 data class VaultSnapshot(val accounts: List<OtpAccount>, val unreadableCount: Int = 0)
 enum class ImportWrite { IMPORTED, DUPLICATE }

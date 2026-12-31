@@ -24,6 +24,23 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class VaultMigrationTest {
+    @Test fun metadataMergeDoesNotRollBackAnAdvancedCounter() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()
+        try {
+            val vault = OtpAccountRepositoryImpl(db, db.otpAccountDao(), AesGcmCipher(KeystoreManager()), OtpAuthUriBuilder(), OtpAuthUriParser())
+            val otp = OtpAuthUri(OtpType.HOTP, "demo", "Example", "MZXW6", counter = 9)
+            val account = (vault.addAccount(otp, AccountDetails("old")) as StorageResult.Success).value
+            assertTrue(vault.advanceCounter(account.id) is StorageResult.Success)
+            val input = tech.thekami.kamiauth.storage.domain.ImportAccount(otp, AccountDetails("new"), account.id)
+            assertTrue(vault.importAccounts(listOf(input)) is StorageResult.Success)
+            val result = vault.observeAccounts().first().single()
+            assertEquals(10L, result.otpAuthUri.counter)
+            assertEquals("old\n\nnew", result.details.notes)
+            assertTrue(vault.importAccounts(listOf(input.copy(entry = otp.copy(accountName = "different")))) is StorageResult.Failure)
+        } finally { db.close() }
+    }
+
     @Test fun bulkChangesAreAtomicAndPreserveProvisioningData() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()

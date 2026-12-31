@@ -25,8 +25,6 @@ import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import kotlinx.serialization.json.buildJsonObject
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
-import com.auth.thekami.lock.AppLockState
-import com.auth.thekami.lock.ProtectedPasswordVerifier
 
 data class TransferState(
     val unknownBinary: Boolean = false,
@@ -48,9 +46,7 @@ class FileExportImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val codec: AccountFileCodec,
     private val storage: OtpAccountRepository,
-    internal val settings: AppSettingsRepository,
-    private val verifier: ProtectedPasswordVerifier,
-    private val lock: AppLockState
+    internal val settings: AppSettingsRepository
 ) : ViewModel() {
     private val _state = MutableStateFlow(TransferState())
     val state = _state.asStateFlow()
@@ -65,6 +61,12 @@ class FileExportImportViewModel @Inject constructor(
     private var pendingBackup: List<ByteArray> = emptyList()
     private val savedParts = mutableSetOf<Uri>()
     private var setName = ""
+    private var restoreSet: BackupPart? = null
+    private val reviewedParts = mutableSetOf<Int>()
+
+    fun chooseRow(index: Int, include: Boolean) {
+        _state.update { if (it.busy) it else it.copy(preview = it.preview?.choose(index, include)) }
+    }
 
     fun reset() {
         if (_state.value.busy) return
@@ -159,25 +161,40 @@ class FileExportImportViewModel @Inject constructor(
     private suspend fun prepare(decoded: DecodedAccounts) {
         val vault = storage.observeVault().first()
         val preview = withContext(Dispatchers.Default) {
-            val review = ImportReview.prepare(decoded, vault.accounts.map { it.otpAuthUri })
+            val review = ImportReview.prepare(decoded, vault.accounts.map { it.otpAuthUri }, vault.accounts)
             if (vault.unreadableCount > 0) review.failed("The vault contains unreadable accounts. No entries were saved.") else review
         }
-        _state.update { it.copy(preview = preview, passwordFormat = null, progress = null) }
+        val part = decoded.part
+        val notice = when {
+            part == null || restoreSet == null -> null
+            restoreSet?.setId != part.setId || restoreSet?.total != part.total -> "Different backup set. Check the set name before continuing."
+            part.number in reviewedParts -> "You already processed this part."
+            else -> "Processed ${reviewedParts.size} of ${part.total} parts in this session."
+        }
+        _state.update { it.copy(preview = preview, passwordFormat = null, progress = null, message = notice) }
     }
 
     fun confirm() = runTransfer("Couldn't save the imported accounts") {
         val preview = _state.value.preview ?: return@runTransfer
         if (preview.completed) return@runTransfer
+        if (preview.rows.any { it.status == ImportStatus.REVIEW }) throw ImportFailure("Choose or skip the flagged accounts first.")
         val pending = preview.rows.filter { it.status == ImportStatus.READY }
-            .map { ImportAccount(checkNotNull(it.row.account), it.row.details) }
+            .map { ImportAccount(checkNotNull(it.row.account), it.row.details, it.mergeId) }
         if (pending.isEmpty()) return@runTransfer
         when (val result = storage.importAccounts(pending)) {
             is StorageResult.Failure -> _state.update {
                 it.copy(preview = preview.failed(result.error.message), error = true, message = "No accounts were saved")
             }
-            is StorageResult.Success -> _state.update {
+            is StorageResult.Success -> {
                 val finished = preview.finish(result.value.map { outcome -> outcome == ImportWrite.IMPORTED })
-                it.copy(preview = finished, message = "Imported ${result.value.count { outcome -> outcome == ImportWrite.IMPORTED }} account(s)")
+                val progress = preview.part?.let { part ->
+                    if (part.setId != restoreSet?.setId || part.total != restoreSet?.total) reviewedParts.clear()
+                    restoreSet = part
+                    reviewedParts.add(part.number)
+                    " Processed ${reviewedParts.size} of ${part.total} parts in this session."
+                }.orEmpty()
+                val saved = result.value.count { it == ImportWrite.IMPORTED }
+                _state.update { it.copy(preview = finished, message = "Saved changes to $saved account(s).$progress") }
             }
         }
     }
@@ -187,10 +204,11 @@ class FileExportImportViewModel @Inject constructor(
         try {
             clearParts()
             val accounts = exportAccounts()
+            val setId = java.util.UUID.randomUUID()
             pendingBackup = withContext(Dispatchers.Default) {
-                codec.backupParts(accounts.map { it.otpAuthUri }, accounts.map { it.details }, chars, aegis = true) { ensureActive() }
+                codec.backupParts(accounts.map { it.otpAuthUri }, accounts.map { it.details }, chars, aegis = true, setId = setId) { ensureActive() }
             }
-            setName = java.util.UUID.randomUUID().toString().take(8)
+            setName = setId.toString().take(8)
             if (pendingBackup.size == 1) requestPart() else {
                 _state.update { it.copy(confirmParts = pendingBackup.size) }
             }
@@ -250,14 +268,6 @@ class FileExportImportViewModel @Inject constructor(
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { cancelBackup((e as? ImportFailure)?.message ?: "Could not save backup. Keep your previous backup.") }
         }
-    }
-
-    internal suspend fun verifyAppPassword(value: String): Boolean = withContext(Dispatchers.Default) {
-        val stored = settings.settings.first().passwordVerifier ?: return@withContext false
-        if (!lock.canAttemptPassword()) return@withContext false
-        val chars = value.toCharArray()
-        try { verifier.matches(chars, stored).also { if (!it) lock.recordIncorrectPassword() } }
-        finally { chars.fill('\u0000') }
     }
 
     private var pendingTarget: TransferTarget? = null

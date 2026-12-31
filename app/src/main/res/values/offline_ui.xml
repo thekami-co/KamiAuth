@@ -9,6 +9,6 @@
     <string name="help_order">On Home, open Sort → Reorder accounts. Drag a handle or tap a row to enter its position. Save to use your new order.</string>
     <string name="help_time">Code not working?</string>
     <string name="help_time_body">Check the service and account name. For time-based codes, enable automatic date and time on your phone, then try a fresh code.</string>
-    <string name="help_backup">Open Settings → Data &amp; Backup → Create backup. Keep the encrypted file away from your phone and store the password separately. To recover accounts, choose Restore and review the list before saving.</string>
+    <string name="help_backup">Open Settings → Data &amp; Backup → Create secure backup. Store every file away from your phone and keep the password separately. To restore, choose Import accounts and review each part before saving.</string>
     <string name="edit_order">Edit order</string>
 </resources>

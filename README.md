@@ -48,7 +48,7 @@ KamiAuth has no automatic cloud backup. A backup is a **snapshot**: make a new o
 1. Open **Settings → Data & Backup → Create secure backup**. Choose a strong backup password and save the encrypted Aegis vault. The `.json` extension describes the container; account data inside it is encrypted.
 2. Keep a copy away from the phone and store the password separately. Large vaults use numbered files with a common set identifier. Save **every part** separately and keep them together. If you cancel or a part cannot be verified, keep your previous backup and start again.
 3. On the destination device, choose **Import or restore** during setup, or **Settings → Data & Backup → Import accounts**. Select the file, enter the backup password and review the entries before saving. Older `.kami` backups still work here.
-4. For a numbered backup, repeat import for each part in order using the same password. Check the import results and test sign-in before erasing the original device. For HOTP accounts, avoid using two copies with different counter values.
+4. For a numbered backup, repeat import for each part using the same password. New sets display an identifier and session progress in review. Check the set even if files have been renamed. Verify sign-in before erasing the original device.
 
 The file includes active OTP accounts, notes and tags. It does not include Trash, app preferences or custom icons. **The backup password is separate from the app lock.** There is no password reset for an encrypted backup. If you lose access to both the vault and its backup, use each service's recovery codes or contact that service.
 
@@ -73,7 +73,9 @@ In **Security → Unlock method**, choose **PIN** and confirm six digits or swit
 | FreeOTP+ | JSON export |
 | Bitwarden | Supported OTP fields in unencrypted JSON or CSV exports |
 
-Each imported file is limited to **4 MiB** and **2,000 entries**. Use **Create backup** for larger vaults: the app splits them into independently encrypted files that fit both limits. Direct Authy and Microsoft Authenticator vault imports, push approvals and passkeys aren't supported.
+**Review next issue** takes you to ambiguous entries. If an export contains conflicting HOTP counters, choose the entry matching the original device or skip the group. Existing counters are never advanced by import. For an exact duplicate, you can opt in to merging new notes and tags; keeping existing details is the default.
+
+Each imported file is limited to **4 MiB** and **2,000 entries**. Use **Create secure backup** for larger vaults: the app splits them into independently encrypted files that fit both limits. Direct Authy and Microsoft Authenticator vault imports, push approvals and passkeys aren't supported.
 
 ### Moving accounts to another app
 

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.*
 /** Each part is independently restorable. Keep only ciphertext across picker launches. */
 internal fun AccountFileCodec.backupParts(
     entries: List<OtpAuthUri>, details: List<AccountDetails>, password: CharArray,
-    aegis: Boolean = false, checkActive: () -> Unit = {}
+    aegis: Boolean = false, setId: java.util.UUID = java.util.UUID.randomUUID(), checkActive: () -> Unit = {}
 ): List<ByteArray> {
     require(entries.isNotEmpty() && entries.size == details.size)
     val ranges = mutableListOf<IntRange>()
@@ -16,7 +16,11 @@ internal fun AccountFileCodec.backupParts(
         val end = range.last + 1
         if (aegis) return buildJsonObject {
             aegisDatabase(entries.subList(range.first, end), details.subList(range.first, end))
-            if (total != null) { put("backupPart", part); put("backupParts", total) }
+            if (total != null) {
+                put("backupSet", setId.toString())
+                put("backupPart", part)
+                put("backupParts", total)
+            }
         }.also { db ->
             // Read the exact outgoing fields with the restore parser before offering a destination.
             if (verify) {
@@ -27,7 +31,7 @@ internal fun AccountFileCodec.backupParts(
                     val actual = row?.account
                     if (actual == null || actual.provisioningIdentity() != expected.provisioningIdentity() ||
                         actual.counter != expected.counter || actual.accountName != expected.accountName ||
-                        actual.issuer != expected.issuer || row.details.notes != details[index].notes ||
+                        actual.issuer != expected.issuer?.trim()?.ifBlank { null } || row.details.notes != details[index].notes ||
                         row.details.tags != details[index].tags) {
                         throw ImportFailure("Backup stopped. Account ${index + 1} could not be restored exactly. Keep your previous backup.")
                     }

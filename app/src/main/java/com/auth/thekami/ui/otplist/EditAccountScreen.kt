@@ -41,7 +41,7 @@ internal fun EditAccountScreen(id: String, onBack: () -> Unit, appearance: Accou
     if (action == AccountAction.QR || action == AccountAction.SHARE) {
         var authorized by remember(id, action) { mutableStateOf(false) }
         if (!authorized) {
-            com.auth.thekami.fileio.TransferUnlock(hiltViewModel(), onBack) { authorized = true }
+            com.auth.thekami.ui.lock.ConfirmIdentity(onBack) { authorized = true }
             return
         }
     }

@@ -3,6 +3,7 @@ package com.auth.thekami.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +50,18 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         }
     }
     val setup: SettingsViewModel = hiltViewModel()
-    val finishSetup: () -> Unit = { setup.finishOnboarding("") }
+    var finishing by rememberSaveable { mutableStateOf(false) }
+    val finishSetup: () -> Unit = { finishing = true; setup.finishOnboarding("") }
+    if (finishing && !settings.onboardingDone) {
+        val setupError by setup.error.collectAsStateWithLifecycle()
+        val saving by setup.busy.collectAsStateWithLifecycle()
+        if (setupError != null && !saving) androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            text = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.auth.thekami.R.string.setup_retry_hint)) },
+            confirmButton = { androidx.compose.material3.TextButton(finishSetup) {
+                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.auth.thekami.R.string.try_again_action))
+            } })
+    }
     val setupActions = remember(nav) {
         SetupActions(
             scan = { nav.navigate("setup_scan") { launchSingleTop = true } },
@@ -94,6 +106,8 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
         page(Screen.MenuRecovery.route) { _, back ->
             BackupScreen(back, lastBackup = currentSettings.value.lastBackup, onQrImport = scan, recovery = true)
         }
+        page("import_file") { _, back -> BackupScreen(back, openImmediately = true, lastBackup = currentSettings.value.lastBackup,
+            onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
         page(Screen.Backup.route) { _, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
             onDuplicates = { nav.navigate("duplicates") }, onTrash = { nav.navigate("trash") }, onQrImport = scan) }
         page("backup/{target}") { entry, back -> BackupScreen(back, lastBackup = currentSettings.value.lastBackup,
@@ -133,7 +147,7 @@ fun KamiAuthNavGraph(settings: AppSettings, shortcut: String?, consumeShortcut: 
                     { id, action ->
                         val route = if (action == AccountAction.EDIT) "account/$id" else "account/$id/${action.name}"
                         fromHome { nav.navigate(route) }
-                    }, { fromHome(backup) }, { fromHome { nav.navigate("trash") } },
+                    }, { fromHome { nav.navigate("import_file") { launchSingleTop = true } } }, { fromHome { nav.navigate("trash") } },
                     { fromHome(reorder) }, swipe)
             }, settings = { swipe, close ->
                 SettingsScreen(config, close,

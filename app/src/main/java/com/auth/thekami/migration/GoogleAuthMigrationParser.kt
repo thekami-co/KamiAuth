@@ -40,7 +40,7 @@ object GoogleAuthMigrationParser {
         emptyList()
     }
 
-    internal data class Row(val account: OtpAuthUri?, val unsupported: String? = null)
+    internal data class Row(val account: OtpAuthUri?, val unsupported: String? = null, val ambiguousLabel: Boolean = false)
     internal class Batch(val id: Long, val total: Int, val index: Int, val rows: List<Row>)
 
     internal fun parseBatch(uri: String): Batch {
@@ -111,7 +111,7 @@ object GoogleAuthMigrationParser {
         }
 
         val secret = secretBytes ?: return Row(null)
-        if (name.isBlank() || secret.isEmpty() || counter < 0 || minOf(algorithmValue, digitsValue, typeValue) < 0) return Row(null)
+        if (secret.isEmpty() || counter < 0 || minOf(algorithmValue, digitsValue, typeValue) < 0) return Row(null)
         if (algorithmValue > 3) return Row(null, "This Google OTP algorithm is not supported.")
         if (digitsValue > 2) return Row(null, "This Google OTP digit count is not supported.")
         if (typeValue > 2) return Row(null, "This Google OTP type is not supported.")
@@ -121,18 +121,19 @@ object GoogleAuthMigrationParser {
         val declared = issuer?.trim()?.ifBlank { null }
         val prefix = name.substringBefore(':', "").trim()
         val split = prefix.isNotEmpty() && (declared == null || declared.equals(prefix, ignoreCase = true))
-        val label = if (split) name.substringAfter(':').trim() else name.trim()
+        val service = declared ?: prefix.takeIf { split }
+        val label = (if (split) name.substringAfter(':').trim() else name.trim()).ifBlank { service.orEmpty() }
         if (label.isEmpty()) return Row(null)
         return Row(OtpAuthUri(
             type = if (typeValue == 1L) OtpType.HOTP else OtpType.TOTP,
             accountName = label,
-            issuer = declared ?: prefix.takeIf { split },
+            issuer = service,
             secret = try { base32Encode(secret) } finally { secret.fill(0) },
             algorithm = mapAlgorithm(algorithmValue),
             digits = if (digitsValue == 2L) 8 else 6,
             period = 30,
             counter = counter
-        ))
+        ), ambiguousLabel = prefix.isNotEmpty() && !split)
     }
 
     private fun mapAlgorithm(value: Long): OtpAlgorithm = when (value) {
