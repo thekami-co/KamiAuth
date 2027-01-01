@@ -25,6 +25,21 @@ internal class TouchFeedback(private val view: View, private val enabled: Boolea
         if (enabled) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
             else HapticFeedbackConstants.VIRTUAL_KEY)
     }
+
+    // Discrete key events must not share the scroll feedback throttle.
+    fun keyPress() {
+        if (enabled) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    fun locked() {
+        if (enabled) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_OFF
+            else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    fun rejected() {
+        if (enabled) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT
+            else HapticFeedbackConstants.LONG_PRESS)
+    }
 }
 
 internal val LocalTouch = staticCompositionLocalOf<TouchFeedback> { error("Missing touch feedback") }

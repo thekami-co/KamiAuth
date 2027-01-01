@@ -35,6 +35,8 @@ import com.auth.thekami.settings.AppTheme
 import com.auth.thekami.settings.AppSettingsRepository
 import com.auth.thekami.settings.LockMethod
 import com.auth.thekami.ui.lock.LockScreen
+import com.auth.thekami.ui.components.TouchFeedback
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.auth.thekami.ui.onboarding.KeytailSplash
 import com.auth.thekami.ui.theme.KamiAuthTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -108,6 +110,16 @@ class MainActivity : FragmentActivity() {
             val screenState = rememberSaveableStateHolder()
             KamiAuthTheme(config?.theme ?: AppTheme.SYSTEM, config?.dynamicColor ?: false) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    if (config != null && config.lockMethod != LockMethod.NONE && !unlocked) {
+                        // Once per visible lock screen, not on rotation, biometric return or PIN retries.
+                        var notified by rememberSaveable { mutableStateOf(false) }
+                        androidx.compose.runtime.LaunchedEffect(foreground) {
+                            if (foreground && !notified) {
+                                notified = true
+                                TouchFeedback(window.decorView, config.touchFeedback).locked()
+                            }
+                        }
+                    }
                     when {
                         settingsFailed -> Box(contentAlignment = Alignment.Center) {
                             Text("Security settings cannot be read. Your vault has not been deleted.")
@@ -200,6 +212,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun unlock() {
+        if (!unlocked && foreground) TouchFeedback(window.decorView, settings?.touchFeedback == true).success()
         appLock.markUnlocked()
         unlocked = true
         authError = null
@@ -232,6 +245,7 @@ class MainActivity : FragmentActivity() {
         val verifier = settings?.passwordVerifier ?: return
         if (authBusy || settings?.lockMethod != LockMethod.PASSWORD) return
         if (!appLock.canAttemptPassword()) { authError = "Wait before trying again"; return }
+        authError = null
         authBusy = true
         lifecycleScope.launch {
             val correct = withContext(Dispatchers.Default) {
@@ -242,7 +256,11 @@ class MainActivity : FragmentActivity() {
             }
             authBusy = false
             if (correct && settings?.passwordVerifier == verifier && foreground) unlock()
-            else if (!correct) { appLock.recordIncorrectPassword(); authError = "Incorrect app password" }
+            else if (!correct) {
+                appLock.recordIncorrectPassword()
+                authError = "Incorrect app password"
+                if (foreground) TouchFeedback(window.decorView, settings?.touchFeedback == true).rejected()
+            }
         }
     }
 
