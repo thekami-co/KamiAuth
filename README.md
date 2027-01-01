@@ -4,7 +4,7 @@
 
 [Download the APK](https://github.com/thekami-co/KamiAuth/releases/latest) · [Google Play](https://play.google.com/store/apps/details?id=com.auth.thekami) · [How to use KamiAuth](https://blog.thekami.tech/posts/kamiauth-how-to-use) · [Report a bug](https://github.com/thekami-co/KamiAuth/issues) · [Contribute](#contributing)
 
-**Source available:** You can inspect the code, build it privately and submit improvements. The [license](LICENSE) restricts redistribution and reuse in other products.
+**Open source:** KamiAuth is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
 
 **Moving from another authenticator?** [Check the supported formats](#import-compatibility) and keep your old authenticator until you have successfully signed in with KamiAuth.
 
@@ -143,7 +143,7 @@ The [Android CI workflow](.github/workflows/ci.yml) runs on pull requests and pu
 
 ## Contributing
 
-Read the [contribution terms in section 4](LICENSE) before submitting a patch. You keep ownership of your work and grant TheKami permission to ship it as part of KamiAuth.
+You retain copyright in your contributions. Submit original contributions under [GPL-3.0-only](LICENSE) and identify any third-party material and its license.
 
 1. Search [existing issues](https://github.com/thekami-co/KamiAuth/issues) before opening a new one. For larger features or changes to file formats, discuss the proposal first.
 2. Fork the repository and keep each pull request focused. Preserve existing vault data, backup compatibility and offline operation. Include regression tests for changes to OTP behavior, storage or imports.
@@ -156,9 +156,11 @@ Read the [contribution terms in section 4](LICENSE) before submitting a patch. Y
 
 ## License
 
-KamiAuth uses the [KamiAuth Source-Available License 1.0](LICENSE). It allows private builds and contributions, including GitHub forks for pull requests. It is not an OSI open-source license. Do not publish fork builds, mirror the project, reuse it in another product or upload it to Google Play or other stores without separate permission. Share the official download links instead.
+Copyright (c) 2026–2027 TheKami and the respective KamiAuth contributors.
 
-For permission requests, contact [info@thekami.tech](mailto:info@thekami.tech). Third-party components keep their [own licenses and credits](app/src/main/assets/third_party_notices.txt).
+KamiAuth is licensed under the [GNU General Public License, version 3 only](LICENSE) (SPDX: `GPL-3.0-only`). You may use, modify and redistribute KamiAuth under those terms. If you distribute binaries, you must also make the corresponding source available as required by section 6 of the GPL.
+
+KamiAuth is provided without warranty, to the extent permitted by law. Third-party components retain their [own licenses and credits](app/src/main/assets/third_party_notices.txt).
 
 ## Support KamiAuth
 
