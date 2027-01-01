@@ -135,7 +135,7 @@ internal fun DepthNavHost(nav: NavHostController, start: String, build: PageGrap
             if (dragStart == 0f) touch.tick()
             val reverse = Easing { t -> 1f - FastOutSlowInEasing.transform(1f - t) }
             transition.animateTo(1f, when {
-                morph -> tween((460 * (1f - dragStart)).toInt(), easing = if (pushing) FastOutSlowInEasing else reverse)
+                morph -> tween((260 * (1f - dragStart)).toInt(), easing = if (pushing) FastOutSlowInEasing else reverse)
                 else -> pageSpring
             })
         }

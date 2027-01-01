@@ -23,15 +23,13 @@ data class HomeState(val accounts: List<OtpAccount> = emptyList(), val loading: 
 
 data class DisplayedVault(val vault: HomeState = HomeState(), val accounts: List<OtpAccount> = emptyList(),
                           val query: String = "",
-                          val sort: AccountSort = AccountSort.MANUAL)
+                          val sort: AccountSort = AccountSort.MANUAL, val repeated: Set<String> = emptySet())
 
 @HiltViewModel
 class OtpListViewModel @Inject constructor(private val storage: OtpAccountRepository, val codes: OtpCodeGenerator,
     private val settings: AppSettingsRepository) : ViewModel() {
     val query = MutableStateFlow("")
     val selection = MutableStateFlow<Set<String>>(emptySet())
-    val sort = settings.settings.map { it.sort }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), AccountSort.MANUAL)
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
     private val _busy = MutableStateFlow(false)
@@ -41,8 +39,23 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
         .catch { emit(HomeState(loading = false, error = "The local vault couldn't be read")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), HomeState())
     private val whitespace = Regex("\\s+")
-    val displayed = combine(vault, query, sort, settings.settings.map { it.showUsername }.distinctUntilChanged()) { state, term, order, showNames ->
-        val words = term.trim().lowercase().split(whitespace).filter { it.isNotEmpty() }
+    private val preferences = settings.settings.map { it.sort to it.showUsername }.distinctUntilChanged()
+    private var hasCompleteList = false
+    private val home = storage.observeHome().map { snapshot ->
+        val data = snapshot.vault
+        HomeState(data.accounts, snapshot.partial, data.unreadableCount)
+    }.catch { emit(HomeState(loading = false, error = "The local vault couldn't be read")) }
+    val displayed: StateFlow<DisplayedVault> = combineTransform(home, query, preferences) { state, term, options ->
+        val (order, showNames) = options
+        // An incomplete list cannot be alphabetised or searched reliably. On resubscribe
+        // keep the existing complete list until the next full Room snapshot arrives.
+        if (state.loading && hasCompleteList) return@combineTransform
+        if (state.loading && (order != AccountSort.MANUAL || term.isNotBlank())) {
+            emit(DisplayedVault(query = term, sort = order))
+            return@combineTransform
+        }
+        if (!state.loading) hasCompleteList = true
+        val words = if (term.isBlank()) emptyList() else term.trim().lowercase().split(whitespace)
         val matches = if (words.isEmpty()) state.accounts else state.accounts.filter { account ->
             val otp = account.otpAuthUri
             val name = if (showNames) otp.accountName else account.id.take(6)
@@ -54,7 +67,8 @@ class OtpListViewModel @Inject constructor(private val storage: OtpAccountReposi
             val (pinned, regular) = sorted.partition { it.pinned }
             pinned + regular
         }
-        DisplayedVault(state, visible, term, order)
+        val repeated = if (showNames) emptySet() else repeatedIssuers(state.accounts.map { it.otpAuthUri.issuer })
+        emit(DisplayedVault(state, visible, term, order, repeated))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), DisplayedVault())
 
     // Visible TOTP cards share one wall-clock ticker. There is no tick on an empty/HOTP-only screen.

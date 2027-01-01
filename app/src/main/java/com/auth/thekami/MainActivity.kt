@@ -103,7 +103,8 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             val config = settings
-            if (showSplash && !settingsFailed) {
+            // Returning users can enter Home or the lock gate as soon as settings are known.
+            if (showSplash && !settingsFailed && config?.onboardingDone != true) {
                 KeytailSplash(ready = config != null) { showSplash = false }
                 return@setContent
             }
@@ -141,7 +142,11 @@ class MainActivity : FragmentActivity() {
                             }) { Text(stringResource(R.string.logo_notice_ack)) } }
                         )
                         config.lockMethod == LockMethod.NONE || unlocked -> screenState.SaveableStateProvider("vault") {
-                            androidx.compose.runtime.LaunchedEffect(cleanupRevision) { icons.pruneUnused(vault) }
+                            androidx.compose.runtime.LaunchedEffect(cleanupRevision) {
+                                // Logo cleanup also reads encrypted rows. Give the visible vault priority.
+                                delay(3_000)
+                                icons.pruneUnused(vault)
+                            }
                             com.auth.thekami.ui.components.TouchHost(config.touchFeedback) {
                                 com.auth.thekami.updates.UpdateHost {
                                     KamiAuthNavGraph(config, shortcut) {

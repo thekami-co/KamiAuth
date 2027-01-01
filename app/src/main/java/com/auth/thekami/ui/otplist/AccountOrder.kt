@@ -108,7 +108,7 @@ internal fun ReorderScreen(back: () -> Unit, settings: AppSettings, vm: OtpListV
         Column(Modifier.fillMaxSize().padding(horizontal = PageGutter)) {
             when {
                 problem != null -> Text(problem, Modifier.padding(vertical = 16.dp))
-                !ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                !ready -> LoadingHint(R.string.loading_accounts)
                 else -> {
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     ReorderList(draft, accounts, settings.showUsername, !busy, Modifier.weight(1f))

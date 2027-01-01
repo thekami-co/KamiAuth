@@ -8,6 +8,8 @@ import tech.thekami.kamiauth.storage.domain.model.AccountDetails
 interface OtpAccountRepository {
     fun observeAccounts(): Flow<List<OtpAccount>>
     fun observeVault(): Flow<VaultSnapshot>
+    /** Home only. The first emission may contain just the leading cards in saved order. */
+    fun observeHome(): Flow<HomeSnapshot>
     suspend fun addAccount(otpAuthUri: OtpAuthUri, details: AccountDetails = AccountDetails()): StorageResult<OtpAccount>
     /** Returns one outcome per input, in input order, after the transaction commits. */
     suspend fun importAccounts(entries: List<ImportAccount>): StorageResult<List<ImportWrite>>
@@ -35,6 +37,7 @@ data class ImportAccount(val entry: OtpAuthUri, val details: AccountDetails = Ac
                          val mergeInto: String? = null)
 
 data class VaultSnapshot(val accounts: List<OtpAccount>, val unreadableCount: Int = 0)
+data class HomeSnapshot(val vault: VaultSnapshot, val partial: Boolean)
 enum class ImportWrite { IMPORTED, DUPLICATE }
 
 sealed interface SelectionChange {

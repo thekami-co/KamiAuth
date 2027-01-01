@@ -103,7 +103,7 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     if (busy && page == SettingsPage.SECURITY) {
         AlertDialog(onDismissRequest = {}, confirmButton = {},
             title = { Text(stringResource(R.string.settings_saving)) },
-            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) })
+            text = { Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) { BusyIcon() } })
     }
     error?.let { message ->
         AlertDialog(onDismissRequest = viewModel::clearError, text = { Text(message) },
@@ -143,14 +143,14 @@ private fun UpdatePreferences() {
         stringResource(if (updates.play) R.string.play_explanation else R.string.github_explanation)) {
         Toggle(stringResource(R.string.auto_checks), updates.automatic, true, updates::setAutomaticChecks)
         PreferenceDivider()
-        PreferenceLink(stringResource(R.string.check_now), enabled = !checking) { updates.check(manual = true) }
+        if (checking) PreferenceRow(stringResource(R.string.loading_update), trailing = { BusyIcon() })
+        else PreferenceLink(stringResource(R.string.check_now)) { updates.check(manual = true) }
         PreferenceDivider()
         PreferenceLink(stringResource(if (updates.play) R.string.open_play else R.string.open_release)) {
             context.openPublicPage(if (updates.play) PlayListing else ReleasePage, updates.play)
         }
     }
     when (updates.status) {
-        CheckStatus.CHECKING -> LinearProgressIndicator(Modifier.fillMaxWidth())
         CheckStatus.CURRENT -> Text(stringResource(R.string.update_current))
         CheckStatus.FAILED -> Text(stringResource(R.string.update_failed), color = MaterialTheme.colorScheme.error)
         CheckStatus.AVAILABLE -> Text(stringResource(R.string.update_available))

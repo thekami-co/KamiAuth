@@ -79,9 +79,8 @@ internal fun IconPackPreference(vm: IconViewModel = hiltViewModel()) {
             catch (_: android.content.ActivityNotFoundException) { vm.pickerUnavailable() }
             catch (_: SecurityException) { vm.pickerUnavailable() }
         }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy) {
-            Text(stringResource(R.string.import_icon_pack))
+            if (busy) com.auth.thekami.ui.components.BusyIcon() else Text(stringResource(R.string.import_icon_pack))
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         index.packs.forEach { pack ->
             ListItem(headlineContent = { Text(pack.definition.name) }, supportingContent = { Text("v${pack.definition.version}") },

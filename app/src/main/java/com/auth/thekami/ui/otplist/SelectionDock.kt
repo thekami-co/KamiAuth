@@ -45,7 +45,7 @@ internal fun SelectionDock(accounts: List<OtpAccount>, busy: Boolean, error: Str
             color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
             Column(Modifier.animateContentSize().heightIn(max = limit).verticalScroll(rememberScrollState()).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) LoadingHint(R.string.loading_transfer)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (single != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionTile(R.string.account_menu_edit, !busy, { onOpen(single.id, AccountAction.EDIT) }) { Icon(painterResource(R.drawable.ic_pencil_line), null) }

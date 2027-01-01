@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -24,6 +26,27 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class VaultMigrationTest {
+    @Test fun onlyHomeCanReceiveAnEarlyPageAndItRespectsPinnedOrder() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()
+        try {
+            val vault = OtpAccountRepositoryImpl(db, db.otpAccountDao(), AesGcmCipher(KeystoreManager()), OtpAuthUriBuilder(), OtpAuthUriParser())
+            val saved = List(9) { i ->
+                val otp = OtpAuthUri(OtpType.TOTP, "fixture-$i", "Example", "MZXW6")
+                (vault.addAccount(otp) as StorageResult.Success).value
+            }
+            vault.setPinned(saved.last().id, true)
+            val pages = kotlinx.coroutines.withTimeout(10_000L) { vault.observeHome().take(2).toList() }
+            val backup = vault.observeVault().first()
+            assertEquals(saved.size, backup.accounts.size)
+            assertTrue(pages.first().partial)
+            assertEquals(saved.last().id, pages.first().vault.accounts.first().id)
+            assertEquals(backup.accounts.take(6), pages.first().vault.accounts)
+            assertFalse(pages.last().partial)
+            assertEquals(backup, pages.last().vault)
+        } finally { db.close() }
+    }
+
     @Test fun metadataMergeDoesNotRollBackAnAdvancedCounter() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, KamiAuthDatabase::class.java).build()

@@ -56,13 +56,19 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val list = key(query) { rememberLazyListState() }
+    val list = rememberLazyListState()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val index = remember(context, LocalConfiguration.current, settings.lockMethod, settings.pinBiometric) {
         settingsSearchIndex(context, settings.lockMethod, android.os.Build.VERSION.SDK_INT, settings.pinBiometric)
     }
     val results = remember(index, query) { index.searchFor(query) }
+    fun changeQuery(value: String) {
+        val next = value.take(128)
+        if (query == next) return
+        query = next
+        list.requestScrollToItem(0)
+    }
     LifecycleResumeEffect(Unit) {
         if (query.isEmpty()) { focus.requestFocus(); keyboard?.show() }
         onPauseOrDispose { keyboard?.hide() }
@@ -101,9 +107,8 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
                     top - 12.dp.toPx() - size.height / 2f) * p
             }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.size(24.dp), tint = colors.onSurface)
-                VerticalDivider(Modifier.padding(horizontal = 14.dp).height(20.dp),
-                    color = colors.onSurface.copy(alpha = .22f))
-                BasicTextField(query, { query = it.take(128) },
+                Spacer(Modifier.width(12.dp))
+                BasicTextField(query, ::changeQuery,
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp).focusRequester(focus)
                         .onPreInterceptKeyBeforeSoftKeyboard { event ->
                             val key = event.nativeKeyEvent
@@ -114,28 +119,29 @@ internal fun SettingsSearch(settings: AppSettings, close: () -> Unit, open: (Set
                         }
                         .semantics { contentDescription = label },
                     singleLine = true, cursorBrush = SolidColor(colors.primary),
-                    textStyle = MaterialTheme.typography.titleLarge.copy(color = colors.onSurface),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     decorationBox = { input ->
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) Text(label, style = MaterialTheme.typography.titleMedium,
+                            if (query.isEmpty()) Text(label, style = MaterialTheme.typography.bodyLarge,
                                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             input()
                         }
                     })
                 if (query.isNotEmpty()) IconButton({
-                    query = ""
+                    changeQuery("")
                     focus.requestFocus()
                     keyboard?.show()
                 }) { Icon(painterResource(R.drawable.ic_x), stringResource(R.string.clear_search)) }
+                else Spacer(Modifier.width(48.dp))
             }
             HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.graphicsLayer {
                 alpha = (1f - closed() * 3f).coerceIn(0f, 1f)
             })
             LazyColumn(Modifier.fillMaxWidth().weight(1f).scrollFeedback().graphicsLayer {
                 alpha = (1f - closed() * 2.5f).coerceIn(0f, 1f)
-                translationY = 32.dp.toPx() * closed()
+                translationY = 12.dp.toPx() * closed()
             }, state = list, userScrollEnabled = list.canScrollBackward || list.canScrollForward,
                 contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
                 if (query.isBlank()) {

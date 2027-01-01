@@ -37,7 +37,9 @@ private val preferenceTargets = listOf(
 internal data class SearchEntry(
     val id: String, val title: String, val section: String, val icon: Int,
     val keywords: String, val page: SettingsPage? = null
-)
+) {
+    val searchable = SearchTerms(title, "$section $keywords")
+}
 
 internal fun settingsSearchIndex(context: Context, lock: LockMethod, sdk: Int, pinBiometric: Boolean = false): List<SearchEntry> = buildList {
     for (target in preferenceTargets) {
@@ -75,24 +77,5 @@ internal fun settingsSearchIndex(context: Context, lock: LockMethod, sdk: Int, p
             "${context.getString(R.string.github_title)} GitHub source available licenses licences credits"))
 }
 
-private val spaces = Regex("\\s+")
-private fun String.normalized() = trim().lowercase().replace('–', '-').replace(spaces, " ")
-
 /** A direct label match (e.g. Trash) comes before a shortcut or a keyword match. */
-internal fun List<SearchEntry>.searchFor(query: String): List<SearchEntry> {
-    val phrase = query.normalized()
-    if (phrase.isBlank()) return emptyList()
-    val words = phrase.split(' ')
-    return mapNotNull { item ->
-        val label = item.title.normalized()
-        val terms = "$label ${item.section} ${item.keywords}".normalized()
-        val rank = when {
-            label == phrase -> 0
-            label.startsWith(phrase) -> 1
-            words.all { it in label } -> 2
-            words.all { it in terms } -> 3
-            else -> return@mapNotNull null
-        }
-        rank to item
-    }.sortedBy { it.first }.map { it.second }
-}
+internal fun List<SearchEntry>.searchFor(query: String) = rankedMatches(query) { it.searchable }

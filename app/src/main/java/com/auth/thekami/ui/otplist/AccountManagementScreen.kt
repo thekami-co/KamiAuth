@@ -62,7 +62,7 @@ internal fun AccountManagementScreen(trash: Boolean, onBack: () -> Unit, openAcc
     }) {
         Column(Modifier.fillMaxSize().padding(horizontal = PageGutter)) {
             error?.let { Text(it, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
-            if (busy || (deleted == null && report == null && error == null)) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy || (deleted == null && report == null && error == null)) LoadingHint()
             when {
                 deleted != null -> TrashList(deleted, showNames, query, { query = it.take(256) }, busy, vm::restore) { id ->
                     pending = ConfirmAction(R.string.erase_question, R.string.erase_account) { vm.erase(id) }

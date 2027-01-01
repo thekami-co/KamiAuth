@@ -122,7 +122,7 @@ fun BackupScreen(onBack: () -> Unit, onImported: (() -> Unit)? = null, lastBacku
         if (state.progress != null) OutlinedButton(viewModel::reset, enabled = ready) {
             Text(stringResource(R.string.reset_qr_transfer))
         }
-        if (qr.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (qr.isLoading) LoadingHint(R.string.loading_qr)
 
         if (!setup) PreferenceGroup(stringResource(R.string.backup_title)) {
             PreferenceAnchor("create", target) {
@@ -235,7 +235,7 @@ private fun PasteOtpDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
 
 @Composable
 internal fun TransferFeedback(state: TransferState) {
-    if (state.busy) LinearProgressIndicator()
+    if (state.busy && state.passwordFormat == null) LoadingHint(R.string.loading_transfer)
     state.progress?.let { Text(it) }
     state.message?.let { Text(it, color = if (state.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
 }
@@ -333,14 +333,13 @@ internal fun PasswordDialog(title: String, confirmPassword: Boolean, cancel: () 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (password.length > 256 || repeat.length > 256) Text(stringResource(R.string.password_max), color = MaterialTheme.colorScheme.error)
                 else if (confirmPassword && repeat.isNotEmpty() && password != repeat) Text(stringResource(R.string.password_mismatch), color = MaterialTheme.colorScheme.error)
-                if (busy) LinearProgressIndicator()
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
             TextButton({ val value = password; password = ""; repeat = ""; submit(value) },
                 enabled = !busy && password.length <= 256 && if (confirmPassword) password.isNotBlank() && password.length >= 8 && password == repeat else password.isNotEmpty()) {
-                Text(stringResource(R.string.continue_action))
+                if (busy) BusyIcon() else Text(stringResource(R.string.continue_action))
             }
         }, dismissButton = { TextButton(cancel, enabled = !busy) { Text(stringResource(R.string.cancel_account_action)) } })
 }

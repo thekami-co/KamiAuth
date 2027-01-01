@@ -3,6 +3,8 @@ package tech.thekami.kamiauth.storage.data
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import tech.thekami.kamiauth.storage.domain.IconReference
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +28,7 @@ import tech.thekami.kamiauth.storage.domain.StorageError
 import tech.thekami.kamiauth.storage.domain.StorageResult
 import tech.thekami.kamiauth.storage.domain.SelectionChange
 import tech.thekami.kamiauth.storage.domain.VaultSnapshot
+import tech.thekami.kamiauth.storage.domain.HomeSnapshot
 import tech.thekami.kamiauth.storage.domain.TrashedAccount
 import tech.thekami.kamiauth.storage.domain.TrashRetentionMillis
 import tech.thekami.kamiauth.storage.domain.model.OtpAccount
@@ -46,21 +49,33 @@ class OtpAccountRepositoryImpl @Inject constructor(
     private val uriParser: OtpAuthUriParser
 ) : OtpAccountRepository {
 
-    override fun observeVault(): Flow<VaultSnapshot> = kotlinx.coroutines.flow.flow {
+    override fun observeVault(): Flow<VaultSnapshot> = snapshots(false).map { it.vault }
+    override fun observeHome(): Flow<HomeSnapshot> = snapshots(true)
+
+    private fun snapshots(preview: Boolean): Flow<HomeSnapshot> = kotlinx.coroutines.flow.flow {
         // Per-collector only: Room invalidates the table even for copy statistics. Reuse
         // immutable content only for the same ID and identical ciphertext, never failed reads.
         var previous = emptyMap<String, Pair<ByteArray, OtpAccount>>()
+        var first = preview
         dao.observeAll().collect { rows ->
             val next = HashMap<String, Pair<ByteArray, OtpAccount>>(rows.size)
-            val accounts = rows.mapNotNull { row ->
+            val accounts = ArrayList<OtpAccount>(rows.size)
+            val context = currentCoroutineContext()
+            for ((index, row) in rows.withIndex()) {
+                context.ensureActive()
                 val cached = previous[row.id]?.takeIf { it.first.contentEquals(row.encryptedPayload) }?.second
                 val account = cached?.copy(createdAt = row.createdAt, pinned = row.pinned,
-                    lastUsedAt = row.lastUsedAt, usageCount = row.usageCount) ?: decode(row) ?: return@mapNotNull null
+                    lastUsedAt = row.lastUsedAt, usageCount = row.usageCount) ?: decode(row) ?: continue
                 next[row.id] = row.encryptedPayload to account
-                account
+                accounts.add(account)
+                // The DAO already orders pinned and custom rows. Never publish a mutable list.
+                if (first && accounts.size == 6 && index < rows.lastIndex) {
+                    emit(HomeSnapshot(VaultSnapshot(accounts.toList(), index + 1 - accounts.size), partial = true))
+                }
             }
+            first = false
             previous = next
-            emit(VaultSnapshot(accounts, rows.size - accounts.size))
+            emit(HomeSnapshot(VaultSnapshot(accounts, rows.size - accounts.size), partial = false))
         }
     }.flowOn(Dispatchers.IO)
 

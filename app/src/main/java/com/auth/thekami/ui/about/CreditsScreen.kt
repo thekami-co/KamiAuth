@@ -38,7 +38,7 @@ internal fun CreditsScreen(back: () -> Unit, index: Int? = null, open: (Int) -> 
     val current = index?.let { entries?.getOrNull(it) }
     VaultPage(current?.title ?: stringResource(R.string.credits_page), back) {
         when {
-            entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            entries == null -> LoadingHint()
             entries.isEmpty() || (index != null && current == null) ->
                 Text(stringResource(R.string.credits_error), color = MaterialTheme.colorScheme.error)
             current != null -> SelectionContainer {

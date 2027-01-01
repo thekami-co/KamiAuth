@@ -101,7 +101,6 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
         }
     }
     val selected by viewModel.selection.collectAsStateWithLifecycle()
-    val repeated = remember(vault.accounts) { repeatedIssuers(vault.accounts.map { it.otpAuthUri.issuer }) }
     val selecting = selected.isNotEmpty()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.message.collectAsStateWithLifecycle()
@@ -163,9 +162,10 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
                         bottom = bottomInset + if (search || selecting) 20.dp else 100.dp),
                     horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    if (vault.loading || vault.error != null || vault.unreadable > 0) item(span = { GridItemSpan(maxLineSpan) }) {
+                    val showStatus = if (vault.loading) accounts.isEmpty() else vault.error != null || vault.unreadable > 0
+                    if (showStatus) item(span = { GridItemSpan(maxLineSpan) }) {
                         when {
-                            vault.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            vault.loading -> com.auth.thekami.ui.components.LoadingHint(R.string.loading_vault)
                             vault.error != null -> Text(vault.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                             vault.unreadable > 0 -> Text(stringResource(R.string.unreadable_accounts, vault.unreadable), color = MaterialTheme.colorScheme.error)
                         }
@@ -197,14 +197,14 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
                         AccountCard(account.id, account.otpAuthUri, viewModel, settings.accountAppearance, settings.showUsername,
                             logoDomain = account.details.logoDomain, copyHaptics = settings.copyHaptics,
                             pinned = account.pinned, selected = account.id in selected,
-                            distinguish = account.otpAuthUri.issuer.orEmpty().trim().lowercase() in repeated,
+                            distinguish = vault.loading || account.otpAuthUri.issuer.orEmpty().trim().lowercase() in result.repeated,
                             onSelect = if (selecting) ({ toggle(account.id) }) else null,
                             onCopied = {
                                 viewModel.copied(account.id)
                                 if (settings.minimizeOnCopy) activity?.moveTaskToBack(true)
-                            }, onActions = { keyboard?.hide(); toggle(account.id) })
+                            }, onActions = if (vault.loading) null else ({ keyboard?.hide(); toggle(account.id) }))
                     }
-                    if (settings.showGestureHint && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (settings.showGestureHint && !vault.loading && !selecting && !search && accounts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.card_gestures), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)

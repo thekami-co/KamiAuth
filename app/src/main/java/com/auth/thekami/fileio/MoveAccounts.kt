@@ -68,7 +68,7 @@ internal fun MoveAccounts(vm: FileExportImportViewModel, qrOnly: Boolean, close:
                         }
                     }
                 }
-                rows == null -> LinearProgressIndicator(Modifier.padding(PageGutter))
+                rows == null -> LoadingHint(R.string.loading_accounts, Modifier.padding(PageGutter))
                 else -> TransferSelection(target, rows, settings?.showUsername == true, vm, qrOnly, send)
             }
         }

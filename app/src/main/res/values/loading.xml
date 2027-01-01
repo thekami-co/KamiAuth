@@ -1,0 +1,8 @@
+<resources>
+    <string name="loading_items">Loading…</string>
+    <string name="loading_vault">Opening vault…</string>
+    <string name="loading_accounts">Loading accounts…</string>
+    <string name="loading_qr">Preparing QR code…</string>
+    <string name="loading_transfer">Processing accounts…</string>
+    <string name="loading_update">Checking for updates…</string>
+</resources>

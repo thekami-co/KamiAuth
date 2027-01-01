@@ -92,13 +92,12 @@ internal fun OnboardingScreen(onFinish: () -> Unit, setup: SetupActions, busy: B
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val button = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp)
             if (choosing) {
-                TextButton(onFinish, button, enabled = !busy) { Text(stringResource(R.string.setup_later)) }
+                TextButton(onFinish, button, enabled = !busy) { if (busy) BusyIcon() else Text(stringResource(R.string.setup_later)) }
             } else {
                 Button({ touch.tick(); acknowledgeLogos(); choosing = true }, button, enabled = !busy) {
-                    Text(stringResource(R.string.continue_action))
+                    if (busy) BusyIcon() else Text(stringResource(R.string.continue_action))
                 }
             }
         }

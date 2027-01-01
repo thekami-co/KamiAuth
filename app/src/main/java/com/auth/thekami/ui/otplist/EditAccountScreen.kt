@@ -66,7 +66,7 @@ internal fun EditAccountScreen(id: String, onBack: () -> Unit, appearance: Accou
     val exit = if (action == AccountAction.EDIT) rememberFormExit(dirty, editBusy, onBack) else onBack
     VaultPage(title, exit) {
         if (account == null || entry == null) {
-            if (vault.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vault.loading) LoadingHint(R.string.loading_accounts)
             else Text(vault.error ?: stringResource(R.string.account_unavailable))
         } else if (action == AccountAction.EDIT) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -139,7 +139,8 @@ private fun AccountQrDialog(entry: OtpAuthUri, close: () -> Unit) {
             Text(stringResource(R.string.account_qr_warning))
             val bitmap = image
             if (bitmap != null) Image(bitmap.asImageBitmap(), stringResource(R.string.account_qr_description), Modifier.size(240.dp))
-            else if (ready) Text(stringResource(R.string.account_qr_error)) else LinearProgressIndicator()
+            else if (ready) Text(stringResource(R.string.account_qr_error)) else Box(Modifier.size(240.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center) { LoadingHint(R.string.loading_qr) }
         }
     }, confirmButton = { TextButton(close) { Text(stringResource(R.string.close_account_action)) } })
 }
