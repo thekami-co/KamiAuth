@@ -33,6 +33,7 @@
     </plurals>
     <string name="current_code">Current code</string>
     <string name="code_copied">Code copied</string>
+    <string name="clipboard_unavailable">Could not copy the code. Check clipboard access.</string>
     <string name="code_unavailable">Code unavailable</string>
     <string name="next_code">Next · %1$s</string>
     <string name="code_seconds_left">%1$ds</string>

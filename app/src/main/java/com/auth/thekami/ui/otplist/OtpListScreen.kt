@@ -104,18 +104,29 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
     val selecting = selected.isNotEmpty()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.message.collectAsStateWithLifecycle()
-    LaunchedEffect(accounts, selecting, vault.loading) {
-        if (selecting && !vault.loading && vault.error == null) viewModel.selection.value = selected.intersect(accounts.mapTo(hashSetOf()) { it.id })
+    LaunchedEffect(accounts, selecting, vault.loading, vault.error) {
+        if (selecting && !vault.loading) {
+            val visible = accounts.mapTo(hashSetOf()) { it.id }
+            viewModel.selection.value = viewModel.selection.value.intersect(visible)
+        }
     }
     fun toggle(id: String) {
-        if (busy) return
+        if (viewModel.busy.value || viewModel.query.value != result.query) return
         touch.tick()
-        viewModel.selection.value = if (id in selected) selected - id else selected + id
+        val ids = viewModel.selection.value
+        viewModel.selection.value = if (id in ids) ids - id else ids + id
     }
     val keyboard = LocalSoftwareKeyboardController.current
+    fun updateQuery(value: String) {
+        val next = value.take(256)
+        if (next == viewModel.query.value) return
+        viewModel.query.value = next
+        grid.requestScrollToItem(0)
+        actionsHidden = false
+    }
     val closeSearch = {
         keyboard?.hide()
-        viewModel.query.value = ""
+        updateQuery("")
         search = false
     }
     BackHandler(selecting || menu || search) {
@@ -129,7 +140,7 @@ internal fun OtpListScreen(settings: AppSettings, onSettings: () -> Unit,
         Box {
             if (selecting) SelectionHeader(selected.size, accounts.size, busy,
                 { viewModel.selection.value = accounts.mapTo(hashSetOf()) { it.id } }, { viewModel.selection.value = emptySet() })
-            else HomeToolbar(search, query, { viewModel.query.value = it.take(256) },
+            else HomeToolbar(search, query, ::updateQuery,
                 closeSearch, { touch.tick(); search = true }, { closeSearch(); onSettings() },
                 { touch.tick(); keyboard?.hide(); sorting = true })
             MenuShade(menu) { menu = false }

@@ -7,8 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,13 +27,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.auth.thekami.ui.components.LoadingHint
 import androidx.compose.ui.unit.dp
 import com.auth.thekami.qr.QrCodeGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class QrFrame(val index: Int, val bitmap: android.graphics.Bitmap?)
+
 @Composable
 fun ExportDialog(
     qrBatches: List<String>,
@@ -44,18 +50,23 @@ fun ExportDialog(
     standard: Boolean = false
 ) {
     val currentQr = qrBatches.getOrNull(currentBatchIndex)
-    var animated by remember { mutableStateOf(!standard) }
-    var bitmap by remember(currentQr) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(currentQr) {
-        failed = false
-        bitmap = currentQr?.let { withContext(Dispatchers.Default) { QrCodeGenerator.generate(it) } }
-        failed = bitmap == null
+    var animated by remember(qrBatches, standard) { mutableStateOf(!standard) }
+    // Keep the previous frame and its number together until the next frame is ready.
+    // Individual setup QRs belong to different accounts and must never carry over.
+    var frame by remember(qrBatches, standard) { mutableStateOf<QrFrame?>(null) }
+    val shown = frame?.takeIf { !standard || it.index == currentBatchIndex }
+    val ready = shown?.index == currentBatchIndex
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(qrBatches, currentBatchIndex, standard) {
+        val bitmap = currentQr?.let { withContext(Dispatchers.Default) { QrCodeGenerator.generate(it) } }
+        frame = QrFrame(currentBatchIndex, bitmap)
     }
-    LaunchedEffect(animated, currentBatchIndex, bitmap) {
-        if (animated && qrBatches.size > 1 && bitmap != null) {
-            delay(700)
-            onNext()
+    LaunchedEffect(animated, currentBatchIndex, shown, lifecycle) {
+        if (animated && ready && qrBatches.size > 1 && shown?.bitmap != null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                delay(700)
+                onNext()
+            }
         }
     }
 
@@ -67,7 +78,7 @@ fun ExportDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             ) {
-                val image = bitmap
+                val image = shown?.bitmap
                 if (image != null) {
                     Image(
                         bitmap = image.asImageBitmap(),
@@ -75,27 +86,32 @@ fun ExportDialog(
                         modifier = Modifier.size(240.dp)
                     )
                 } else {
-                    Text(if (failed) stringResource(R.string.qr_frame_failed) else stringResource(R.string.qr_preparing),
-                        modifier = Modifier.size(240.dp))
+                    Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
+                        if (ready) Text(stringResource(R.string.qr_frame_failed), textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.error)
+                        else LoadingHint(R.string.qr_preparing)
+                    }
                 }
 
                 if (qrBatches.size > 1) {
-                    if (!standard) TextButton({ animated = !animated }) { Text(if (animated) stringResource(R.string.pause_qr) else stringResource(R.string.resume_qr)) }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    FlowRow(
+                    if (!standard) TextButton({ animated = !animated }, enabled = ready && image != null) {
+                        Text(if (animated) stringResource(R.string.pause_qr) else stringResource(R.string.resume_qr))
+                    }
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        TextButton(onClick = onPrevious, enabled = currentBatchIndex > 0) {
-                            Text(stringResource(R.string.previous_frame))
+                        TextButton(onClick = { animated = false; onPrevious() }, modifier = Modifier.weight(1f), enabled = ready && currentBatchIndex > 0) {
+                            Text(stringResource(R.string.previous_frame), textAlign = TextAlign.Center)
                         }
                         Text(
-                            text = "${currentBatchIndex + 1} / ${qrBatches.size}",
+                            text = "${(shown?.index ?: currentBatchIndex) + 1} / ${qrBatches.size}",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         TextButton(
-                            onClick = onNext,
-                            enabled = currentBatchIndex < qrBatches.size - 1
+                            onClick = { animated = false; onNext() }, modifier = Modifier.weight(1f),
+                            enabled = ready && currentBatchIndex < qrBatches.size - 1
                         ) {
                             Text(stringResource(R.string.next_otp_label))
                         }

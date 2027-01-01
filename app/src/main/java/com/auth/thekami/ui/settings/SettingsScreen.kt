@@ -84,7 +84,11 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
     // Read the live flag on every exit, including a swipe started before Save.
     val safeBack: () -> Unit = { if (!viewModel.busy.value) onBack() }
     BackHandler(onBack = safeBack)
-    VaultPage(stringResource(page.title), safeBack) {
+    VaultPage(stringResource(page.title), safeBack, actions = {
+        if (busy && page == SettingsPage.SECURITY) {
+            LoadingHint(R.string.settings_saving, Modifier.widthIn(max = 148.dp).padding(end = 12.dp))
+        }
+    }) {
         when (page) {
             SettingsPage.INDEX, SettingsPage.SEARCH -> Unit
             SettingsPage.FAQ -> OfflineGuide()
@@ -99,11 +103,6 @@ internal fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onAbout: 
                 biometricChange = it; verifyLock = true
             }
         }
-    }
-    if (busy && page == SettingsPage.SECURITY) {
-        AlertDialog(onDismissRequest = {}, confirmButton = {},
-            title = { Text(stringResource(R.string.settings_saving)) },
-            text = { Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) { BusyIcon() } })
     }
     error?.let { message ->
         AlertDialog(onDismissRequest = viewModel::clearError, text = { Text(message) },

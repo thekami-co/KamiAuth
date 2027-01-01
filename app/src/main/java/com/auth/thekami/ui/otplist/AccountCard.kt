@@ -2,6 +2,7 @@ package com.auth.thekami.ui.otplist
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.Build
 import android.os.PersistableBundle
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -70,17 +71,28 @@ internal fun AccountCard(id: String, entry: OtpAuthUri, viewModel: OtpListViewMo
     }
     val context = LocalContext.current
     val view = LocalView.current
-    val copy: () -> Unit = {
-        if (current != null) {
-            val clip = ClipData.newPlainText(context.getString(R.string.current_code), current)
-            clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-            context.getSystemService(ClipboardManager::class.java)?.let {
-                it.setPrimaryClip(clip)
-                if (copyHaptics) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
-                onCopied()
-            }
+    val copy: () -> Unit = copyCode@{
+        // A tap can land after rollover but before the next rendered clock tick.
+        val code = (viewModel.codes.generate(entry) as? OtpResult.Success)?.value?.value
+        if (code == null) {
+            Toast.makeText(context, R.string.code_unavailable, Toast.LENGTH_SHORT).show()
+            return@copyCode
         }
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        if (clipboard != null) {
+            val clip = ClipData.newPlainText(context.getString(R.string.current_code), code)
+            clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            try {
+                clipboard.setPrimaryClip(clip)
+            } catch (_: SecurityException) {
+                Toast.makeText(context, R.string.clipboard_unavailable, Toast.LENGTH_SHORT).show()
+                return@copyCode
+            }
+            if (copyHaptics) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            // Android 13+ already confirms the copy in the system clipboard overlay.
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
+            onCopied()
+        } else Toast.makeText(context, R.string.clipboard_unavailable, Toast.LENGTH_SHORT).show()
     }
     val issuer = entry.issuer?.trim()?.takeIf { it.isNotEmpty() }
     val title = accountLabel(issuer, entry.accountName, showUsername, stringResource(R.string.hidden_account_label, id.take(6)), distinguish)
