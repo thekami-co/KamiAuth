@@ -1,112 +1,158 @@
-# KamiAuth
+<h1 align="center">KamiAuth</h1>
 
-**An offline-first two-factor authenticator for Android 8.0 and newer.** KamiAuth generates time-based (TOTP) and counter-based (HOTP) sign-in codes on your phone. You don't need a KamiAuth account, a network connection or a cloud service to use your vault.
+<p align="center">
+  An open-source two-factor authenticator for Android.<br>
+  Your encrypted vault stays on your phone. Generate codes offline, without a KamiAuth account.
+</p>
 
-[Download the APK](https://github.com/thekami-co/KamiAuth/releases/latest) · [Google Play](https://play.google.com/store/apps/details?id=com.auth.thekami) · [How to use KamiAuth](https://blog.thekami.tech/posts/kamiauth-how-to-use) · [Report a bug](https://github.com/thekami-co/KamiAuth/issues) · [Contribute](#contributing)
+<p align="center">
+  <a href="https://github.com/thekami-co/KamiAuth/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/thekami-co/KamiAuth?label=release&amp;color=42651a"></a>
+  <a href="https://github.com/thekami-co/KamiAuth/actions/workflows/ci.yml"><img alt="Android CI" src="https://github.com/thekami-co/KamiAuth/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Android 8.0 or newer" src="https://img.shields.io/badge/Android-8.0%2B-42651a">
+  <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-416277"></a>
+</p>
 
-**Open source:** KamiAuth is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
+<p align="center">
+  <strong><a href="https://github.com/thekami-co/KamiAuth/releases/latest">Download the APK</a></strong> ·
+  <a href="https://blog.thekami.tech/posts/kamiauth-how-to-use">User guide</a> ·
+  <a href="#back-up-and-restore">Backup and recovery</a> ·
+  <a href="#import-compatibility">Supported imports</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
 
-**Moving from another authenticator?** [Check the supported formats](#import-compatibility) and keep your old authenticator until you have successfully signed in with KamiAuth.
+KamiAuth supports time-based (TOTP) and counter-based (HOTP) codes. Scan a setup QR code, enter a key manually or import existing accounts. When a site asks for a code, tap its card to copy it.
+
+There is no automatic vault sync. You decide where to save your encrypted backups. See [Security and privacy](#security-and-privacy) for details on logo requests, update checks and scanner diagnostics.
+
+## App previews
+
+*Illustrations based on the v4.0.9 interface, with sample accounts and codes. Select any image to enlarge it.*
+
+<p align="center">
+  <a href="docs/screenshots/01-security.png"><img src="docs/screenshots/01-security.png" width="32%" alt="Security settings with a PIN, immediate locking and biometric unlock"></a>
+  <a href="docs/screenshots/02-next-code.png"><img src="docs/screenshots/02-next-code.png" width="32%" alt="Home cards show the current code and a preview of the next time-based code"></a>
+  <a href="docs/screenshots/03-import.png"><img src="docs/screenshots/03-import.png" width="32%" alt="Review an encrypted Aegis import with three new accounts and one duplicate"></a>
+</p>
+<p align="center">
+  <a href="docs/screenshots/04-export.png"><img src="docs/screenshots/04-export.png" width="24%" alt="Choose another authenticator and check whether the transfer uses QR codes, encrypted files or plain files"></a>
+  <a href="docs/screenshots/05-search.png"><img src="docs/screenshots/05-search.png" width="24%" alt="Search for the work tag to find matching accounts"></a>
+  <a href="docs/screenshots/06-pin.png"><img src="docs/screenshots/06-pin.png" width="24%" alt="Select two accounts to pin them above the rest of the list"></a>
+  <a href="docs/screenshots/07-open-source.png"><img src="docs/screenshots/07-open-source.png" width="24%" alt="About KamiAuth with the GitHub source code link and third-party credits"></a>
+</p>
+
+**Open source under [GPL-3.0-only](LICENSE).** Explore [how codes are generated](otp/src/main), inspect [local storage](storage/src/main) or [build KamiAuth yourself](#build-from-source). To find this repository from the app, open **About KamiAuth → Curious? Peek at our code!**
+
+## Features
+
+- **One-tap copy.** See when a time-based code expires and preview the next one. For HOTP, copying leaves the counter unchanged. Choose **Advance counter** only when the service needs the next code.
+- **Account organization.** Search by service, account or tag. Pin favorites, sort by usage or date, or drag cards into a custom order. Long-press to select multiple accounts and tag them together.
+- **App lock.** Choose a four- or six-digit PIN, an app password or supported Android authentication. Set how soon the vault locks after you leave.
+- **Portable backups.** Save active accounts, notes and tags in password-encrypted Aegis JSON files. Review duplicates and counter conflicts before importing.
+- **Display and shortcuts.** Choose Device, Light or Dark, adjust spacing and install ZIP icon packs. Android 12+ supports wallpaper colors. Add the KamiAuth Quick Settings tile for faster setup.
+- **Trash.** Restore a deleted entry for up to 30 days. Deleting a card does not disable two-factor authentication at the service.
 
 ## Install and update
 
-| Where you installed it | How to update |
-| --- | --- |
-| Google Play | Use Google Play or the in-app update prompt. Play Store settings control automatic installation. |
-| GitHub Releases | Open **Assets** on the [latest release](https://github.com/thekami-co/KamiAuth/releases/latest), download `KamiAuth-v<version>.apk` and open it on your phone. Install updates over the existing app. |
+KamiAuth requires **Android 8.0 (API 26) or newer**. The application ID is `com.auth.thekami`.
 
-The `.aab` is an Android App Bundle for distribution. The source archives are for developers. Neither is a phone installer.
+1. Open the [latest GitHub release](https://github.com/thekami-co/KamiAuth/releases/latest) and expand **Assets**.
+2. Download the file ending in `.apk` and open it on your phone. The `.aab` is for store distribution.
+3. For updates, install the new APK over the existing app. If you installed through Google Play, update through that channel instead.
 
-**If Android reports a signature mismatch, stop.** Don't uninstall the app or clear its data. Make an encrypted backup and check that the update came from the same distribution channel. Uninstalling can permanently remove your local vault.
+> [!IMPORTANT]
+> If Android reports a signature mismatch, keep the working installation. Uninstalling or clearing storage removes your local vault. Verify the download source and make a secure backup before changing installations.
 
 ## Add your first account
 
-1. On the website or app you're protecting, open its security settings and choose **Authenticator app** for two-factor authentication. Save any recovery codes somewhere safe.
-2. In KamiAuth, tap **Continue** and scan the setup QR, pick a saved QR image, or select **Enter manually** and enter the setup key. If you're migrating, choose **Import or restore** instead.
-3. Check the service and account details, then save. Tap the account card to copy the current code and enter it on the service to finish enrollment.
-4. [Make an encrypted backup](#back-up-and-restore) before relying on this phone as your only authenticator.
+1. In the service you want to protect, open its security settings and choose **Authenticator app** for two-factor authentication. Keep the setup page open.
+2. In KamiAuth, tap **+ → Scan QR code**. If the QR is on this phone, choose **Import from gallery** or use **Enter details manually** with the service's setup key.
+3. Check the service and account labels, then save. Tap the card and enter the current code on the service's setup page. Wait for the service to confirm that 2FA is enabled.
+4. Store the service's recovery codes somewhere safe outside the phone. Then [back up your vault](#back-up-and-restore).
 
-## Everyday use
+Already have an authenticator? Choose **Import or restore** during setup or **Import accounts** on empty Home. Keep the original authenticator until you've verified the new one.
 
-| Task | What to do |
+### Everyday controls
+
+| To… | Do this |
 | --- | --- |
-| Copy a code | Tap a card. TOTP codes refresh with time. Copying an HOTP code does not advance its counter; advance it explicitly when needed. |
-| Manage accounts | Touch and hold a card to select it. Edit, share or show a QR for one account. Choose **More** or select multiple cards to pin, tag or move them to Trash together. |
-| Find and organize | Search by service, account or tag. Sort by name, usage or date, or choose **Custom** to arrange cards yourself. Review duplicates in **Settings → Data & Backup**. |
-| Change the layout | In **Settings → Theme**, choose Device, Dark or Light. All three support wallpaper colors on Android 12+. Adjust card spacing, labels and logos here too. Supported Android 13+ launchers can theme the Keytail app icon. |
-| Control visibility | In **Settings → General**, choose whether to show usernames, current codes and next codes. Hiding the current code also hides the next one. Configure haptics, startup search and minimize-on-copy here. |
-| Add accounts quickly | Edit Android Quick Settings and add **KamiAuth** (the cat with a plus). Tap the tile to scan a QR, choose an image or enter a setup key. |
-| Open Settings | Swipe right on Home or tap the menu icon. Tap **Search settings** to type or pick a suggestion. Pull down from the top of the results or use Android Back to return to the menu. Swipe left on the menu to return to Home. |
-| Go back one page | On a Settings subpage or account screen, drag right to preview the previous page. Drag back to cancel, or release past halfway to return. You can also use the Back button. |
-| Reach Trash and Recovery | Scroll down the list to shrink the floating buttons, then reverse direction to bring them back. Hide the Trash shortcut in **Settings → General**. Open **Settings → Recovery** or search for Recovery in Settings. |
-| Undo a deletion | Open **Settings → Data & Backup → Trash** and restore the account within 30 days. Emptying Trash or permanently deleting an entry cannot be undone in the app. |
+| Open Settings | Swipe right on Home or tap the menu. Use **Search settings** to jump to a control. Pull down from the top of the results or press Back to close search. |
+| Edit or transfer one account | Long-press its card and choose **Edit**, **Share** or **Show QR**. A setup QR contains the reusable key. Keep it private. |
+| Move cards | Open **Sort accounts → Reorder accounts**. Drag a handle or tap a row to enter a position. **Save order** switches to Custom. Pinned cards stay above other cards. |
+| Hide details | In **Settings → General**, hide account names or codes. Hidden names no longer match searches on Home or in Trash. A masked card still copies its current code. |
+| Change copy behavior | In **General**, configure copy vibration, focus search at startup or minimize after copying from Home. Usage-based sorting counts copies, not successful sign-ins. |
+| Recover a deleted entry | Open **Settings → Data & Backup → Trash**. Permanent deletion and **Empty Trash** cannot be undone. |
 
 ## Back up and restore
 
-KamiAuth has no automatic cloud backup. A backup is a **snapshot**: make a new one after adding accounts or changing important details.
+KamiAuth has no automatic cloud sync. A backup is a snapshot. Make a new one after adding accounts, replacing setup keys or changing important details.
 
-1. Open **Settings → Data & Backup → Create secure backup**. Choose a strong backup password and save the encrypted Aegis vault. The `.json` extension describes the container; account data inside it is encrypted.
-2. Keep a copy away from the phone and store the password separately. Large vaults use numbered files with a common set identifier. Save **every part** separately and keep them together. If you cancel or a part cannot be verified, keep your previous backup and start again.
-3. On the destination device, choose **Import or restore** during setup, or **Settings → Data & Backup → Import accounts**. Select the file, enter the backup password and review the entries before saving. Older `.kami` backups still work here.
-4. For a numbered backup, repeat import for each part using the same password. New sets display an identifier and session progress in review. Check the set even if files have been renamed. Verify sign-in before erasing the original device.
+1. On the original phone, open **Settings → Data & Backup → Create secure backup**. Choose a unique password and store it separately from the file.
+2. Save the encrypted Aegis JSON outside the phone. For large vaults, save **every numbered part** separately. Wait for verification to finish before replacing your previous backup.
+3. On the destination phone, choose **Import accounts**. Open each part with the backup password. Check the set identifier and part numbers to avoid mixing backups.
+4. Review the results, compare account labels and test sign-in while you still have the old phone. For HOTP, confirm the counter against the working device and use one copy going forward.
 
-The file includes active OTP accounts, notes and tags. It does not include Trash, app preferences or custom icons. **The backup password is separate from the app lock.** There is no password reset for an encrypted backup. If you lose access to both the vault and its backup, use each service's recovery codes or contact that service.
-
-## App PIN
-
-In **Security → Unlock method**, choose **PIN** and confirm six digits or switch to four. Hold backspace to clear the keypad. Repeated mistakes increase the wait between attempts. If you enable biometric unlock, enrolled biometrics can also confirm exports and PIN changes. Android chooses the available biometric. Without a working unlock method, use your separate encrypted backup on another device.
+Backups include active account credentials, OTP settings, notes and tags. Trash, app lock settings, custom icons, logo domains, pinned status and usage history stay local. **Your app PIN does not unlock a backup.** TheKami cannot recover the backup password or a lost vault.
 
 ## Import compatibility
 
-**Import accounts** opens the file picker directly. KamiAuth reads the contents locally and asks for a password when needed. Encrypted andOTP files have no unique signature; confirm the source if prompted. Review skipped, invalid and duplicate entries before you retire the source app.
+KamiAuth detects supported files locally and prompts for a password when needed. Each file can contain up to **2,000 entries** and must be **4 MiB or smaller**. Use the scanner for QR transfers.
 
 | Source | Supported input |
 | --- | --- |
-| KamiAuth | Encrypted `.kami` v1, KamiAuth JSON v1 and KamiAuth transfer QR codes |
-| Standard OTP | `otpauth://` setup links, QR codes or text with one URI per line |
-| Google Authenticator | Scan every QR in a transfer, in any order. Review all accounts together after the last missing part arrives. |
-| Ente Auth | TXT, printable HTML with embedded QR images and encrypted JSON v1 |
-| 2FAS | Plain JSON schemas 1–4 or password-protected v4 |
-| Aegis | Vault v1 JSON with database versions 1–3; encrypted vaults need a password slot |
-| Proton Authenticator | Version 1 exports, plain or encrypted |
-| andOTP | Plain JSON and supported current or legacy encrypted binary backups |
-| FreeOTP+ | JSON export |
-| Bitwarden | Supported OTP fields in unencrypted JSON or CSV exports |
+| KamiAuth | Current encrypted Aegis backups, legacy encrypted `.kami` v1, KamiAuth JSON v1 and animated transfer QRs |
+| Standard OTP | `otpauth://` setup links, QR codes and text files with one link per line |
+| Google Authenticator | Transfer QRs, including multi-part batches. Scan every part from the same export. |
+| Aegis | Plain or password-encrypted v1 JSON, database versions 1–3 |
+| 2FAS | Plain JSON schemas 1–4 and password-protected v4 |
+| Ente Auth | Text, printable HTML with embedded QR images and encrypted JSON v1 on devices with enough memory |
+| Proton Authenticator | Plain or encrypted v1 exports |
+| andOTP | Plain JSON and supported current or legacy encrypted binary backups. Confirm the source if prompted. |
+| FreeOTP+ | JSON exports |
+| Bitwarden password manager | OTP fields in unencrypted vault JSON or CSV. The source file can also contain passwords. |
 
-**Review next issue** takes you to ambiguous entries. If an export contains conflicting HOTP counters, choose the entry matching the original device or skip the group. Existing counters are never advanced by import. For an exact duplicate, you can opt in to merging new notes and tags; keeping existing details is the default.
+Choose **Review next issue** to resolve ambiguous labels or conflicting copies. For differing HOTP counters, choose the matching entry or skip the group. Import does not overwrite an existing counter. For an exact duplicate, you can opt in to merging eligible notes and tags.
 
-Each imported file is limited to **4 MiB** and **2,000 entries**. Use **Create secure backup** for larger vaults: the app splits them into independently encrypted files that fit both limits. Direct Authy and Microsoft Authenticator vault imports, push approvals and passkeys aren't supported.
+Direct Authy and Microsoft Authenticator vault imports, Steam codes, push approvals and passkeys are unsupported. If a service does not offer a compatible export, use its security settings to enroll a new authenticator.
 
 ### Moving accounts to another app
 
-In **Settings → Data & Backup → Export accounts**, choose the destination and review your selection. Aegis and Proton use an encrypted Aegis file. For 2FAS, FreeOTP+ and Bitwarden choose Aegis in the receiving app. Ente uses text links and andOTP uses its own plain backup. These unprotected files require confirmation. For Google Authenticator or another QR scanner, scan one setup code at a time. The animated multi-frame transfer is for KamiAuth only.
+Under **Settings → Data & Backup**, choose **Export accounts** and select the destination. For another KamiAuth device, use **Transfer by QR → Send to KamiAuth** and scan the entire sequence.
 
-Compare the number of accounts, labels, codes and HOTP counters before retiring the original. In particular, Bitwarden Authenticator’s Aegis importer can reject a file with HOTP. The 2FAS Android Aegis importer can skip TOTP periods outside 10, 30, 60 and 90 seconds or digits outside 6–8. Support varies by version. Plaintext exports omit private notes, tags and logo settings.
+| Destination | Format |
+| --- | --- |
+| Aegis, Proton Authenticator | Password-encrypted Aegis JSON |
+| 2FAS, FreeOTP+, Bitwarden Authenticator | Unencrypted Aegis JSON |
+| Ente Auth | Unencrypted setup links in a text file |
+| andOTP | Unencrypted andOTP JSON |
+| Google Authenticator, other authenticator apps | Individual setup QRs |
 
-**Setup links, transfer QR codes and plaintext exports can contain reusable secrets.** Anyone who obtains them may be able to generate future codes. A Bitwarden export can also contain passwords. Use a trusted device, avoid sharing screenshots and remove unneeded plaintext copies after migration.
+The Google destination supports six-digit SHA-1 TOTP with a 30-second period. Bitwarden Authenticator's Aegis importer excludes HOTP. For 2FAS, check for 6–8 digits, TOTP periods of 10, 30, 60 or 90 seconds and HOTP counters up to 2,147,483,647. Receiving app versions vary. Compare codes before retiring the source.
+
+> [!WARNING]
+> Setup links, transfer QRs and plain exports can expose reusable keys. A `.json` extension alone does not mean a file is encrypted. Delete temporary copies after verifying the transfer, including copies in synced folders and provider trash.
 
 ## Security and privacy
 
-- **Vault:** KamiAuth stores encrypted account data locally in Room. Android Keystore protects the device key used for AES-256-GCM encryption. New Aegis v1 backups use scrypt and AES-256-GCM. Legacy `.kami` v1 backups use PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-GCM.
-- **App lock:** On a new installation, app lock is off and screenshot protection is on. Choose **Settings → Security → Unlock method** to set an app password or a supported device authentication method. Configure auto-lock and recent-apps privacy there. Keep a backup before changing access settings.
-- **Camera and files:** Camera access is for QR scanning. You can enter a key manually or select a QR image instead. Android's file picker lets you choose where to read and save backups.
-- **Website logos:** Downloads are automatic. On first setup or upgrade, KamiAuth shows a notice before loading account logos. The previous download switch no longer applies. KamiAuth matches service names locally using [2FA Directory](https://2fa.directory/) data. For cards displaying logos, it requests missing images from `icons.bitwarden.net` for matched domains or the website domain you enter under advanced account options. This reveals the domain and your IP address to that service. The request does not include the account name, password, setup key or OTP. Downloaded images are kept in private app storage for offline use and survive clearing the cache. Clearing app data or uninstalling removes them. Domain overrides and downloaded logos are not part of `.kami` backups.
-- **Network:** Automatic update checks are on by default. Play installations use Google Play; other installations check the public GitHub latest-release endpoint. These checks do not send vault entries, OTP codes or keys. Turn them off in **Settings → App updates**. External help and project links open outside KamiAuth.
+- **Local storage.** Account payloads in Room use AES-256-GCM with an Android Keystore key. Ordering, copy counts, timestamps, preferences and icon files are not covered by the same payload encryption. Secure backups use scrypt and AES-256-GCM.
+- **Access controls.** App lock is off and screenshot protection is on by default. Open **Settings → Security → Unlock method** to enable a lock. Repeated incorrect PINs increase the wait between attempts. Biometric availability depends on Android and device enrollment.
+- **Camera and clipboard.** Camera access is optional. QR recognition runs locally. The bundled Google ML Kit SDK can send technical diagnostics and usage metrics to Google. Copied codes are marked sensitive; clipboard clearing depends on Android and other software.
+- **Website logos.** KamiAuth uses [2FA Directory](https://2fa.directory/) data to match services locally. Missing logos are requested automatically from `icons.bitwarden.net`. The provider sees the requested domain and IP address. Avoid private domains. Downloaded icons remain in private storage for offline use.
+- **Updates and files.** Automatic update checks are on by default. Play installations use Google Play; others check GitHub Releases. Change this in **Settings → App updates**. A cloud folder selected in Android's file picker may sync your backup.
 
-[Privacy policy](https://blog.thekami.tech/posts/kamiauth-privacy-policy) · [Terms of service](https://blog.thekami.tech/posts/kamiauth-terms)
+[Detailed user guide](https://blog.thekami.tech/posts/kamiauth-how-to-use) · [Privacy Policy](https://blog.thekami.tech/posts/kamiauth-privacy-policy) · [Terms of Service](https://blog.thekami.tech/posts/kamiauth-terms) · [How authenticator apps work](https://blog.thekami.tech/posts/how-authenticator-apps-work)
 
 ## Troubleshooting
 
-| Problem | Try this |
+| Problem | What to check |
 | --- | --- |
-| A time-based code is rejected | Enable automatic date and time on Android. Confirm the account, wait for a fresh code and check that enrollment was completed on the service. |
-| An HOTP code is rejected | Check whether another device advanced the counter. Use the service's resynchronization or recovery process rather than repeatedly advancing it. |
-| An Ente backup needs 1,024 MiB | Some files require that much RAM for password verification. Close other apps and retry, or use a trusted device with more RAM. Free disk space does not replace RAM. |
-| A backup won't open | Check the source format, export version and **backup** password. Keep the original file and old authenticator. Do not send either your file or password to support. |
+| A time-based code is rejected | Enable automatic date and time in Android. Confirm the login and try a fresh code, including leading zeroes. |
+| A counter-based code is rejected | Check whether another device advanced the counter. Follow the service's resynchronization instructions rather than repeatedly advancing it. |
+| A backup won't open | Confirm the file format, password and part number. Some encrypted Ente files require 1,024 MiB of available memory. Keep the original file. |
+| The phone is lost or the vault is inaccessible | Restore an encrypted backup on a trusted device or use each service's recovery process. Revoke access on the lost device and replace exposed setup keys. |
 
 ## Build from source
 
-Use **JDK 17**, **Android SDK Platform 36** and the included Gradle wrapper. Install Android SDK command-line tools and accept the SDK licenses. The app pins **NDK 27.2.12479018** for native build tooling. Set `ANDROID_HOME` or configure the SDK location in Android Studio. Initial dependency downloads require internet access.
+Use **JDK 17**, **Android SDK Platform 36**, **NDK 27.2.12479018** and the included Gradle wrapper. Accept the SDK licenses and set `ANDROID_HOME` or configure Android Studio's SDK location. The first build downloads dependencies.
 
 ```sh
 git clone https://github.com/thekami-co/KamiAuth.git
@@ -114,54 +160,49 @@ cd KamiAuth
 ./gradlew :app:assembleDebug
 ```
 
-On Windows, use `gradlew.bat`. The debug APK is under `app/build/outputs/apk/debug/`. Production signing credentials are not required. Use an emulator or a separate test device with synthetic accounts; don't replace a personal installation with a debug build.
+On Windows, use `gradlew.bat`. Find the debug APK under `app/build/outputs/apk/debug/`. Production signing credentials are unnecessary. Use an emulator or separate test device with synthetic accounts.
 
-### Code map
+### Project structure
 
-| Module or directory | Responsibility |
+| Module | Responsibility |
 | --- | --- |
-| [app](app/src/main/java/com/auth/thekami) | Kotlin, Jetpack Compose, Material 3, Hilt, app lifecycle, navigation, settings and updates |
+| [app](app/src/main/java/com/auth/thekami) | Kotlin, Jetpack Compose, Material 3, Hilt, navigation, app lock, settings and updates |
 | [app/fileio](app/src/main/java/com/auth/thekami/fileio) | Backup formats, vendor decoders, import review and file handling |
 | [app/migration](app/src/main/java/com/auth/thekami/migration) | QR transfers and Google Authenticator migration |
-| [otp](otp/src/main) | TOTP/HOTP generation, Base32 and OTP setup URI parsing |
-| [storage](storage/src/main) | Room database, account repository, migrations and Trash |
+| [otp](otp/src/main) | TOTP, HOTP, Base32 and setup URI parsing |
+| [storage](storage/src/main) | Room, account operations, migrations and Trash |
 | [core/crypto](core/crypto/src/main) | Android Keystore access and authenticated encryption |
 
-The `auth` and `backup` Gradle modules have separate tests but are not dependencies of the Android app. The shipped app's local backups live in `app/fileio`.
+The `auth` and `backup` Gradle modules have separate tests and are not dependencies of the shipped Android app.
 
-### Run the tests
+### Tests
 
 ```sh
 # JVM tests
 ./gradlew :otp:test :auth:testDebugUnitTest :backup:testDebugUnitTest :app:testDebugUnitTest
 
-# Android tests: start an emulator or connect a test device first
+# Instrumentation tests on a test device or emulator
 ./gradlew :core:crypto:connectedDebugAndroidTest :storage:connectedDebugAndroidTest :app:connectedDebugAndroidTest
 ```
 
-The [Android CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. It runs JVM tests and Android instrumentation tests on API 29. Eligible pushes to `main` also build and publish signed APK and AAB assets to [GitHub Releases](https://github.com/thekami-co/KamiAuth/releases). Publishing to Google Play is separate.
+[Android CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`, including instrumentation tests on API 29. Eligible pushes to `main` publish signed APK and AAB assets to [GitHub Releases](https://github.com/thekami-co/KamiAuth/releases). Google Play publication is separate.
 
 ## Contributing
 
+Check [existing issues](https://github.com/thekami-co/KamiAuth/issues) before starting work. Discuss larger features and file format changes first. Keep pull requests focused, preserve existing vaults and backup compatibility, and include regression tests. For UI changes, check both themes, large text, a small screen and Android Back.
+
 You retain copyright in your contributions. Submit original contributions under [GPL-3.0-only](LICENSE) and identify any third-party material and its license.
 
-1. Search [existing issues](https://github.com/thekami-co/KamiAuth/issues) before opening a new one. For larger features or changes to file formats, discuss the proposal first.
-2. Fork the repository and keep each pull request focused. Preserve existing vault data, backup compatibility and offline operation. Include regression tests for changes to OTP behavior, storage or imports.
-3. Run the relevant checks above. For UI changes, try light and dark themes, larger text, a small screen and Android Back. Use only synthetic accounts in examples and screenshots.
-4. Open a pull request against `main`. Explain the problem, the change, what you tested and any remaining limitations.
+## Support and security reports
 
-**Bug reports:** Include the KamiAuth version, Android version, device model, install channel, reproduction steps, expected behavior and actual result. Never attach real QR codes, account secrets, backups, passwords or unredacted logs.
+- **Bugs:** [Open an issue](https://github.com/thekami-co/KamiAuth/issues/new) with your KamiAuth and Android versions, device model, installation channel, steps to reproduce and expected and actual results.
+- **Security:** Report sensitive issues privately to [android@thekami.tech](mailto:android@thekami.tech). Never send real QR images, codes, passwords, setup keys, backups or unredacted logs.
+- **General questions:** [info@thekami.tech](mailto:info@thekami.tech). You can also support development by testing releases, improving documentation or [making a voluntary donation](https://supportkori.com/thekami).
 
-**Sensitive reports:** Email [android@thekami.tech](mailto:android@thekami.tech) privately. For general inquiries, contact [info@thekami.tech](mailto:info@thekami.tech).
-
-## License
+## License and credits
 
 Copyright (c) 2026–2027 TheKami and the respective KamiAuth contributors.
 
 KamiAuth is licensed under the [GNU General Public License, version 3 only](LICENSE) (SPDX: `GPL-3.0-only`). You may use, modify and redistribute KamiAuth under those terms. If you distribute binaries, you must also make the corresponding source available as required by section 6 of the GPL.
 
-KamiAuth is provided without warranty, to the extent permitted by law. Third-party components retain their [own licenses and credits](app/src/main/assets/third_party_notices.txt).
-
-## Support KamiAuth
-
-Help by testing releases, improving documentation, reporting reproducible bugs or starring the repository. In the app, open **Settings → Support** for [optional donations on SupportKori](https://supportkori.com/thekami) and [more ways to support TheKami](https://blog.thekami.tech/posts/support-thekami/support-thekami/).
+KamiAuth is provided without warranty, to the extent permitted by law. Third-party components retain their [own licenses and credits](app/src/main/assets/third_party_notices.txt). Product names and trademarks belong to their respective owners.
