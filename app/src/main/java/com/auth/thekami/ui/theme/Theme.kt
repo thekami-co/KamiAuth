@@ -40,6 +40,7 @@ fun KamiAuthTheme(theme: AppTheme = AppTheme.SYSTEM, dynamicColor: Boolean = fal
     }
     MaterialTheme(
         colorScheme = scheme,
+        typography = KamiAuthTypography,
         shapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(18.dp)),
         content = content
     )
