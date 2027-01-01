@@ -171,7 +171,9 @@ class FileExportImportViewModel @Inject constructor(
             part.number in reviewedParts -> "You already processed this part."
             else -> "Processed ${reviewedParts.size} of ${part.total} parts in this session."
         }
-        _state.update { it.copy(preview = preview, passwordFormat = null, progress = null, message = notice) }
+        val blocked = vault.unreadableCount > 0
+        _state.update { it.copy(preview = preview, passwordFormat = null, progress = null,
+            error = blocked, message = if (blocked) "The vault contains unreadable accounts. No entries were saved." else notice) }
     }
 
     fun confirm() = runTransfer("Couldn't save the imported accounts") {
@@ -234,9 +236,7 @@ class FileExportImportViewModel @Inject constructor(
     }
 
     fun cancelBackup(reason: String? = null) {
-        val message = if (pendingBackup.size > 1) {
-            "Backup incomplete: ${savedParts.size} of ${pendingBackup.size} parts verified. Keep your previous backup."
-        } else reason
+        val message = backupFailureMessage(reason, savedParts.size, pendingBackup.size)
         clearParts()
         _state.update { it.copy(chooseDestination = false, backupFile = null, confirmParts = 0,
             error = message != null, message = message) }
@@ -365,6 +365,7 @@ class FileExportImportViewModel @Inject constructor(
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
+                if (n == 0) throw ImportFailure("File provider stopped responding. Try a local copy.")
                 if (out.size() + n > KamiBackup.MaxBytes) throw ImportFailure("The selected file exceeds 4 MiB")
                 out.write(buffer, 0, n)
             }

@@ -1,4 +1,5 @@
 <resources>
+    <string name="review_source_details">%1$s · Note length: %2$d · Tags: %3$d</string>
     <string name="one_qr_at_time">Center one QR code in the frame.</string>
     <string name="try_again_action">Try again</string>
     <string name="setup_retry_hint">Could not finish setup. Retry this step without adding your accounts again.</string>

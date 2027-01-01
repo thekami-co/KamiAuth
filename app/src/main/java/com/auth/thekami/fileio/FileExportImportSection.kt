@@ -273,6 +273,11 @@ internal fun ImportPreviewDialog(state: TransferState, cancel: () -> Unit, confi
                     val label = if (config?.showUsername == true) item.row.label ?: item.row.source
                         else listOfNotNull(item.row.account?.issuer, item.row.source).joinToString(" · ")
                     Text(label, style = MaterialTheme.typography.bodyLarge)
+                    if (!preview.completed && (item.choiceGroup != null || item.mergeId != null)) {
+                        val details = item.row.details
+                        Text(stringResource(R.string.review_source_details, item.row.source, details.notes.length, details.tags.size),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(listOfNotNull(item.status.label, item.detail).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!preview.completed && item.choiceGroup != null) {

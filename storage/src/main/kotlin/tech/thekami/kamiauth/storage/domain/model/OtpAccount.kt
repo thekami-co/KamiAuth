@@ -16,11 +16,15 @@ data class AccountDetails(val notes: String = "", val tags: List<String> = empty
     /** Add information without overwriting a note, dropping tags, or changing the local logo. */
     fun mergedWith(incoming: AccountDetails): AccountDetails? {
         val note = when {
-            incoming.notes.isBlank() || incoming.notes == notes || notes.endsWith("\n\n${incoming.notes}") -> notes
+            incoming.notes.isBlank() || "\n\n${incoming.notes}\n\n" in "\n\n$notes\n\n" -> notes
             notes.isBlank() -> incoming.notes
             else -> "$notes\n\n${incoming.notes}"
         }
-        return copy(notes = note, tags = (tags + incoming.tags).distinct()).takeIf { it.isValid() }
+        val combined = tags.toMutableList()
+        for (tag in incoming.tags) {
+            if (combined.none { it.equals(tag, ignoreCase = true) }) combined.add(tag)
+        }
+        return copy(notes = note, tags = combined).takeIf { it.isValid() }
     }
 
     fun isValid(): Boolean = logoDomain.length <= 253 && notes.length <= 2048 && tags.size <= 20 &&

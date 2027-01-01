@@ -2,6 +2,13 @@ package com.auth.thekami.fileio
 
 import java.io.InputStream
 
+internal fun backupFailureMessage(reason: String?, verified: Int, total: Int): String? {
+    if (total <= 1) return reason
+    val summary = "Backup incomplete: $verified of $total parts verified."
+    val cause = reason?.removeSuffix(" Keep your previous backup.")
+    return listOfNotNull(summary, cause, "Keep your previous backup.").joinToString(" ")
+}
+
 /** Bounded read-back; catches partial writes and providers which didn't truncate. */
 internal fun InputStream.matchesExport(expected: ByteArray): Boolean {
     val buffer = ByteArray(8192)

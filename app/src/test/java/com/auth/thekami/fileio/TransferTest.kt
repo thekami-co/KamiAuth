@@ -10,8 +10,43 @@ import org.junit.Test
 import tech.thekami.kamiauth.otp.OtpAuthUriBuilder
 import tech.thekami.kamiauth.otp.OtpAuthUriParser
 import tech.thekami.kamiauth.otp.OtpType
+import tech.thekami.kamiauth.storage.domain.model.AccountDetails
+import tech.thekami.kamiauth.storage.domain.model.OtpAccount
 
 class TransferTest {
+    @Test fun differentNotesInOneFileNeedAnExplicitChoiceAndKeepWarnings() {
+        val row = codec.decode(testUri).rows.single()
+        val second = row.copy(source = "Line 2", details = AccountDetails("other"), warning = "Some groups skipped")
+        val review = ImportReview.prepare(DecodedAccounts("fixture", listOf(row, second)), emptyList())
+        assertTrue(review.pendingAccounts.isEmpty())
+        assertTrue(review.rows.all { it.status == ImportStatus.REVIEW })
+        val selected = review.choose(1, true)
+        assertEquals("other", selected.rows.single { it.status == ImportStatus.READY }.row.details.notes)
+        assertTrue(selected.rows.last().detail.orEmpty().contains("Some groups skipped"))
+        assertTrue(review.choose(0, false).rows.all { it.status == ImportStatus.SKIPPED })
+        assertTrue(review.failed("Unreadable").rows.all { it.status == ImportStatus.FAILED })
+    }
+
+    @Test fun laterDuplicateCanMergeEvenWhenFirstCopyHasNothingNew() {
+        val row = codec.decode(testUri).rows.single()
+        val entry = checkNotNull(row.account)
+        val saved = OtpAccount("id", entry, 0, false)
+        val rows = listOf(row, row.copy(details = AccountDetails("A")), row.copy(details = AccountDetails("B")))
+        val review = ImportReview.prepare(DecodedAccounts("fixture", rows), listOf(entry), listOf(saved))
+        assertTrue(review.pendingAccounts.isEmpty())
+        assertEquals(listOf(null, "id", "id"), review.rows.map { it.mergeId })
+        val changed = review.choose(1, true).choose(2, true)
+        assertEquals("B", changed.rows.single { it.status == ImportStatus.READY }.row.details.notes)
+        assertTrue(changed.choose(2, false).pendingAccounts.isEmpty())
+    }
+
+    @Test fun reimportingEarlierParagraphAndCaseVariantDoesNotConsumeSpace() {
+        val local = AccountDetails("first\n\nsecond\n\nlast", List(20) { "Tag$it" })
+        assertEquals(local, local.mergedWith(AccountDetails("second", listOf("TAG0"))))
+        assertEquals(local, local.mergedWith(AccountDetails("first")))
+        assertEquals(local.notes + "\n\nsec", local.mergedWith(AccountDetails("sec"))?.notes)
+    }
+
     @Test fun bitwardenServiceOnlyUriUsesLoginButNeverReplacesExplicitAccount() {
         val result = codec.decode("name,login_username,login_totp\nExample,demo,MZXW6\nExample,demo,otpauth://totp/Example?secret=MZXW6\nExample,demo,otpauth://totp/Example:work?secret=MZXW6")
         assertEquals(result.entries[0], result.entries[1])
